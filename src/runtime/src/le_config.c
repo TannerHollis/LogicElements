@@ -5,6 +5,7 @@
  */
 
 #include "le_config.h"
+#include "le_board_prop.h"
 #include "le_storage.h"
 #include "le_custom_node.h"
 #include "le_hal.h"
@@ -290,6 +291,151 @@ const char* le_custom_nodes_get_json(void)
     return s_custom_nodes_json_buf;
 }
 
+/* ========================================================================== */
+/* Board Properties Declarations & Query Engine                               */
+/* ========================================================================== */
+
+LE_WEAK const le_board_prop_desc_t g_board_properties[] = {
+    { 0 }
+};
+LE_WEAK const size_t g_board_property_count = 0;
+
+static const uint8_t* s_active_bprp_chunk = NULL;
+static size_t s_active_bprp_size = 0;
+
+void le_board_prop_set_active_chunk(const uint8_t* payload, size_t size)
+{
+    s_active_bprp_chunk = payload;
+    s_active_bprp_size = size;
+}
+
+const uint8_t* le_board_prop_get_active_chunk(size_t* out_size)
+{
+    if (out_size) {
+        *out_size = s_active_bprp_size;
+    }
+    return s_active_bprp_chunk;
+}
+
+const le_board_prop_desc_t* le_board_prop_find_desc(const char* key)
+{
+    if (!key) return NULL;
+    for (size_t i = 0; i < g_board_property_count; ++i) {
+        if (g_board_properties[i].key && strcmp(g_board_properties[i].key, key) == 0) {
+            return &g_board_properties[i];
+        }
+    }
+    return NULL;
+}
+
+static bool find_bprp_prop(const char* key, uint8_t* out_type, const uint8_t** out_val, uint16_t* out_val_len)
+{
+    if (!s_active_bprp_chunk || s_active_bprp_size < 4 || !key) {
+        return false;
+    }
+    size_t klen = strlen(key);
+    if (klen > 255) return false;
+
+    uint16_t prop_count = (uint16_t)(s_active_bprp_chunk[0] | (s_active_bprp_chunk[1] << 8));
+    size_t off = 4;
+
+    for (uint16_t i = 0; i < prop_count && off + 4 <= s_active_bprp_size; ++i) {
+        uint8_t cur_klen = s_active_bprp_chunk[off];
+        uint8_t cur_type = s_active_bprp_chunk[off + 1];
+        uint16_t cur_vlen = (uint16_t)(s_active_bprp_chunk[off + 2] | (s_active_bprp_chunk[off + 3] << 8));
+        off += 4;
+
+        if (off + (size_t)cur_klen + (size_t)cur_vlen > s_active_bprp_size) {
+            break; /* Corrupt record boundary */
+        }
+
+        const char* record_key = (const char*)(s_active_bprp_chunk + off);
+        const uint8_t* record_val = s_active_bprp_chunk + off + cur_klen;
+
+        if (cur_klen == klen && memcmp(record_key, key, klen) == 0) {
+            if (out_type) *out_type = cur_type;
+            if (out_val) *out_val = record_val;
+            if (out_val_len) *out_val_len = cur_vlen;
+            return true;
+        }
+
+        off += (size_t)cur_klen + (size_t)cur_vlen;
+    }
+    return false;
+}
+
+int32_t le_board_get_prop_int(const char* key, int32_t default_val)
+{
+    uint8_t type = 0;
+    const uint8_t* val = NULL;
+    uint16_t val_len = 0;
+    if (find_bprp_prop(key, &type, &val, &val_len)) {
+        if (type == LE_PROP_TYPE_INT && val_len >= sizeof(int32_t)) {
+            int32_t v;
+            memcpy(&v, val, sizeof(int32_t));
+            return v;
+        }
+    }
+    const le_board_prop_desc_t* desc = le_board_prop_find_desc(key);
+    if (desc && desc->type == LE_PROP_TYPE_INT) {
+        return desc->default_val.val_int;
+    }
+    return default_val;
+}
+
+float le_board_get_prop_float(const char* key, float default_val)
+{
+    uint8_t type = 0;
+    const uint8_t* val = NULL;
+    uint16_t val_len = 0;
+    if (find_bprp_prop(key, &type, &val, &val_len)) {
+        if (type == LE_PROP_TYPE_FLOAT && val_len >= sizeof(float)) {
+            float v;
+            memcpy(&v, val, sizeof(float));
+            return v;
+        }
+    }
+    const le_board_prop_desc_t* desc = le_board_prop_find_desc(key);
+    if (desc && desc->type == LE_PROP_TYPE_FLOAT) {
+        return desc->default_val.val_float;
+    }
+    return default_val;
+}
+
+bool le_board_get_prop_bool(const char* key, bool default_val)
+{
+    uint8_t type = 0;
+    const uint8_t* val = NULL;
+    uint16_t val_len = 0;
+    if (find_bprp_prop(key, &type, &val, &val_len)) {
+        if (type == LE_PROP_TYPE_BOOL && val_len >= 1) {
+            return (*val != 0);
+        }
+    }
+    const le_board_prop_desc_t* desc = le_board_prop_find_desc(key);
+    if (desc && desc->type == LE_PROP_TYPE_BOOL) {
+        return desc->default_val.val_bool;
+    }
+    return default_val;
+}
+
+const char* le_board_get_prop_string(const char* key, const char* default_val)
+{
+    uint8_t type = 0;
+    const uint8_t* val = NULL;
+    uint16_t val_len = 0;
+    if (find_bprp_prop(key, &type, &val, &val_len)) {
+        if (type == LE_PROP_TYPE_STRING && val_len > 0) {
+            return (const char*)val;
+        }
+    }
+    const le_board_prop_desc_t* desc = le_board_prop_find_desc(key);
+    if (desc && desc->type == LE_PROP_TYPE_STRING && desc->default_val.val_str) {
+        return desc->default_val.val_str;
+    }
+    return default_val;
+}
+
 void le_config_stream_profile_json(le_json_write_fn write_fn, void* user_data)
 {
     if (!write_fn) return;
@@ -346,10 +492,65 @@ void le_config_stream_profile_json(le_json_write_fn write_fn, void* user_data)
              "    \"analog\": {\"inputs\": {}, \"outputs\": {}}\n"
              "  },\n", user_data);
 
-    /* Custom Nodes */
+    /* Properties: generated from declarative g_board_properties[] */
+    write_fn("  \"properties\": [", user_data);
+    for (size_t i = 0; i < g_board_property_count; ++i) {
+        const le_board_prop_desc_t* p = &g_board_properties[i];
+        if (!p->key) continue;
+        if (i > 0) write_fn(",", user_data);
+        write_fn("\n    {\n      \"key\": \"", user_data);
+        write_fn(p->key, user_data);
+        write_fn("\",\n      \"display_name\": \"", user_data);
+        write_fn(p->display_name ? p->display_name : p->key, user_data);
+        write_fn("\",\n      \"category\": \"", user_data);
+        write_fn(p->category ? p->category : "General", user_data);
+        write_fn("\",\n      \"description\": \"", user_data);
+        write_fn(p->description ? p->description : "", user_data);
+        write_fn("\",\n      \"type\": \"", user_data);
+
+        char temp[64];
+        switch (p->type) {
+            case LE_PROP_TYPE_INT:
+                write_fn("int\",\n      \"default\": ", user_data);
+                snprintf(temp, sizeof(temp), "%ld", (long)p->default_val.val_int);
+                write_fn(temp, user_data);
+                if (p->has_range) {
+                    snprintf(temp, sizeof(temp), ",\n      \"min\": %ld,\n      \"max\": %ld",
+                             (long)p->min_val, (long)p->max_val);
+                    write_fn(temp, user_data);
+                }
+                break;
+            case LE_PROP_TYPE_FLOAT:
+                write_fn("float\",\n      \"default\": ", user_data);
+                snprintf(temp, sizeof(temp), "%.6g", (double)p->default_val.val_float);
+                write_fn(temp, user_data);
+                if (p->has_range) {
+                    snprintf(temp, sizeof(temp), ",\n      \"min\": %.6g,\n      \"max\": %.6g",
+                             (double)p->min_val, (double)p->max_val);
+                    write_fn(temp, user_data);
+                }
+                break;
+            case LE_PROP_TYPE_BOOL:
+                write_fn("bool\",\n      \"default\": ", user_data);
+                write_fn(p->default_val.val_bool ? "true" : "false", user_data);
+                break;
+            case LE_PROP_TYPE_STRING:
+                write_fn("string\",\n      \"default\": \"", user_data);
+                write_fn(p->default_val.val_str ? p->default_val.val_str : "", user_data);
+                write_fn("\"", user_data);
+                break;
+        }
+        write_fn("\n    }", user_data);
+    }
+    if (g_board_property_count > 0) {
+        write_fn("\n  ],\n", user_data);
+    } else {
+        write_fn("],\n", user_data);
+    }
+
+    /* Custom Nodes: generated automatically from declarative g_board_custom_nodes[] */
     write_fn("  \"custom_nodes\": ", user_data);
-    const char* cnodes = (g_le_hal && g_le_hal->get_custom_nodes_json) ?
-                         g_le_hal->get_custom_nodes_json() : le_custom_nodes_get_json();
+    const char* cnodes = le_custom_nodes_get_json();
     write_fn(cnodes ? cnodes : "[]", user_data);
     write_fn("\n}\n", user_data);
 }

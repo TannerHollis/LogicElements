@@ -98,9 +98,7 @@ typedef struct {
                             int in_count, int out_count, le_process_image_t* img);
 
     /**
-     * @brief Retrieves the JSON string declaring all custom nodes supported by the board.
-     *
-     * @return Null-terminated JSON string describing custom nodes, or `NULL` if none exist.
+     * @brief Optional callback returning a JSON string describing board custom nodes.
      */
     const char* (*get_custom_nodes_json)(void);
 } le_hal_t;

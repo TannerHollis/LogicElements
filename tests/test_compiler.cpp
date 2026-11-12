@@ -8,6 +8,7 @@
 #include "le_comms.h"
 #include "le_hal.h"
 #include "le_nvram.h"
+#include "le_board_prop.h"
 #include <iostream>
 #include <cassert>
 #include <cstring>
@@ -1506,7 +1507,8 @@ void test_arena_capacity()
     le_compile_result_t res;
     TEST_ASSERT(le_compile_json_ex(circuit_json, nullptr, &opts, &res) == 0 && res.success,
                 "timer circuit compiles");
-    TEST_ASSERT(res.timer_count > 0, "timer circuit reserves a state block");
+    TEST_ASSERT(res.state_desc_count > 0 && res.state_img_len > 0,
+                "timer circuit reserves a state block");
 
     // Load normally (the preconfigured state image fits the workspace).
     le_vm_t vm;
@@ -3548,9 +3550,9 @@ void test_code_block_conditional_and_inferred_latch()
 
     le_compile_result_free(&res);
 
-    // Part 2: Explicit static variable suppresses warning
-    const char* circuit_static_json = R"({
-        "name": "CbStatic",
+    // Part 2: Explicit reg variable suppresses warning
+    const char* circuit_reg_json = R"({
+        "name": "CbReg",
         "elements": [
             { "name": "EN", "type": "BOOLREGISTER" },
             { "name": "IN_VAL", "type": "FLOATREGISTER" },
@@ -3564,7 +3566,7 @@ void test_code_block_conditional_and_inferred_latch()
                 "outputs": [
                     { "name": "hold_val", "type": "float" }
                 ],
-                "code": "static float hold_val = 0.0f; if (en) { hold_val = in_val; }"
+                "code": "reg float hold_val = 0.0f; if (en) { hold_val = in_val; }"
             },
             { "name": "OUT_VAL", "type": "FLOATREGISTER" }
         ],
@@ -3575,12 +3577,12 @@ void test_code_block_conditional_and_inferred_latch()
         ]
     })";
 
-    le_compile_result_t res_static;
-    rc = le_compile_json_ex(circuit_static_json, nullptr, &opts, &res_static);
-    TEST_ASSERT(rc == 0 && res_static.success == 1, "Static circuit compiles");
-    TEST_ASSERT(res_static.warnings == nullptr || std::string(res_static.warnings).find("inferred latch") == std::string::npos,
-                "Explicit static suppresses inferred latch warning");
-    le_compile_result_free(&res_static);
+    le_compile_result_t res_reg;
+    rc = le_compile_json_ex(circuit_reg_json, nullptr, &opts, &res_reg);
+    TEST_ASSERT(rc == 0 && res_reg.success == 1, "Reg circuit compiles");
+    TEST_ASSERT(res_reg.warnings == nullptr || std::string(res_reg.warnings).find("inferred latch") == std::string::npos,
+                "Explicit reg suppresses inferred latch warning");
+    le_compile_result_free(&res_reg);
 }
 
 void test_code_block_user_functions()
@@ -3835,7 +3837,7 @@ void test_code_block_static_array_order_independence()
                 "outputs": [
                     { "name": "out", "type": "bool" }
                 ],
-                "code": "static bool[5] s;\nfor(int i = 4; i > 0; i--) { s[i] = s[i - 1]; }\ns[0] = in_a && in_b;\nout = s[4];"
+                "code": "reg bool[5] s;\nfor(int i = 4; i > 0; i--) { s[i] = s[i - 1]; }\ns[0] = in_a && in_b;\nout = s[4];"
             },
             { "name": "OUT", "type": "DIGITALOUTPUT" }
         ],
@@ -3861,7 +3863,7 @@ void test_code_block_static_array_order_independence()
                 "outputs": [
                     { "name": "out", "type": "bool" }
                 ],
-                "code": "static bool[5] s;\nout = s[4];\nfor(int i = 4; i > 0; i--) { s[i] = s[i - 1]; }\ns[0] = in_a && in_b;"
+                "code": "reg bool[5] s;\nout = s[4];\nfor(int i = 4; i > 0; i--) { s[i] = s[i - 1]; }\ns[0] = in_a && in_b;"
             },
             { "name": "OUT", "type": "DIGITALOUTPUT" }
         ],
@@ -3984,7 +3986,7 @@ void test_code_block_documentation_examples()
 
     // Ex 4: Stateful Shift Register Pipeline
     TEST_ASSERT(test_compile_cb(
-        "static bool s[5];\n"
+        "reg bool s[5];\n"
         "out = s[4];\n"
         "for (int i = 4; i > 0; i--) {\n"
         "    s[i] = s[i - 1];\n"
@@ -3996,7 +3998,7 @@ void test_code_block_documentation_examples()
 
     // Ex 5: Stateful Rising Edge Detector
     TEST_ASSERT(test_compile_cb(
-        "static bool prev = false;\n"
+        "reg bool prev = false;\n"
         "pulse = trigger && !prev;\n"
         "prev = trigger;",
         R"([{"name":"trigger","type":"bool"}])",
@@ -4005,7 +4007,7 @@ void test_code_block_documentation_examples()
 
     // Ex 6: Stateful Counter / Accumulator with Reset
     TEST_ASSERT(test_compile_cb(
-        "static int count = 0;\n"
+        "reg int count = 0;\n"
         "if (reset) {\n"
         "    count = 0;\n"
         "} else if (enable) {\n"
@@ -4819,9 +4821,1262 @@ void test_circuit_inline_element_retentive()
     le_compile_result_free(&res);
 }
 
+void test_register_image_and_static_init()
+{
+    // Part 1: Code block reg variable with initial value in an accumulator
+    const char* circuit_json = R"({
+        "name": "RegAccumulator",
+        "elements": [
+            { "name": "IN_VAL", "type": "FLOATREGISTER" },
+            {
+                "name": "CB",
+                "type": "HDL_BLOCK",
+                "inputs": [
+                    { "name": "in_val", "type": "float" }
+                ],
+                "outputs": [
+                    { "name": "total_out", "type": "float" }
+                ],
+                "code": "reg float total = 50.0f; total = total + in_val; total_out = total;"
+            },
+            { "name": "OUT_TOTAL", "type": "FLOATREGISTER" }
+        ],
+        "nets": [
+            { "output": { "name": "IN_VAL", "port": "out" }, "inputs": [ { "name": "CB", "port": "in_val" } ] },
+            { "output": { "name": "CB", "port": "total_out" }, "inputs": [ { "name": "OUT_TOTAL", "port": "in" } ] }
+        ]
+    })";
+
+    le_compiler_options_t opts = le_compiler_options_init(LE_OPT_FULL);
+    le_compile_result_t res;
+    int rc = le_compile_json_ex(circuit_json, nullptr, &opts, &res);
+    TEST_ASSERT(rc == 0 && res.success == 1, "Reg accumulator compiles successfully");
+    TEST_ASSERT(res.warnings == nullptr || std::string(res.warnings).find("multiple unconditional drivers") == std::string::npos,
+                "No multiple unconditional drivers warnings for reg initial value");
+
+    le_chunked_view_t view;
+    le_status_t st = le_loader_parse_chunks(res.binary_data, res.binary_size, &view);
+    TEST_ASSERT(st == LE_OK, "parse chunks succeeds");
+    TEST_ASSERT(view.rimg != nullptr && view.rimg_len > 0, "RIMG chunk is present");
+
+    le_vm_t vm;
+    le_vm_init(&vm);
+    TEST_ASSERT(le_loader_load(&vm, res.binary_data, res.binary_size) == LE_OK, "Load container with RIMG succeeds");
+
+    le_vm_start(&vm);
+
+    // Cycle 1: add 10.0 to initial 50.0 -> total_out reads start-of-scan Q (50.0f)
+    le_process_image_set_float(&vm.image, LE_ADDR_MAKE_FLOAT(0), 10.0f);
+    TEST_ASSERT(le_vm_step(&vm, 0) == LE_OK, "Cycle 1 step");
+    float out_val = le_process_image_get_float(&vm.image, LE_ADDR_MAKE_FLOAT(1));
+    TEST_ASSERT(fabsf(out_val - 50.0f) < 1e-4f, "Cycle 1 total is 50.0f (Q read)");
+
+    // Cycle 2: add 5.0 -> total_out reads Q from cycle 1 (60.0f)
+    le_process_image_set_float(&vm.image, LE_ADDR_MAKE_FLOAT(0), 5.0f);
+    TEST_ASSERT(le_vm_step(&vm, 1) == LE_OK, "Cycle 2 step");
+    out_val = le_process_image_get_float(&vm.image, LE_ADDR_MAKE_FLOAT(1));
+    TEST_ASSERT(fabsf(out_val - 60.0f) < 1e-4f, "Cycle 2 total is 60.0f (Q read)");
+
+    // Cycle 3: subtract 20.0 -> total_out reads Q from cycle 2 (65.0f)
+    le_process_image_set_float(&vm.image, LE_ADDR_MAKE_FLOAT(0), -20.0f);
+    TEST_ASSERT(le_vm_step(&vm, 2) == LE_OK, "Cycle 3 step");
+    out_val = le_process_image_get_float(&vm.image, LE_ADDR_MAKE_FLOAT(1));
+    TEST_ASSERT(fabsf(out_val - 65.0f) < 1e-4f, "Cycle 3 total is 65.0f (Q read)");
+
+    // Cycle 4: step with 0.0 -> total_out reads Q from cycle 3 (45.0f)
+    le_process_image_set_float(&vm.image, LE_ADDR_MAKE_FLOAT(0), 0.0f);
+    TEST_ASSERT(le_vm_step(&vm, 3) == LE_OK, "Cycle 4 step");
+    out_val = le_process_image_get_float(&vm.image, LE_ADDR_MAKE_FLOAT(1));
+    TEST_ASSERT(fabsf(out_val - 45.0f) < 1e-4f, "Cycle 4 total is 45.0f (Q read)");
+
+    le_compile_result_free(&res);
+
+    // Part 2: Standalone registers with initial values in circuit JSON
+    const char* circuit2_json = R"({
+        "name": "StandaloneRegInit",
+        "elements": [
+            { "name": "B_INIT", "type": "BOOLREGISTER", "value": true },
+            { "name": "I_INIT", "type": "INTREGISTER", "value": 42 },
+            { "name": "F_INIT", "type": "FLOATREGISTER", "value": 3.14159 }
+        ],
+        "nets": []
+    })";
+
+    rc = le_compile_json_ex(circuit2_json, nullptr, &opts, &res);
+    TEST_ASSERT(rc == 0 && res.success == 1, "Standalone reg init compiles");
+    st = le_loader_parse_chunks(res.binary_data, res.binary_size, &view);
+    TEST_ASSERT(st == LE_OK && view.rimg != nullptr, "RIMG chunk present for standalone registers");
+
+    le_vm_init(&vm);
+    TEST_ASSERT(le_loader_load(&vm, res.binary_data, res.binary_size) == LE_OK, "Load standalone reg container");
+
+    TEST_ASSERT(le_process_image_get_bool(&vm.image, LE_ADDR_MAKE_BOOL_REG(0)) == true, "B_INIT pre-loaded true");
+    TEST_ASSERT(le_process_image_get_int(&vm.image, LE_ADDR_MAKE_INT_REG(0)) == 42, "I_INIT pre-loaded 42");
+    TEST_ASSERT(fabsf(le_process_image_get_float(&vm.image, LE_ADDR_MAKE_FLOAT(0)) - 3.14159f) < 1e-4f, "F_INIT pre-loaded 3.14159");
+
+    le_compile_result_free(&res);
+}
+
+void test_code_block_hdl_shift_register_and_edge_detector()
+{
+    // Part 1: Edge Detector with 1-scan pulse
+    const char* edge_json = R"({
+        "name": "HdlEdgeDetector",
+        "elements": [
+            { "name": "SIG", "type": "BOOLREGISTER" },
+            {
+                "name": "CB",
+                "type": "HDL_BLOCK",
+                "inputs": [ { "name": "sig", "type": "bool" } ],
+                "outputs": [ { "name": "pulse", "type": "bool" } ],
+                "code": "reg bool prev = false; pulse = sig && !prev; prev = sig;"
+            },
+            { "name": "OUT_PULSE", "type": "BOOLREGISTER" }
+        ],
+        "nets": [
+            { "output": { "name": "SIG", "port": "out" }, "inputs": [ { "name": "CB", "port": "sig" } ] },
+            { "output": { "name": "CB", "port": "pulse" }, "inputs": [ { "name": "OUT_PULSE", "port": "in" } ] }
+        ]
+    })";
+
+    le_compiler_options_t opts = le_compiler_options_init(LE_OPT_FULL);
+    le_compile_result_t res;
+    int rc = le_compile_json_ex(edge_json, nullptr, &opts, &res);
+    TEST_ASSERT(rc == 0 && res.success == 1, "Edge detector compiles successfully");
+
+    le_vm_t vm;
+    le_vm_init(&vm);
+    TEST_ASSERT(le_loader_load(&vm, res.binary_data, res.binary_size) == LE_OK, "Edge detector loads");
+    le_vm_start(&vm);
+
+    // Cycle 1: sig = false -> pulse = false
+    le_process_image_set_bool(&vm.image, LE_ADDR_MAKE_BOOL_REG(0), false);
+    TEST_ASSERT(le_vm_step(&vm, 0) == LE_OK, "Cycle 1 step");
+    TEST_ASSERT(le_process_image_get_bool(&vm.image, LE_ADDR_MAKE_BOOL_REG(1)) == false, "Cycle 1 pulse is false");
+
+    // Cycle 2: sig = true (rising edge!) -> pulse = true
+    le_process_image_set_bool(&vm.image, LE_ADDR_MAKE_BOOL_REG(0), true);
+    TEST_ASSERT(le_vm_step(&vm, 1) == LE_OK, "Cycle 2 step");
+    TEST_ASSERT(le_process_image_get_bool(&vm.image, LE_ADDR_MAKE_BOOL_REG(1)) == true, "Cycle 2 pulse is true (detected edge)");
+
+    // Cycle 3: sig = true (held high) -> pulse = false (1-cycle pulse only)
+    le_process_image_set_bool(&vm.image, LE_ADDR_MAKE_BOOL_REG(0), true);
+    TEST_ASSERT(le_vm_step(&vm, 2) == LE_OK, "Cycle 3 step");
+    TEST_ASSERT(le_process_image_get_bool(&vm.image, LE_ADDR_MAKE_BOOL_REG(1)) == false, "Cycle 3 pulse is false (held high)");
+
+    // Cycle 4: sig = false -> pulse = false
+    le_process_image_set_bool(&vm.image, LE_ADDR_MAKE_BOOL_REG(0), false);
+    TEST_ASSERT(le_vm_step(&vm, 3) == LE_OK, "Cycle 4 step");
+    TEST_ASSERT(le_process_image_get_bool(&vm.image, LE_ADDR_MAKE_BOOL_REG(1)) == false, "Cycle 4 pulse is false");
+
+    // Cycle 5: sig = true (second rising edge!) -> pulse = true
+    le_process_image_set_bool(&vm.image, LE_ADDR_MAKE_BOOL_REG(0), true);
+    TEST_ASSERT(le_vm_step(&vm, 4) == LE_OK, "Cycle 5 step");
+    TEST_ASSERT(le_process_image_get_bool(&vm.image, LE_ADDR_MAKE_BOOL_REG(1)) == true, "Cycle 5 pulse is true (detected second edge)");
+
+    le_compile_result_free(&res);
+
+    // Part 2: Forward-written Shift Register (Non-blocking assignment semantic)
+    const char* shift_json = R"({
+        "name": "HdlShiftRegister",
+        "elements": [
+            { "name": "IN_VAL", "type": "INTREGISTER" },
+            {
+                "name": "CB",
+                "type": "HDL_BLOCK",
+                "inputs": [ { "name": "din", "type": "int" } ],
+                "outputs": [ { "name": "dout", "type": "int" } ],
+                "code": "reg int s0 = 0; reg int s1 = 0; reg int s2 = 0; s0 = din; s1 = s0; s2 = s1; dout = s2;"
+            },
+            { "name": "OUT_VAL", "type": "INTREGISTER" }
+        ],
+        "nets": [
+            { "output": { "name": "IN_VAL", "port": "out" }, "inputs": [ { "name": "CB", "port": "din" } ] },
+            { "output": { "name": "CB", "port": "dout" }, "inputs": [ { "name": "OUT_VAL", "port": "in" } ] }
+        ]
+    })";
+
+    rc = le_compile_json_ex(shift_json, nullptr, &opts, &res);
+    TEST_ASSERT(rc == 0 && res.success == 1, "Shift register compiles successfully");
+
+    le_vm_init(&vm);
+    TEST_ASSERT(le_loader_load(&vm, res.binary_data, res.binary_size) == LE_OK, "Shift register loads");
+    le_vm_start(&vm);
+
+    // Cycle 1: push 10 -> dout observes s2 (initial 0)
+    le_process_image_set_int(&vm.image, LE_ADDR_MAKE_INT_REG(0), 10);
+    TEST_ASSERT(le_vm_step(&vm, 0) == LE_OK, "Cycle 1 step");
+    TEST_ASSERT(le_process_image_get_int(&vm.image, LE_ADDR_MAKE_INT_REG(1)) == 0, "Cycle 1 dout is 0");
+
+    // Cycle 2: push 20 -> dout observes s2 (0)
+    le_process_image_set_int(&vm.image, LE_ADDR_MAKE_INT_REG(0), 20);
+    TEST_ASSERT(le_vm_step(&vm, 1) == LE_OK, "Cycle 2 step");
+    TEST_ASSERT(le_process_image_get_int(&vm.image, LE_ADDR_MAKE_INT_REG(1)) == 0, "Cycle 2 dout is 0");
+
+    // Cycle 3: push 30 -> dout observes s2 (initial 0)
+    le_process_image_set_int(&vm.image, LE_ADDR_MAKE_INT_REG(0), 30);
+    TEST_ASSERT(le_vm_step(&vm, 2) == LE_OK, "Cycle 3 step");
+    TEST_ASSERT(le_process_image_get_int(&vm.image, LE_ADDR_MAKE_INT_REG(1)) == 0, "Cycle 3 dout is 0");
+
+    // Cycle 4: push 40 -> 10 has traversed s0 -> s1 -> s2! dout observes 10!
+    le_process_image_set_int(&vm.image, LE_ADDR_MAKE_INT_REG(0), 40);
+    TEST_ASSERT(le_vm_step(&vm, 3) == LE_OK, "Cycle 4 step");
+    TEST_ASSERT(le_process_image_get_int(&vm.image, LE_ADDR_MAKE_INT_REG(1)) == 10, "Cycle 4 dout is 10 (3-stage delay)");
+
+    // Cycle 5: push 50 -> 20 reaches dout!
+    le_process_image_set_int(&vm.image, LE_ADDR_MAKE_INT_REG(0), 50);
+    TEST_ASSERT(le_vm_step(&vm, 4) == LE_OK, "Cycle 5 step");
+    TEST_ASSERT(le_process_image_get_int(&vm.image, LE_ADDR_MAKE_INT_REG(1)) == 20, "Cycle 5 dout is 20");
+
+    // Cycle 6: push 60 -> 30 reaches dout!
+    le_process_image_set_int(&vm.image, LE_ADDR_MAKE_INT_REG(0), 60);
+    TEST_ASSERT(le_vm_step(&vm, 5) == LE_OK, "Cycle 6 step");
+    TEST_ASSERT(le_process_image_get_int(&vm.image, LE_ADDR_MAKE_INT_REG(1)) == 30, "Cycle 6 dout is 30");
+
+    le_compile_result_free(&res);
+}
+
+void test_hdl_block_wire_and_hdl_block_type()
+{
+    const char* circuit_json = R"({
+        "name": "HdlBlockTest",
+        "elements": [
+            { "name": "IN_A", "type": "FLOATREGISTER" },
+            { "name": "IN_B", "type": "FLOATREGISTER" },
+            {
+                "name": "HDL1",
+                "type": "HDL_BLOCK",
+                "inputs": [
+                    { "name": "a", "type": "float" },
+                    { "name": "b", "type": "float" }
+                ],
+                "outputs": [
+                    { "name": "sum_out", "type": "float" },
+                    { "name": "diff_out", "type": "float" }
+                ],
+                "code": "wire float sum = a + b; wire float diff = a - b; sum_out = sum; diff_out = diff;"
+            },
+            { "name": "OUT_SUM", "type": "FLOATREGISTER" },
+            { "name": "OUT_DIFF", "type": "FLOATREGISTER" }
+        ],
+        "nets": [
+            { "output": { "name": "IN_A", "port": "out" }, "inputs": [ { "name": "HDL1", "port": "a" } ] },
+            { "output": { "name": "IN_B", "port": "out" }, "inputs": [ { "name": "HDL1", "port": "b" } ] },
+            { "output": { "name": "HDL1", "port": "sum_out" }, "inputs": [ { "name": "OUT_SUM", "port": "in" } ] },
+            { "output": { "name": "HDL1", "port": "diff_out" }, "inputs": [ { "name": "OUT_DIFF", "port": "in" } ] }
+        ]
+    })";
+
+    le_compiler_options_t opts = le_compiler_options_init(LE_OPT_FULL);
+    le_compile_result_t res;
+    int rc = le_compile_json_ex(circuit_json, nullptr, &opts, &res);
+    TEST_ASSERT(rc == 0 && res.success == 1, "HDL_BLOCK with wire keyword compiles successfully");
+
+    le_vm_t vm;
+    le_vm_init(&vm);
+    TEST_ASSERT(le_loader_load(&vm, res.binary_data, res.binary_size) == LE_OK, "HDL_BLOCK program loads");
+    le_vm_start(&vm);
+
+    le_process_image_set_float(&vm.image, LE_ADDR_MAKE_FLOAT(0), 15.0f);
+    le_process_image_set_float(&vm.image, LE_ADDR_MAKE_FLOAT(1), 5.0f);
+    TEST_ASSERT(le_vm_step(&vm, 0) == LE_OK, "Step succeeds");
+
+    float sum_val = le_process_image_get_float(&vm.image, LE_ADDR_MAKE_FLOAT(2));
+    float diff_val = le_process_image_get_float(&vm.image, LE_ADDR_MAKE_FLOAT(3));
+    TEST_ASSERT(fabsf(sum_val - 20.0f) < 1e-4f, "sum_out is 20.0f");
+    TEST_ASSERT(fabsf(diff_val - 10.0f) < 1e-4f, "diff_out is 10.0f");
+
+    le_compile_result_free(&res);
+}
+
+void test_all_hdl_block_guide_design_patterns()
+{
+    // Pattern 1: Single-Scan Rising and Falling Edge Detectors
+    {
+        const char* p1_json = R"({
+            "name": "Pattern1_EdgeDetector",
+            "elements": [
+                { "name": "SIG", "type": "BOOLREGISTER" },
+                {
+                    "name": "HDL1",
+                    "type": "HDL_BLOCK",
+                    "inputs": [ { "name": "in_sig", "type": "bool" } ],
+                    "outputs": [
+                        { "name": "pulse_rising", "type": "bool" },
+                        { "name": "pulse_falling", "type": "bool" }
+                    ],
+                    "code": "reg bool prev_in = false;\npulse_rising = in_sig && !prev_in;\npulse_falling = !in_sig && prev_in;\nprev_in = in_sig;"
+                },
+                { "name": "OUT_R", "type": "BOOLREGISTER" },
+                { "name": "OUT_F", "type": "BOOLREGISTER" }
+            ],
+            "nets": [
+                { "output": { "name": "SIG", "port": "out" }, "inputs": [ { "name": "HDL1", "port": "in_sig" } ] },
+                { "output": { "name": "HDL1", "port": "pulse_rising" }, "inputs": [ { "name": "OUT_R", "port": "in" } ] },
+                { "output": { "name": "HDL1", "port": "pulse_falling" }, "inputs": [ { "name": "OUT_F", "port": "in" } ] }
+            ]
+        })";
+        le_compiler_options_t opts = le_compiler_options_init(LE_OPT_FULL);
+        le_compile_result_t res;
+        int rc = le_compile_json_ex(p1_json, nullptr, &opts, &res);
+        TEST_ASSERT(rc == 0 && res.success, "Pattern 1 compiles");
+        le_vm_t vm;
+        le_vm_init(&vm);
+        TEST_ASSERT(le_loader_load(&vm, res.binary_data, res.binary_size) == LE_OK, "Pattern 1 loads");
+        le_vm_start(&vm);
+
+        // Cycle 0: in = false -> R=false, F=false
+        le_process_image_set_bool(&vm.image, LE_ADDR_MAKE_BOOL_REG(0), false);
+        le_vm_step(&vm, 0);
+        TEST_ASSERT(le_process_image_get_bool(&vm.image, LE_ADDR_MAKE_BOOL_REG(1)) == false, "P1 c0 R false");
+        TEST_ASSERT(le_process_image_get_bool(&vm.image, LE_ADDR_MAKE_BOOL_REG(2)) == false, "P1 c0 F false");
+
+        // Cycle 1: in = true (rising edge) -> R=true, F=false
+        le_process_image_set_bool(&vm.image, LE_ADDR_MAKE_BOOL_REG(0), true);
+        le_vm_step(&vm, 1);
+        TEST_ASSERT(le_process_image_get_bool(&vm.image, LE_ADDR_MAKE_BOOL_REG(1)) == true, "P1 c1 R true");
+        TEST_ASSERT(le_process_image_get_bool(&vm.image, LE_ADDR_MAKE_BOOL_REG(2)) == false, "P1 c1 F false");
+
+        // Cycle 2: in = true (held high) -> R=false, F=false
+        le_process_image_set_bool(&vm.image, LE_ADDR_MAKE_BOOL_REG(0), true);
+        le_vm_step(&vm, 2);
+        TEST_ASSERT(le_process_image_get_bool(&vm.image, LE_ADDR_MAKE_BOOL_REG(1)) == false, "P1 c2 R false");
+        TEST_ASSERT(le_process_image_get_bool(&vm.image, LE_ADDR_MAKE_BOOL_REG(2)) == false, "P1 c2 F false");
+
+        // Cycle 3: in = false (falling edge) -> R=false, F=true
+        le_process_image_set_bool(&vm.image, LE_ADDR_MAKE_BOOL_REG(0), false);
+        le_vm_step(&vm, 3);
+        TEST_ASSERT(le_process_image_get_bool(&vm.image, LE_ADDR_MAKE_BOOL_REG(1)) == false, "P1 c3 R false");
+        TEST_ASSERT(le_process_image_get_bool(&vm.image, LE_ADDR_MAKE_BOOL_REG(2)) == true, "P1 c3 F true");
+
+        le_compile_result_free(&res);
+    }
+
+    // Pattern 2: Multi-Stage Shift Register (FIFO Delay Line)
+    {
+        const char* p2_json = R"({
+            "name": "Pattern2_ShiftRegister",
+            "elements": [
+                { "name": "IN_VAL", "type": "INTREGISTER" },
+                {
+                    "name": "HDL1",
+                    "type": "HDL_BLOCK",
+                    "inputs": [ { "name": "din", "type": "int" } ],
+                    "outputs": [ { "name": "dout", "type": "int" } ],
+                    "code": "reg int s0 = 0; reg int s1 = 0; reg int s2 = 0; s0 = din; s1 = s0; s2 = s1; dout = s2;"
+                },
+                { "name": "OUT_VAL", "type": "INTREGISTER" }
+            ],
+            "nets": [
+                { "output": { "name": "IN_VAL", "port": "out" }, "inputs": [ { "name": "HDL1", "port": "din" } ] },
+                { "output": { "name": "HDL1", "port": "dout" }, "inputs": [ { "name": "OUT_VAL", "port": "in" } ] }
+            ]
+        })";
+        le_compiler_options_t opts = le_compiler_options_init(LE_OPT_FULL);
+        le_compile_result_t res;
+        int rc = le_compile_json_ex(p2_json, nullptr, &opts, &res);
+        TEST_ASSERT(rc == 0 && res.success, "Pattern 2 compiles");
+        le_vm_t vm;
+        le_vm_init(&vm);
+        TEST_ASSERT(le_loader_load(&vm, res.binary_data, res.binary_size) == LE_OK, "Pattern 2 loads");
+        le_vm_start(&vm);
+
+        le_process_image_set_int(&vm.image, LE_ADDR_MAKE_INT_REG(0), 10);
+        le_vm_step(&vm, 0);
+        TEST_ASSERT(le_process_image_get_int(&vm.image, LE_ADDR_MAKE_INT_REG(1)) == 0, "P2 c0 dout 0");
+
+        le_process_image_set_int(&vm.image, LE_ADDR_MAKE_INT_REG(0), 20);
+        le_vm_step(&vm, 1);
+        TEST_ASSERT(le_process_image_get_int(&vm.image, LE_ADDR_MAKE_INT_REG(1)) == 0, "P2 c1 dout 0");
+
+        le_process_image_set_int(&vm.image, LE_ADDR_MAKE_INT_REG(0), 30);
+        le_vm_step(&vm, 2);
+        TEST_ASSERT(le_process_image_get_int(&vm.image, LE_ADDR_MAKE_INT_REG(1)) == 0, "P2 c2 dout 0");
+
+        le_process_image_set_int(&vm.image, LE_ADDR_MAKE_INT_REG(0), 40);
+        le_vm_step(&vm, 3);
+        TEST_ASSERT(le_process_image_get_int(&vm.image, LE_ADDR_MAKE_INT_REG(1)) == 10, "P2 c3 dout 10 (3-stage delay)");
+
+        le_process_image_set_int(&vm.image, LE_ADDR_MAKE_INT_REG(0), 50);
+        le_vm_step(&vm, 4);
+        TEST_ASSERT(le_process_image_get_int(&vm.image, LE_ADDR_MAKE_INT_REG(1)) == 20, "P2 c4 dout 20");
+
+        le_compile_result_free(&res);
+    }
+
+    // Pattern 3: Stateful Accumulator with Boot Value (100.0f)
+    {
+        const char* p3_json = R"({
+            "name": "Pattern3_Accumulator",
+            "elements": [
+                { "name": "DELTA", "type": "FLOATREGISTER" },
+                { "name": "RST", "type": "BOOLREGISTER" },
+                {
+                    "name": "HDL1",
+                    "type": "HDL_BLOCK",
+                    "inputs": [
+                        { "name": "delta_in", "type": "float" },
+                        { "name": "reset", "type": "bool" }
+                    ],
+                    "outputs": [ { "name": "accum_out", "type": "float" } ],
+                    "code": "reg float accumulator = 100.0f;\nwire float next_sum = accumulator + delta_in;\nif (reset) {\n    accumulator = 0.0f;\n    accum_out = 0.0f;\n} else {\n    accumulator = next_sum;\n    accum_out = next_sum;\n}"
+                },
+                { "name": "OUT_ACC", "type": "FLOATREGISTER" }
+            ],
+            "nets": [
+                { "output": { "name": "DELTA", "port": "out" }, "inputs": [ { "name": "HDL1", "port": "delta_in" } ] },
+                { "output": { "name": "RST", "port": "out" }, "inputs": [ { "name": "HDL1", "port": "reset" } ] },
+                { "output": { "name": "HDL1", "port": "accum_out" }, "inputs": [ { "name": "OUT_ACC", "port": "in" } ] }
+            ]
+        })";
+        le_compiler_options_t opts = le_compiler_options_init(LE_OPT_FULL);
+        le_compile_result_t res;
+        int rc = le_compile_json_ex(p3_json, nullptr, &opts, &res);
+        TEST_ASSERT(rc == 0 && res.success, "Pattern 3 compiles");
+        le_vm_t vm;
+        le_vm_init(&vm);
+        TEST_ASSERT(le_loader_load(&vm, res.binary_data, res.binary_size) == LE_OK, "Pattern 3 loads");
+        le_vm_start(&vm);
+
+        // Cycle 0: delta = 5.0 -> 100 + 5 = 105.0
+        le_process_image_set_float(&vm.image, LE_ADDR_MAKE_FLOAT(0), 5.0f);
+        le_process_image_set_bool(&vm.image, LE_ADDR_MAKE_BOOL_REG(0), false);
+        le_vm_step(&vm, 0);
+        float a0 = le_process_image_get_float(&vm.image, LE_ADDR_MAKE_FLOAT(1));
+        TEST_ASSERT(fabsf(a0 - 105.0f) < 1e-4f, "P3 c0 105.0");
+
+        // Cycle 1: delta = 10.0 -> 105 + 10 = 115.0
+        le_process_image_set_float(&vm.image, LE_ADDR_MAKE_FLOAT(0), 10.0f);
+        le_vm_step(&vm, 1);
+        float a1 = le_process_image_get_float(&vm.image, LE_ADDR_MAKE_FLOAT(1));
+        TEST_ASSERT(fabsf(a1 - 115.0f) < 1e-4f, "P3 c1 115.0");
+
+        // Cycle 2: reset = true -> 0.0
+        le_process_image_set_bool(&vm.image, LE_ADDR_MAKE_BOOL_REG(0), true);
+        le_vm_step(&vm, 2);
+        float a2 = le_process_image_get_float(&vm.image, LE_ADDR_MAKE_FLOAT(1));
+        TEST_ASSERT(fabsf(a2 - 0.0f) < 1e-4f, "P3 c2 0.0 reset");
+
+        // Cycle 3: delta = 7.0, reset = false -> 0 + 7 = 7.0
+        le_process_image_set_bool(&vm.image, LE_ADDR_MAKE_BOOL_REG(0), false);
+        le_process_image_set_float(&vm.image, LE_ADDR_MAKE_FLOAT(0), 7.0f);
+        le_vm_step(&vm, 3);
+        float a3 = le_process_image_get_float(&vm.image, LE_ADDR_MAKE_FLOAT(1));
+        TEST_ASSERT(fabsf(a3 - 7.0f) < 1e-4f, "P3 c3 7.0");
+
+        le_compile_result_free(&res);
+    }
+
+    // Pattern 4: Four-Tap Finite Impulse Response (FIR) Filter
+    {
+        const char* p4_json = R"({
+            "name": "Pattern4_FIR",
+            "elements": [
+                { "name": "SAMPLE", "type": "FLOATREGISTER" },
+                {
+                    "name": "HDL1",
+                    "type": "HDL_BLOCK",
+                    "inputs": [ { "name": "sample_in", "type": "float" } ],
+                    "outputs": [ { "name": "filtered_out", "type": "float" } ],
+                    "code": "reg float[4] hist;\nfloat[4] coeffs;\ncoeffs[0] = 0.1f;\ncoeffs[1] = 0.2f;\ncoeffs[2] = 0.3f;\ncoeffs[3] = 0.4f;\nfor (int i = 3; i > 0; i--) {\n    hist[i] = hist[i - 1];\n}\nhist[0] = sample_in;\nfloat acc = 0.0f;\nfor (int j = 0; j < 4; j++) {\n    acc += hist[j] * coeffs[j];\n}\nfiltered_out = acc;"
+                },
+                { "name": "OUT_F", "type": "FLOATREGISTER" }
+            ],
+            "nets": [
+                { "output": { "name": "SAMPLE", "port": "out" }, "inputs": [ { "name": "HDL1", "port": "sample_in" } ] },
+                { "output": { "name": "HDL1", "port": "filtered_out" }, "inputs": [ { "name": "OUT_F", "port": "in" } ] }
+            ]
+        })";
+        le_compiler_options_t opts = le_compiler_options_init(LE_OPT_FULL);
+        le_compile_result_t res;
+        int rc = le_compile_json_ex(p4_json, nullptr, &opts, &res);
+        TEST_ASSERT(rc == 0 && res.success, "Pattern 4 compiles");
+        le_vm_t vm;
+        le_vm_init(&vm);
+        TEST_ASSERT(le_loader_load(&vm, res.binary_data, res.binary_size) == LE_OK, "Pattern 4 loads");
+        le_vm_start(&vm);
+
+        // Cycle 0: sample_in = 10.0 -> hist Q is 0.0, rest 0 -> out is 0.0
+        le_process_image_set_float(&vm.image, LE_ADDR_MAKE_FLOAT(0), 10.0f);
+        le_vm_step(&vm, 0);
+        float out0 = le_process_image_get_float(&vm.image, LE_ADDR_MAKE_FLOAT(1));
+        TEST_ASSERT(fabsf(out0 - 0.0f) < 1e-4f, "P4 c0 out 0.0");
+
+        // Cycle 1: sample_in = 10.0 -> hist[0] was 10.0 -> 10.0*0.1 = 1.0
+        le_process_image_set_float(&vm.image, LE_ADDR_MAKE_FLOAT(0), 10.0f);
+        le_vm_step(&vm, 1);
+        float out1 = le_process_image_get_float(&vm.image, LE_ADDR_MAKE_FLOAT(1));
+        TEST_ASSERT(fabsf(out1 - 1.0f) < 1e-4f, "P4 c1 out 1.0");
+
+        // Cycle 2: sample_in = 10.0 -> hist[0]=10, hist[1]=10 -> 10*0.1 + 10*0.2 = 3.0
+        le_process_image_set_float(&vm.image, LE_ADDR_MAKE_FLOAT(0), 10.0f);
+        le_vm_step(&vm, 2);
+        float out2 = le_process_image_get_float(&vm.image, LE_ADDR_MAKE_FLOAT(1));
+        TEST_ASSERT(fabsf(out2 - 3.0f) < 1e-4f, "P4 c2 out 3.0");
+
+        // Cycle 3: sample_in = 10.0 -> hist[0]=10, hist[1]=10, hist[2]=10 -> 1.0 + 2.0 + 3.0 = 6.0
+        le_process_image_set_float(&vm.image, LE_ADDR_MAKE_FLOAT(0), 10.0f);
+        le_vm_step(&vm, 3);
+        float out3 = le_process_image_get_float(&vm.image, LE_ADDR_MAKE_FLOAT(1));
+        TEST_ASSERT(fabsf(out3 - 6.0f) < 1e-4f, "P4 c3 out 6.0");
+
+        // Cycle 4: sample_in = 10.0 -> all 4 taps full -> 10.0*(0.1+0.2+0.3+0.4) = 10.0
+        le_process_image_set_float(&vm.image, LE_ADDR_MAKE_FLOAT(0), 10.0f);
+        le_vm_step(&vm, 4);
+        float out4 = le_process_image_get_float(&vm.image, LE_ADDR_MAKE_FLOAT(1));
+        TEST_ASSERT(fabsf(out4 - 10.0f) < 1e-4f, "P4 c4 out 10.0");
+
+        le_compile_result_free(&res);
+    }
+
+    // Pattern 5: Hysteresis Controller (Schmitt Trigger)
+    {
+        const char* p5_json = R"({
+            "name": "Pattern5_Schmitt",
+            "elements": [
+                { "name": "AIN", "type": "FLOATREGISTER" },
+                { "name": "HI", "type": "FLOATREGISTER" },
+                { "name": "LO", "type": "FLOATREGISTER" },
+                {
+                    "name": "HDL1",
+                    "type": "HDL_BLOCK",
+                    "inputs": [
+                        { "name": "analog_in", "type": "float" },
+                        { "name": "high_threshold", "type": "float" },
+                        { "name": "low_threshold", "type": "float" }
+                    ],
+                    "outputs": [ { "name": "relay_cmd", "type": "bool" } ],
+                    "code": "reg bool state = false;\nif (analog_in > high_threshold) {\n    state = true;\n} else if (analog_in < low_threshold) {\n    state = false;\n}\nrelay_cmd = state;"
+                },
+                { "name": "OUT_RELAY", "type": "BOOLREGISTER" }
+            ],
+            "nets": [
+                { "output": { "name": "AIN", "port": "out" }, "inputs": [ { "name": "HDL1", "port": "analog_in" } ] },
+                { "output": { "name": "HI", "port": "out" }, "inputs": [ { "name": "HDL1", "port": "high_threshold" } ] },
+                { "output": { "name": "LO", "port": "out" }, "inputs": [ { "name": "HDL1", "port": "low_threshold" } ] },
+                { "output": { "name": "HDL1", "port": "relay_cmd" }, "inputs": [ { "name": "OUT_RELAY", "port": "in" } ] }
+            ]
+        })";
+        le_compiler_options_t opts = le_compiler_options_init(LE_OPT_FULL);
+        le_compile_result_t res;
+        int rc = le_compile_json_ex(p5_json, nullptr, &opts, &res);
+        TEST_ASSERT(rc == 0 && res.success, "Pattern 5 compiles");
+        le_vm_t vm;
+        le_vm_init(&vm);
+        TEST_ASSERT(le_loader_load(&vm, res.binary_data, res.binary_size) == LE_OK, "Pattern 5 loads");
+        le_vm_start(&vm);
+
+        le_process_image_set_float(&vm.image, LE_ADDR_MAKE_FLOAT(1), 70.0f); // HI
+        le_process_image_set_float(&vm.image, LE_ADDR_MAKE_FLOAT(2), 30.0f); // LO
+
+        // Cycle 0: in = 10.0 (< 30) -> state remains false -> relay_cmd = false
+        le_process_image_set_float(&vm.image, LE_ADDR_MAKE_FLOAT(0), 10.0f);
+        le_vm_step(&vm, 0);
+        TEST_ASSERT(le_process_image_get_bool(&vm.image, LE_ADDR_MAKE_BOOL_REG(0)) == false, "P5 c0 false");
+
+        // Cycle 1: in = 80.0 (> 70) -> state becomes true for next scan, relay_cmd reads Q (false)
+        le_process_image_set_float(&vm.image, LE_ADDR_MAKE_FLOAT(0), 80.0f);
+        le_vm_step(&vm, 1);
+        TEST_ASSERT(le_process_image_get_bool(&vm.image, LE_ADDR_MAKE_BOOL_REG(0)) == false, "P5 c1 false (clocked read)");
+
+        // Cycle 2: in = 50.0 (deadband!) -> state retains true! relay_cmd reads Q (true)
+        le_process_image_set_float(&vm.image, LE_ADDR_MAKE_FLOAT(0), 50.0f);
+        le_vm_step(&vm, 2);
+        TEST_ASSERT(le_process_image_get_bool(&vm.image, LE_ADDR_MAKE_BOOL_REG(0)) == true, "P5 c2 true (hysteresis hold)");
+
+        // Cycle 3: in = 20.0 (< 30) -> state becomes false for next scan, relay_cmd reads Q (true)
+        le_process_image_set_float(&vm.image, LE_ADDR_MAKE_FLOAT(0), 20.0f);
+        le_vm_step(&vm, 3);
+        TEST_ASSERT(le_process_image_get_bool(&vm.image, LE_ADDR_MAKE_BOOL_REG(0)) == true, "P5 c3 true (clocked read)");
+
+        // Cycle 4: in = 50.0 (deadband!) -> state retains false! relay_cmd reads Q (false)
+        le_process_image_set_float(&vm.image, LE_ADDR_MAKE_FLOAT(0), 50.0f);
+        le_vm_step(&vm, 4);
+        TEST_ASSERT(le_process_image_get_bool(&vm.image, LE_ADDR_MAKE_BOOL_REG(0)) == false, "P5 c4 false (hysteresis hold)");
+
+        le_compile_result_free(&res);
+    }
+
+    // Pattern 6: Modulo Counter and Frequency Divider with Reset
+    {
+        const char* p6_json = R"({
+            "name": "Pattern6_Counter",
+            "elements": [
+                { "name": "TICK", "type": "BOOLREGISTER" },
+                { "name": "CLEAR", "type": "BOOLREGISTER" },
+                { "name": "PERIOD", "type": "INTREGISTER" },
+                {
+                    "name": "HDL1",
+                    "type": "HDL_BLOCK",
+                    "inputs": [
+                        { "name": "tick", "type": "bool" },
+                        { "name": "clear", "type": "bool" },
+                        { "name": "period", "type": "int" }
+                    ],
+                    "outputs": [ { "name": "strobe", "type": "bool" } ],
+                    "code": "reg int count = 0;\nwire int next_count = count + 1;\nif (clear || next_count >= period) {\n    count = 0;\n    strobe = true;\n} else if (tick) {\n    count = next_count;\n    strobe = false;\n} else {\n    strobe = false;\n}"
+                },
+                { "name": "OUT_STROBE", "type": "BOOLREGISTER" }
+            ],
+            "nets": [
+                { "output": { "name": "TICK", "port": "out" }, "inputs": [ { "name": "HDL1", "port": "tick" } ] },
+                { "output": { "name": "CLEAR", "port": "out" }, "inputs": [ { "name": "HDL1", "port": "clear" } ] },
+                { "output": { "name": "PERIOD", "port": "out" }, "inputs": [ { "name": "HDL1", "port": "period" } ] },
+                { "output": { "name": "HDL1", "port": "strobe" }, "inputs": [ { "name": "OUT_STROBE", "port": "in" } ] }
+            ]
+        })";
+        le_compiler_options_t opts = le_compiler_options_init(LE_OPT_FULL);
+        le_compile_result_t res;
+        int rc = le_compile_json_ex(p6_json, nullptr, &opts, &res);
+        TEST_ASSERT(rc == 0 && res.success, "Pattern 6 compiles");
+        le_vm_t vm;
+        le_vm_init(&vm);
+        TEST_ASSERT(le_loader_load(&vm, res.binary_data, res.binary_size) == LE_OK, "Pattern 6 loads");
+        le_vm_start(&vm);
+
+        le_process_image_set_int(&vm.image, LE_ADDR_MAKE_INT_REG(0), 3); // period = 3
+        le_process_image_set_bool(&vm.image, LE_ADDR_MAKE_BOOL_REG(1), false); // clear = false
+        le_process_image_set_bool(&vm.image, LE_ADDR_MAKE_BOOL_REG(0), true);  // tick = true
+
+        // Cycle 0: count 0 -> 1, strobe = false
+        le_vm_step(&vm, 0);
+        TEST_ASSERT(le_process_image_get_bool(&vm.image, LE_ADDR_MAKE_BOOL_REG(2)) == false, "P6 c0 strobe false");
+
+        // Cycle 1: count 1 -> 2, strobe = false
+        le_vm_step(&vm, 1);
+        TEST_ASSERT(le_process_image_get_bool(&vm.image, LE_ADDR_MAKE_BOOL_REG(2)) == false, "P6 c1 strobe false");
+
+        // Cycle 2: count 2 -> next_count 3 >= period 3 -> rollover! count = 0, strobe = true
+        le_vm_step(&vm, 2);
+        TEST_ASSERT(le_process_image_get_bool(&vm.image, LE_ADDR_MAKE_BOOL_REG(2)) == true, "P6 c2 strobe true (rollover)");
+
+        // Cycle 3: count 0 -> 1, strobe = false
+        le_vm_step(&vm, 3);
+        TEST_ASSERT(le_process_image_get_bool(&vm.image, LE_ADDR_MAKE_BOOL_REG(2)) == false, "P6 c3 strobe false");
+
+        // Cycle 4: clear = true -> count = 0, strobe = true
+        le_process_image_set_bool(&vm.image, LE_ADDR_MAKE_BOOL_REG(1), true);
+        le_vm_step(&vm, 4);
+        TEST_ASSERT(le_process_image_get_bool(&vm.image, LE_ADDR_MAKE_BOOL_REG(2)) == true, "P6 c4 strobe true (clear)");
+
+        le_compile_result_free(&res);
+    }
+
+    // Pattern 7: Complex Phasor Rotation and Power Calculation
+    {
+        const char* p7_json = R"({
+            "name": "Pattern7_PhasorPower",
+            "elements": [
+                { "name": "V_PHASOR", "type": "COMPLEXREGISTER" },
+                { "name": "I_PHASOR", "type": "COMPLEXREGISTER" },
+                {
+                    "name": "HDL1",
+                    "type": "HDL_BLOCK",
+                    "inputs": [
+                        { "name": "v_phasor", "type": "complex" },
+                        { "name": "i_phasor", "type": "complex" }
+                    ],
+                    "outputs": [
+                        { "name": "active_power", "type": "float" },
+                        { "name": "reactive_power", "type": "float" },
+                        { "name": "apparent_power", "type": "float" }
+                    ],
+                    "code": "wire float p_active = (v_phasor.real * i_phasor.real) + (v_phasor.imag * i_phasor.imag);\nwire float q_reactive = (v_phasor.imag * i_phasor.real) - (v_phasor.real * i_phasor.imag);\nwire float s_apparent = sqrt((p_active * p_active) + (q_reactive * q_reactive));\nactive_power = p_active;\nreactive_power = q_reactive;\napparent_power = s_apparent;"
+                },
+                { "name": "OUT_P", "type": "FLOATREGISTER" },
+                { "name": "OUT_Q", "type": "FLOATREGISTER" },
+                { "name": "OUT_S", "type": "FLOATREGISTER" }
+            ],
+            "nets": [
+                { "output": { "name": "V_PHASOR", "port": "out" }, "inputs": [ { "name": "HDL1", "port": "v_phasor" } ] },
+                { "output": { "name": "I_PHASOR", "port": "out" }, "inputs": [ { "name": "HDL1", "port": "i_phasor" } ] },
+                { "output": { "name": "HDL1", "port": "active_power" }, "inputs": [ { "name": "OUT_P", "port": "in" } ] },
+                { "output": { "name": "HDL1", "port": "reactive_power" }, "inputs": [ { "name": "OUT_Q", "port": "in" } ] },
+                { "output": { "name": "HDL1", "port": "apparent_power" }, "inputs": [ { "name": "OUT_S", "port": "in" } ] }
+            ]
+        })";
+        le_compiler_options_t opts = le_compiler_options_init(LE_OPT_FULL);
+        le_compile_result_t res;
+        int rc = le_compile_json_ex(p7_json, nullptr, &opts, &res);
+        TEST_ASSERT(rc == 0 && res.success, "Pattern 7 compiles");
+        le_vm_t vm;
+        le_vm_init(&vm);
+        TEST_ASSERT(le_loader_load(&vm, res.binary_data, res.binary_size) == LE_OK, "Pattern 7 loads");
+        le_vm_start(&vm);
+
+        // V = (120, 0), I = (8, 6)
+        le_process_image_set_complex(&vm.image, LE_ADDR_MAKE_CMPLX(0), le_c_make(120.0f, 0.0f));
+        le_process_image_set_complex(&vm.image, LE_ADDR_MAKE_CMPLX(1), le_c_make(8.0f, 6.0f));
+        le_vm_step(&vm, 0);
+
+        float p_val = le_process_image_get_float(&vm.image, LE_ADDR_MAKE_FLOAT(0));
+        float q_val = le_process_image_get_float(&vm.image, LE_ADDR_MAKE_FLOAT(1));
+        float s_val = le_process_image_get_float(&vm.image, LE_ADDR_MAKE_FLOAT(2));
+        printf("P7 DISASM:\n%s\n", res.disassembly_text);
+        printf("P7: p=%f q=%f s=%f\n", p_val, q_val, s_val);
+
+        TEST_ASSERT(fabsf(p_val - 960.0f) < 1e-3f, "P7 active power 960.0");
+        TEST_ASSERT(fabsf(q_val - (-720.0f)) < 1e-3f, "P7 reactive power -720.0");
+        TEST_ASSERT(fabsf(s_val - 1200.0f) < 1e-3f, "P7 apparent power 1200.0");
+
+        le_compile_result_free(&res);
+    }
+
+    // Pattern 8: Slew Rate Limiter
+    {
+        const char* p8_json = R"({
+            "name": "Pattern8_SlewLimiter",
+            "elements": [
+                { "name": "TARGET", "type": "FLOATREGISTER" },
+                { "name": "RATE", "type": "FLOATREGISTER" },
+                { "name": "DT", "type": "FLOATREGISTER" },
+                {
+                    "name": "HDL1",
+                    "type": "HDL_BLOCK",
+                    "inputs": [
+                        { "name": "target_pos", "type": "float" },
+                        { "name": "max_rate", "type": "float" },
+                        { "name": "dt", "type": "float" }
+                    ],
+                    "outputs": [ { "name": "clamped_pos", "type": "float" } ],
+                    "code": "reg float output_pos = 0.0f;\nwire float delta = target_pos - output_pos;\nwire float max_step = max_rate * dt;\nif (delta > max_step) {\n    output_pos += max_step;\n} else if (delta < -max_step) {\n    output_pos -= max_step;\n} else {\n    output_pos = target_pos;\n}\nclamped_pos = output_pos;"
+                },
+                { "name": "OUT_POS", "type": "FLOATREGISTER" }
+            ],
+            "nets": [
+                { "output": { "name": "TARGET", "port": "out" }, "inputs": [ { "name": "HDL1", "port": "target_pos" } ] },
+                { "output": { "name": "RATE", "port": "out" }, "inputs": [ { "name": "HDL1", "port": "max_rate" } ] },
+                { "output": { "name": "DT", "port": "out" }, "inputs": [ { "name": "HDL1", "port": "dt" } ] },
+                { "output": { "name": "HDL1", "port": "clamped_pos" }, "inputs": [ { "name": "OUT_POS", "port": "in" } ] }
+            ]
+        })";
+        le_compiler_options_t opts = le_compiler_options_init(LE_OPT_FULL);
+        le_compile_result_t res;
+        int rc = le_compile_json_ex(p8_json, nullptr, &opts, &res);
+        TEST_ASSERT(rc == 0 && res.success, "Pattern 8 compiles");
+        le_vm_t vm;
+        le_vm_init(&vm);
+        TEST_ASSERT(le_loader_load(&vm, res.binary_data, res.binary_size) == LE_OK, "Pattern 8 loads");
+        le_vm_start(&vm);
+
+        le_process_image_set_float(&vm.image, LE_ADDR_MAKE_FLOAT(0), 10.0f); // TARGET
+        le_process_image_set_float(&vm.image, LE_ADDR_MAKE_FLOAT(1), 10.0f); // RATE
+        le_process_image_set_float(&vm.image, LE_ADDR_MAKE_FLOAT(2), 0.1f);  // DT -> max_step = 1.0
+
+        // Cycle 0: output_pos Q is 0.0 -> clamped_pos = 0.0, output_pos next becomes 1.0
+        le_vm_step(&vm, 0);
+        float p8_0 = le_process_image_get_float(&vm.image, LE_ADDR_MAKE_FLOAT(3));
+        TEST_ASSERT(fabsf(p8_0 - 0.0f) < 1e-4f, "P8 c0 0.0");
+
+        // Cycle 1: output_pos Q is 1.0 -> clamped_pos = 1.0, output_pos next becomes 2.0
+        le_vm_step(&vm, 1);
+        float p8_1 = le_process_image_get_float(&vm.image, LE_ADDR_MAKE_FLOAT(3));
+        TEST_ASSERT(fabsf(p8_1 - 1.0f) < 1e-4f, "P8 c1 1.0");
+
+        // Cycle 2: output_pos Q is 2.0 -> clamped_pos = 2.0, output_pos next becomes 3.0
+        le_vm_step(&vm, 2);
+        float p8_2 = le_process_image_get_float(&vm.image, LE_ADDR_MAKE_FLOAT(3));
+        TEST_ASSERT(fabsf(p8_2 - 2.0f) < 1e-4f, "P8 c2 2.0");
+
+        le_compile_result_free(&res);
+    }
+}
+
+static void test_hdl_block_complex_polar_operations()
+{
+    const char* circuit_json = R"({
+        "circuit_name": "TestComplexPolar",
+        "elements": [
+            { "name": "MAG_IN", "type": "FLOATREGISTER" },
+            { "name": "ANG_IN", "type": "FLOATREGISTER" },
+            { "name": "R_IN", "type": "FLOATREGISTER" },
+            { "name": "I_IN", "type": "FLOATREGISTER" },
+            {
+                "name": "HDL1",
+                "type": "HDL_BLOCK",
+                "inputs": [
+                    { "name": "mag_in", "type": "float" },
+                    { "name": "ang_in", "type": "float" },
+                    { "name": "r_in", "type": "float" },
+                    { "name": "i_in", "type": "float" }
+                ],
+                "outputs": [
+                    { "name": "p_real", "type": "float" },
+                    { "name": "p_imag", "type": "float" },
+                    { "name": "p_mag", "type": "float" },
+                    { "name": "p_ang", "type": "float" },
+                    { "name": "c_mag", "type": "float" }
+                ],
+                "code": "complex p1 = polar2complex(mag_in, ang_in);\np_real = p1.real;\np_imag = p1.imag;\n\ncomplex p2 = rect2complex(r_in, i_in);\np_mag = p2.mag;\np_ang = p2.angle;\nc_mag = abs(p2);"
+            },
+            { "name": "OUT_REAL", "type": "FLOATREGISTER" },
+            { "name": "OUT_IMAG", "type": "FLOATREGISTER" },
+            { "name": "OUT_MAG", "type": "FLOATREGISTER" },
+            { "name": "OUT_ANG", "type": "FLOATREGISTER" },
+            { "name": "OUT_CMAG", "type": "FLOATREGISTER" }
+        ],
+        "nets": [
+            { "output": { "name": "MAG_IN", "port": "out" }, "inputs": [ { "name": "HDL1", "port": "mag_in" } ] },
+            { "output": { "name": "ANG_IN", "port": "out" }, "inputs": [ { "name": "HDL1", "port": "ang_in" } ] },
+            { "output": { "name": "R_IN", "port": "out" }, "inputs": [ { "name": "HDL1", "port": "r_in" } ] },
+            { "output": { "name": "I_IN", "port": "out" }, "inputs": [ { "name": "HDL1", "port": "i_in" } ] },
+            { "output": { "name": "HDL1", "port": "p_real" }, "inputs": [ { "name": "OUT_REAL", "port": "in" } ] },
+            { "output": { "name": "HDL1", "port": "p_imag" }, "inputs": [ { "name": "OUT_IMAG", "port": "in" } ] },
+            { "output": { "name": "HDL1", "port": "p_mag" }, "inputs": [ { "name": "OUT_MAG", "port": "in" } ] },
+            { "output": { "name": "HDL1", "port": "p_ang" }, "inputs": [ { "name": "OUT_ANG", "port": "in" } ] },
+            { "output": { "name": "HDL1", "port": "c_mag" }, "inputs": [ { "name": "OUT_CMAG", "port": "in" } ] }
+        ]
+    })";
+
+    le_compiler_options_t opts = le_compiler_options_init(LE_OPT_FULL);
+    le_compile_result_t res;
+    int rc = le_compile_json_ex(circuit_json, nullptr, &opts, &res);
+    TEST_ASSERT(rc == 0 && res.success, "HDL complex polar operations compile");
+
+    le_vm_t vm;
+    le_vm_init(&vm);
+    TEST_ASSERT(le_loader_load(&vm, res.binary_data, res.binary_size) == LE_OK, "HDL complex polar loads");
+    le_vm_start(&vm);
+
+    // Set mag=5.0, ang=0.9272952 (~53.13 deg, 3-4-5 triangle)
+    // Set r=3.0, i=4.0
+    le_process_image_set_float(&vm.image, LE_ADDR_MAKE_FLOAT(0), 5.0f);
+    le_process_image_set_float(&vm.image, LE_ADDR_MAKE_FLOAT(1), 0.9272952f);
+    le_process_image_set_float(&vm.image, LE_ADDR_MAKE_FLOAT(2), 3.0f);
+    le_process_image_set_float(&vm.image, LE_ADDR_MAKE_FLOAT(3), 4.0f);
+
+    le_vm_step(&vm, 0);
+
+    float real_out = le_process_image_get_float(&vm.image, LE_ADDR_MAKE_FLOAT(4));
+    float imag_out = le_process_image_get_float(&vm.image, LE_ADDR_MAKE_FLOAT(5));
+    float mag_out  = le_process_image_get_float(&vm.image, LE_ADDR_MAKE_FLOAT(6));
+    float ang_out  = le_process_image_get_float(&vm.image, LE_ADDR_MAKE_FLOAT(7));
+    float cmag_out = le_process_image_get_float(&vm.image, LE_ADDR_MAKE_FLOAT(8));
+
+    TEST_ASSERT(fabsf(real_out - 3.0f) < 1e-3f, "polar2complex real component is 3.0");
+    TEST_ASSERT(fabsf(imag_out - 4.0f) < 1e-3f, "polar2complex imag component is 4.0");
+    TEST_ASSERT(fabsf(mag_out - 5.0f) < 1e-3f, "rect2complex mag component is 5.0");
+    TEST_ASSERT(fabsf(ang_out - 0.9272952f) < 1e-3f, "rect2complex angle component is 0.927");
+    TEST_ASSERT(fabsf(cmag_out - 5.0f) < 1e-3f, "abs(complex) is 5.0");
+
+    le_compile_result_free(&res);
+}
+
+static void test_hdl_block_unravelling_pipeline_protection()
+{
+    const char* circuit_json = R"({
+        "circuit_name": "TestUnravelling",
+        "elements": [
+            { "name": "IN", "type": "DIGITALINPUT" },
+            { "name": "CLK", "type": "DIGITALINPUT" },
+            {
+                "name": "HDL1",
+                "type": "HDL_BLOCK",
+                "inputs": [
+                    { "name": "in", "type": "bool" },
+                    { "name": "clk", "type": "bool" }
+                ],
+                "outputs": [
+                    { "name": "out", "type": "bool" }
+                ],
+                "code": "reg bool[2] q;\n\nif(clk)\n{\n    q[0] = in;\n    q[1] = q[0];\n}\n\nout = q[1];"
+            },
+            { "name": "OUT", "type": "DIGITALOUTPUT" }
+        ],
+        "nets": [
+            { "output": { "name": "IN", "port": "out" }, "inputs": [ { "name": "HDL1", "port": "in" } ] },
+            { "output": { "name": "CLK", "port": "out" }, "inputs": [ { "name": "HDL1", "port": "clk" } ] },
+            { "output": { "name": "HDL1", "port": "out" }, "inputs": [ { "name": "OUT", "port": "in" } ] }
+        ]
+    })";
+
+    le_compiler_options_t opts = le_compiler_options_init(LE_OPT_FULL);
+    le_compile_result_t res;
+    int rc = le_compile_json_ex(circuit_json, nullptr, &opts, &res);
+    TEST_ASSERT(rc == 0 && res.success, "Unravelling circuit compiles successfully");
+
+    le_vm_t vm;
+    le_vm_init(&vm);
+    TEST_ASSERT(le_loader_load(&vm, res.binary_data, res.binary_size) == LE_OK, "Unravelling circuit loads");
+    le_vm_start(&vm);
+
+    // Cycle 0: clk=1, in=1
+    // Expected: q[0] gets 1 (at end of scan), q[1] still 0 (from start of scan), out=0
+    le_process_image_set_bool(&vm.image, LE_ADDR_MAKE_DIN(0), true);
+    le_process_image_set_bool(&vm.image, LE_ADDR_MAKE_DIN(1), true);
+    le_vm_step(&vm, 0);
+    bool out_c0 = le_process_image_get_bool(&vm.image, LE_ADDR_MAKE_DOUT(0));
+    TEST_ASSERT(out_c0 == false, "Cycle 0: out must be false (pipeline delay)");
+
+    // Cycle 1: clk=1, in=0
+    // Expected: q[0] gets 0, q[1] gets 1 (from previous q[0]), out=0 (from previous q[1])
+    le_process_image_set_bool(&vm.image, LE_ADDR_MAKE_DIN(0), false);
+    le_process_image_set_bool(&vm.image, LE_ADDR_MAKE_DIN(1), true);
+    le_vm_step(&vm, 1);
+    bool out_c1 = le_process_image_get_bool(&vm.image, LE_ADDR_MAKE_DOUT(0));
+    TEST_ASSERT(out_c1 == false, "Cycle 1: out must be false (pipeline stage 1)");
+
+    // Cycle 2: clk=1, in=0
+    // Expected: out observes q[1]=1!
+    le_process_image_set_bool(&vm.image, LE_ADDR_MAKE_DIN(0), false);
+    le_process_image_set_bool(&vm.image, LE_ADDR_MAKE_DIN(1), true);
+    le_vm_step(&vm, 2);
+    bool out_c2 = le_process_image_get_bool(&vm.image, LE_ADDR_MAKE_DOUT(0));
+    TEST_ASSERT(out_c2 == true, "Cycle 2: out must be true (propagated through 2 pipeline stages)");
+
+    le_compile_result_free(&res);
+}
+
+void test_compiler_adversarial_stress_and_edge_cases()
+{
+    le_compiler_options_t opts = le_compiler_options_init(LE_OPT_FULL);
+
+    // 1. Division by zero, modulo by zero, INT32_MIN / -1, INT32_MIN % -1, unary -INT32_MIN, hex/binary literals
+    {
+        const char* math_edge_json = R"({
+            "name": "MathEdge",
+            "elements": [
+                {
+                    "name": "CB",
+                    "type": "HDL_BLOCK",
+                    "code": "int d0 = 42 / 0; int m0 = 42 % 0; int ov = -2147483648 / -1; int mov = -2147483648 % -1; int neg_ov = -(-2147483648); int h = 0xFF; int b = 0b1011; out_d0 = d0; out_ov = ov; out_h = h; out_b = b;",
+                    "outputs": [
+                        {"name": "out_d0", "type": "int"},
+                        {"name": "out_ov", "type": "int"},
+                        {"name": "out_h", "type": "int"},
+                        {"name": "out_b", "type": "int"}
+                    ]
+                },
+                {"name": "OUT_D0", "type": "DOUT", "bit": 0},
+                {"name": "OUT_OV", "type": "DOUT", "bit": 1},
+                {"name": "OUT_H",  "type": "DOUT", "bit": 2},
+                {"name": "OUT_B",  "type": "DOUT", "bit": 3}
+            ],
+            "nets": [
+                {"output": {"name": "CB", "port": "out_d0"}, "inputs": [{"name": "OUT_D0", "port": "in"}]},
+                {"output": {"name": "CB", "port": "out_ov"}, "inputs": [{"name": "OUT_OV", "port": "in"}]},
+                {"output": {"name": "CB", "port": "out_h"}, "inputs": [{"name": "OUT_H", "port": "in"}]},
+                {"output": {"name": "CB", "port": "out_b"}, "inputs": [{"name": "OUT_B", "port": "in"}]}
+            ]
+        })";
+        le_compile_result_t res;
+        int rc = le_compile_json_ex(math_edge_json, nullptr, &opts, &res);
+        TEST_ASSERT(rc == 0 && res.success, "Math edge cases compile without crashing");
+        le_compile_result_free(&res);
+    }
+
+    auto assert_compile_error = [&](const std::string& code, const std::string& expected_sub, const char* label) {
+        std::string json = "{\"name\":\"Test\",\"elements\":[{\"name\":\"CB\",\"type\":\"HDL_BLOCK\",\"code\":\"" +
+                           code + "\"}],\"nets\":[]}";
+        le_compile_result_t res;
+        int rc = le_compile_json_ex(json.c_str(), nullptr, &opts, &res);
+        TEST_ASSERT(rc != 0 || res.success == 0, label);
+        if (res.error_message) {
+            std::string err(res.error_message);
+            TEST_ASSERT(err.find(expected_sub) != std::string::npos,
+                        (std::string(label) + " contains expected diagnostic: " + expected_sub).c_str());
+        }
+        le_compile_result_free(&res);
+    };
+
+    // Constant out of bounds read & write
+    assert_compile_error("int[4] arr; int y = arr[5];", "out of range", "Array index 5 on int[4] rejected");
+    assert_compile_error("int[4] arr; int y = arr[-1];", "out of range", "Array negative index on int[4] rejected");
+    assert_compile_error("int[4] arr; arr[4] = 10;", "out of range", "Array index 4 on int[4] assignment rejected");
+    assert_compile_error("int[4] arr; arr[-2] = 10;", "out of range", "Array negative index assignment rejected");
+
+    // Indexing scalar as array
+    assert_compile_error("int scalar = 5; int y = scalar[0];", "Cannot index scalar variable", "Indexing scalar rejected");
+    assert_compile_error("int scalar = 5; scalar[0] = 10;", "Cannot index scalar variable", "Assigning to indexed scalar rejected");
+
+    // Array without index
+    assert_compile_error("int[4] arr; int y = arr;", "without an index", "Array used without index rejected");
+    assert_compile_error("int[4] arr; arr = 10;", "without an index", "Array assigned without index rejected");
+
+    // Invalid array dimensions
+    assert_compile_error("int[0] arr;", "between 1 and 1024", "Array dim 0 rejected");
+    assert_compile_error("int[2000] arr;", "between 1 and 1024", "Array dim 2000 rejected");
+
+    // Loop unroll limit
+    assert_compile_error("int x = 0; for (int i = 0; i < 2000; i = i + 1) { x = x + 1; }", "Exceeded maximum loop unroll limit", "Loop > 1024 iterations rejected");
+
+    // Relational comparison on complex types
+    assert_compile_error("complex c1 = complex(1.0, 2.0); complex c2 = complex(2.0, 3.0); bool bad = (c1 < c2);", "Relational comparison", "Complex < rejected");
+
+    // Expression nesting depth limit guard (300 levels deep)
+    {
+        std::string deep_expr;
+        for (int i = 0; i < 300; ++i) deep_expr += "(";
+        deep_expr += "1.0";
+        for (int i = 0; i < 300; ++i) deep_expr += ")";
+        assert_compile_error("float x = " + deep_expr + ";", "Exceeded maximum expression nesting depth limit", "Expression nesting depth 300 rejected");
+    }
+
+    // Lone semicolons and empty statements
+    {
+        const char* semi_json = R"({
+            "name": "EmptySemi",
+            "elements": [
+                {
+                    "name": "CB",
+                    "type": "HDL_BLOCK",
+                    "code": ";;; int x = 10; ;;; { ; ; } int y = 20; ;;; out = x + y;",
+                    "outputs": [{"name": "out", "type": "int"}]
+                },
+                {"name": "OUT", "type": "DOUT", "bit": 0}
+            ],
+            "nets": [
+                {"output": {"name": "CB", "port": "out"}, "inputs": [{"name": "OUT", "port": "in"}]}
+            ]
+        })";
+        le_compile_result_t res;
+        int rc = le_compile_json_ex(semi_json, nullptr, &opts, &res);
+        TEST_ASSERT(rc == 0 && res.success, "Lone semicolons and empty statements compile cleanly");
+        le_compile_result_free(&res);
+    }
+
+    // Unary plus and complex constant arithmetic
+    {
+        const char* cplx_json = R"({
+            "name": "CplxAdv",
+            "elements": [
+                {
+                    "name": "CB",
+                    "type": "HDL_BLOCK",
+                    "code": "float a = +5.0; complex c1 = complex(1.0, 2.0); complex c2 = -c1; complex c3 = c1 + complex(3.0, 4.0); bool eq = (c1 == complex(1.0, 2.0)); bool ne = (c1 != c2); out_eq = eq && ne;",
+                    "outputs": [{"name": "out_eq", "type": "bool"}]
+                },
+                {"name": "OUT", "type": "DOUT", "bit": 0}
+            ],
+            "nets": [
+                {"output": {"name": "CB", "port": "out_eq"}, "inputs": [{"name": "OUT", "port": "in"}]}
+            ]
+        })";
+        le_compile_result_t res;
+        int rc = le_compile_json_ex(cplx_json, nullptr, &opts, &res);
+        TEST_ASSERT(rc == 0 && res.success, "Unary plus and complex math compile cleanly");
+        le_compile_result_free(&res);
+    }
+
+    // Circuit level errors: empty JSON, truncated JSON, circular variable references
+    {
+        le_compile_result_t res;
+        int rc = le_compile_json_ex("", nullptr, &opts, &res);
+        TEST_ASSERT(rc != 0 || res.success == 0, "Empty JSON string rejected");
+        le_compile_result_free(&res);
+
+        rc = le_compile_json_ex("{ \"name\": \"Truncated", nullptr, &opts, &res);
+        TEST_ASSERT(rc != 0 || res.success == 0, "Truncated JSON rejected");
+        le_compile_result_free(&res);
+
+        const char* circ_vars_json = R"({
+            "name": "CircVars",
+            "variables": {
+                "A": "%B% * 2.0",
+                "B": "%A% + 1.0"
+            },
+            "elements": [
+                {"name": "C", "type": "CONSTANT", "dataType": "float", "value": "%A%"}
+            ],
+            "nets": []
+        })";
+        rc = le_compile_json_ex(circ_vars_json, nullptr, &opts, &res);
+        TEST_ASSERT(rc != 0 || res.success == 0, "Circular variable definitions rejected");
+        le_compile_result_free(&res);
+    }
+
+    // Interface output array handling
+    {
+        const char* out_arr_json = R"({
+            "name": "OutArr",
+            "elements": [
+                {
+                    "name": "CB",
+                    "type": "HDL_BLOCK",
+                    "code": "out_bus[0] = in_sig; out_bus[1] = !in_sig; out_bus[2] = in_sig; out_bus[3] = !in_sig;",
+                    "inputs": [{"name": "in_sig", "type": "bool"}],
+                    "outputs": [{"name": "out_bus", "type": "bool[4]"}]
+                },
+                {"name": "IN0", "type": "DIGITALINPUT", "address": "%I0"},
+                {"name": "OUT0", "type": "DIGITALOUTPUT", "address": "%Q0"},
+                {"name": "OUT1", "type": "DIGITALOUTPUT", "address": "%Q1"},
+                {"name": "OUT2", "type": "DIGITALOUTPUT", "address": "%Q2"},
+                {"name": "OUT3", "type": "DIGITALOUTPUT", "address": "%Q3"}
+            ],
+            "nets": [
+                {"output": {"name": "IN0", "port": "out"}, "inputs": [{"name": "CB", "port": "in_sig"}]},
+                {"output": {"name": "CB", "port": "out_bus_0"}, "inputs": [{"name": "OUT0", "port": "in"}]},
+                {"output": {"name": "CB", "port": "out_bus_1"}, "inputs": [{"name": "OUT1", "port": "in"}]},
+                {"output": {"name": "CB", "port": "out_bus_2"}, "inputs": [{"name": "OUT2", "port": "in"}]},
+                {"output": {"name": "CB", "port": "out_bus_3"}, "inputs": [{"name": "OUT3", "port": "in"}]}
+            ]
+        })";
+        le_compile_result_t res;
+        int rc = le_compile_json_ex(out_arr_json, nullptr, &opts, &res);
+        TEST_ASSERT(rc == 0 && res.success, "Interface output array compiles cleanly");
+
+        le_vm_t vm;
+        le_vm_init(&vm);
+        TEST_ASSERT(le_loader_load(&vm, res.binary_data, res.binary_size) == LE_OK, "Interface output array loads");
+        le_vm_start(&vm);
+
+        le_process_image_set_bool(&vm.image, LE_ADDR_MAKE_DIN(0), true);
+        le_vm_step(&vm, 0);
+
+        TEST_ASSERT(le_process_image_get_bool(&vm.image, LE_ADDR_MAKE_DOUT(0)) == true, "out_bus_0 is true");
+        TEST_ASSERT(le_process_image_get_bool(&vm.image, LE_ADDR_MAKE_DOUT(1)) == false, "out_bus_1 is false");
+        TEST_ASSERT(le_process_image_get_bool(&vm.image, LE_ADDR_MAKE_DOUT(2)) == true, "out_bus_2 is true");
+        TEST_ASSERT(le_process_image_get_bool(&vm.image, LE_ADDR_MAKE_DOUT(3)) == false, "out_bus_3 is false");
+
+        le_compile_result_free(&res);
+    }
+}
+
+void test_board_properties_compilation()
+{
+    const char* board_profile = R"({
+        "device": { "name": "PowerGridTarget", "container_version": 13 },
+        "properties": [
+            {
+                "key": "nominal_freq",
+                "display_name": "Nominal Frequency",
+                "type": "float",
+                "default": 60.0,
+                "min": 45.0,
+                "max": 70.0
+            },
+            {
+                "key": "modbus_address",
+                "display_name": "Modbus Slave Address",
+                "type": "int",
+                "default": 1,
+                "min": 1,
+                "max": 247
+            },
+            {
+                "key": "station_name",
+                "display_name": "Substation Tag",
+                "type": "string",
+                "default": "Substation_Alpha"
+            },
+            {
+                "key": "enable_reclose",
+                "display_name": "Auto Reclose Enabled",
+                "type": "bool",
+                "default": true
+            }
+        ]
+    })";
+
+    // 1. Valid compilation overriding properties
+    {
+        const char* circuit = R"({
+            "name": "BoardPropCircuit",
+            "board_properties": {
+                "nominal_freq": 50.0,
+                "modbus_address": 10,
+                "station_name": "PrimaryNode_01"
+            },
+            "elements": [
+                {
+                    "name": "CALC",
+                    "type": "HDL_BLOCK",
+                    "code": "float omega; omega = 2.0f * 3.14159f * BOARD.nominal_freq;",
+                    "outputs": [ { "name": "omega", "type": "float" } ]
+                },
+                { "name": "OUT_F", "type": "FLOATREGISTER" }
+            ],
+            "nets": [
+                { "output": { "name": "CALC", "port": "omega" }, "inputs": [ { "name": "OUT_F", "port": "in" } ] }
+            ]
+        })";
+
+        le_compiler_options_t opts = le_compiler_options_init(LE_OPT_NONE);
+        le_compile_result_t res;
+        int rc = le_compile_json_ex(circuit, board_profile, &opts, &res);
+        TEST_ASSERT(rc == 0 && res.success, "Circuit with board_properties and BOARD.<key> compiles successfully");
+
+        // Verify C header code defines
+        std::string hdr = res.c_header_code ? res.c_header_code : "";
+        TEST_ASSERT(hdr.find("#define LE_BOARD_PROP_NOMINAL_FREQ (50") != std::string::npos, "C header has LE_BOARD_PROP_NOMINAL_FREQ");
+        TEST_ASSERT(hdr.find("#define LE_BOARD_PROP_MODBUS_ADDRESS (10)") != std::string::npos, "C header has LE_BOARD_PROP_MODBUS_ADDRESS");
+        TEST_ASSERT(hdr.find("#define LE_BOARD_PROP_STATION_NAME (\"PrimaryNode_01\")") != std::string::npos, "C header has LE_BOARD_PROP_STATION_NAME");
+        TEST_ASSERT(hdr.find("#define LE_BOARD_PROP_ENABLE_RECLOSE (1)") != std::string::npos, "C header has default LE_BOARD_PROP_ENABLE_RECLOSE");
+
+        // Load into VM and verify runtime queries
+        le_vm_t vm;
+        le_vm_init(&vm);
+        TEST_ASSERT(le_loader_load(&vm, res.binary_data, res.binary_size) == LE_OK, "Container with BPRP chunk loads into VM");
+
+        TEST_ASSERT(le_board_get_prop_float("nominal_freq", 0.0f) == 50.0f, "Runtime gets 50.0f for nominal_freq");
+        TEST_ASSERT(le_board_get_prop_int("modbus_address", 0) == 10, "Runtime gets 10 for modbus_address");
+        TEST_ASSERT(strcmp(le_board_get_prop_string("station_name", ""), "PrimaryNode_01") == 0, "Runtime gets PrimaryNode_01");
+        TEST_ASSERT(le_board_get_prop_bool("enable_reclose", false) == true, "Runtime gets true for enable_reclose");
+
+        // Step VM and verify HDL block computed omega = 2 * pi * 50 = ~314.159
+        le_vm_start(&vm);
+        le_vm_step(&vm, 0);
+        float omega = le_process_image_get_float(&vm.image, LE_ADDR_MAKE_FLOAT(0));
+        TEST_ASSERT(std::fabs(omega - 314.159f) < 0.1f, "HDL block computed omega from BOARD.nominal_freq");
+
+        le_compile_result_free(&res);
+    }
+
+    // 2. Out-of-range property rejection
+    {
+        const char* circuit = R"({
+            "name": "InvalidRangeCircuit",
+            "board_properties": {
+                "nominal_freq": 120.0
+            },
+            "elements": [
+                { "name": "C1", "type": "CONSTANT", "dataType": "Float", "value": 1.0 },
+                { "name": "F1", "type": "FLOATREGISTER" }
+            ],
+            "nets": [
+                { "output": { "name": "C1", "port": "out" }, "inputs": [ { "name": "F1", "port": "in" } ] }
+            ]
+        })";
+
+        le_compiler_options_t opts = le_compiler_options_init(LE_OPT_NONE);
+        le_compile_result_t res;
+        int rc = le_compile_json_ex(circuit, board_profile, &opts, &res);
+        TEST_ASSERT(rc != 0 || !res.success, "Compiler rejects out-of-range board property");
+        std::string err = res.error_message ? res.error_message : "";
+        TEST_ASSERT(err.find("outside permitted range") != std::string::npos, "Error mentions outside permitted range");
+        le_compile_result_free(&res);
+    }
+
+    // 3. Unknown property rejection
+    {
+        const char* circuit = R"({
+            "name": "UnknownPropCircuit",
+            "board_properties": {
+                "bogus_hw_setting": 999
+            },
+            "elements": [
+                { "name": "C1", "type": "CONSTANT", "dataType": "Float", "value": 1.0 },
+                { "name": "F1", "type": "FLOATREGISTER" }
+            ],
+            "nets": [
+                { "output": { "name": "C1", "port": "out" }, "inputs": [ { "name": "F1", "port": "in" } ] }
+            ]
+        })";
+
+        le_compiler_options_t opts = le_compiler_options_init(LE_OPT_NONE);
+        le_compile_result_t res;
+        int rc = le_compile_json_ex(circuit, board_profile, &opts, &res);
+        TEST_ASSERT(rc != 0 || !res.success, "Compiler rejects unknown board property");
+        std::string err = res.error_message ? res.error_message : "";
+        TEST_ASSERT(err.find("Unknown board property") != std::string::npos, "Error mentions Unknown board property");
+        le_compile_result_free(&res);
+    }
+}
+
 int main()
 {
     std::cout << "=== Running LogicElements Compiler Unit Tests ===\n";
+    RUN_TEST(test_board_properties_compilation);
     RUN_TEST(test_code_block_hdl_multi_driver_warning);
     RUN_TEST(test_code_block_hdl_unused_and_undriven_ports);
     RUN_TEST(test_code_block_hdl_bitwise_type_validation);
@@ -4902,6 +6157,13 @@ int main()
     RUN_TEST(test_circuit_driven_nvram_compilation);
     RUN_TEST(test_circuit_driven_nvram_board_overflow);
     RUN_TEST(test_circuit_inline_element_retentive);
+    RUN_TEST(test_register_image_and_static_init);
+    RUN_TEST(test_code_block_hdl_shift_register_and_edge_detector);
+    RUN_TEST(test_hdl_block_wire_and_hdl_block_type);
+    RUN_TEST(test_all_hdl_block_guide_design_patterns);
+    RUN_TEST(test_hdl_block_complex_polar_operations);
+    RUN_TEST(test_hdl_block_unravelling_pipeline_protection);
+    RUN_TEST(test_compiler_adversarial_stress_and_edge_cases);
 
     std::cout << "=================================================\n";
     std::cout << "Summary: " << g_tests_passed << " Passed, " << g_tests_failed << " Failed.\n";

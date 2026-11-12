@@ -31,7 +31,8 @@ enum class TokenType {
     KwElse,
     KwFor,
     KwReturn,
-    KwStatic,
+    KwReg,
+    KwWire,
     KwTrue,
     KwFalse,
     KwVoid,
@@ -181,12 +182,13 @@ struct ExprStmt : public Stmt {
 };
 
 /**
- * @brief Variable declaration statement with optional static persistence and initializer.
+ * @brief Variable declaration statement with optional HDL reg/wire designation and initializer.
  */
 struct VarDeclStmt : public Stmt {
     VarType type;
     std::string name;
-    bool is_static{false};
+    bool is_reg{false};
+    bool is_wire{false};
     std::shared_ptr<Expr> init_expr;
 };
 

@@ -56,7 +56,7 @@ A circuit net connects an element port to a consumer port:
 - [Float arithmetic](#float-arithmetic)
   - [`CLAMP` (variable-arity block)](#clamp-variable-arity-block)
   - [Complex arithmetic (`T_CMPLX`)](#complex-arithmetic-t_cmplx)
-  - [Conversions (complex register <-> rect/polar floats)](#conversions-complex-register---rectpolar-floats)
+  - [Conversions (complex register and rect/polar floats)](#conversions-complex-register-and-rectpolar-floats)
 - [Comparisons](#comparisons)
 - [Control, protection & phasor conversions](#control-protection--phasor-conversions)
   - [`PID`](#pid)
@@ -77,7 +77,7 @@ A circuit net connects an element port to a consumer port:
 - [Tags & board extensibility](#tags--board-extensibility)
   - [`TAG`](#tag)
   - [`LE_CUSTOM` (variable-arity block)](#le_custom-variable-arity-block)
-  - [`CODE_BLOCK` (compile-time synthesized algorithm)](#code_block-compile-time-synthesized-algorithm)
+  - [`HDL_BLOCK` / `CODE_BLOCK` (compile-time synthesized HDL algorithm)](#hdl_block--code_block-compile-time-synthesized-hdl-algorithm)
 
 ---
 
@@ -464,7 +464,7 @@ complex register holds a real+imaginary pair as one `CMPLX[n]` address.
 [0000]  CADD_F         CMPLX[0]     CMPLX[1]     -> T_CMPLX[0]
 ```
 
-### Conversions (complex register <-> rect/polar floats)
+### Conversions (complex register and rect/polar floats)
 
 All conversions are variable-arity blocks. The six form a complete round-trip set:
 
@@ -872,20 +872,25 @@ A board-defined custom node. Emitted as a **block** with a function id
 [0000]  BLOCK          BLK[0]       fn:0x81      -> 0->1 [- | T_BOOL[0]]
 ```
 
-### `CODE_BLOCK` (compile-time synthesized algorithm)
-A high-level algorithmic code block written in a deterministic C99 subset. The compiler lowers `CODE_BLOCK` elements at compile time into cycle-bounded primitive hardware elements (`MUX`, `CLAMP`, logic gates, and registers) and synthesized nets. It incurs **zero VM opcode overhead** and maintains strict time predictability.
+### `HDL_BLOCK` / `CODE_BLOCK` (compile-time synthesized HDL algorithm)
+A high-level algorithmic block written in LogicElements HDL (Hardware Description Language). The compiler lowers `HDL_BLOCK` elements (also accepted under the alias `CODE_BLOCK` for backward compatibility) at compile time into cycle-bounded primitive hardware elements (`MUX`, `CLAMP`, logic gates, arithmetic units, and state registers) and synthesized nets. It incurs **zero VM opcode overhead** and maintains strict time predictability.
+
+Signals inside an HDL block follow hardware description semantics:
+- Combinational nets: declared with `wire` (or inferred if undeclared/no modifier). Evaluated combinatorially ($t=0$).
+- Clocked registers: declared with `reg <type> <name> = <init>;`. Synthesizes clocked flip-flops with unit delay ($z^{-1}$) and non-blocking assignment semantics, enabling single-cycle edge detectors and multi-stage shift registers without race conditions or rippling.
+- Initial register values: populated at boot time directly into runtime memory via the `'RIMG'` container chunk.
 
 - **Inputs**: Heterogeneous named input ports declared in the element JSON.
 - **Outputs**: Heterogeneous named output ports declared in the element JSON.
 - **Properties**:
-  - `code` (string): Textual algorithm in embedded C syntax.
+  - `code` (string): Textual algorithm in HDL syntax.
 
 #### JSON schema example
 
 ```json
 {
-  "name": "CB1",
-  "type": "CODE_BLOCK",
+  "name": "HDL1",
+  "type": "HDL_BLOCK",
   "code": "if (in_val > 10.0) { out_val = in_val * 0.5; } else { out_val = 0.0; }",
   "inputs": [
     { "name": "in_val", "type": "float" }
@@ -896,4 +901,4 @@ A high-level algorithmic code block written in a deterministic C99 subset. The c
 }
 ```
 
-For the complete formal grammar (EBNF), type system, `static` state registers, and hardware lowering rules, see [Structured code blocks in the Compiler Guide](COMPILER_GUIDE.md#structured-code-blocks-code_block-synthesis-pass).
+For the complete formal grammar (EBNF), type system, `reg` vs `wire` semantics, shift register/edge detector synthesis patterns, and lowering rules, see the dedicated [HDL Block Guide](HDL_BLOCK_GUIDE.md) and [Compiler Guide](COMPILER_GUIDE.md#structured-hdl-blocks-hdl_block-synthesis-pass).

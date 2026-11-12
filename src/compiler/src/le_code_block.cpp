@@ -7,6 +7,8 @@
 #include <sstream>
 #include <cctype>
 #include <cmath>
+#include <cstdint>
+#include <climits>
 #include <stdexcept>
 #include <algorithm>
 #include <set>
@@ -161,6 +163,28 @@ public:
         m_nets.push_back(net);
     }
 
+    WireRef get_complex_real(const WireRef& c) {
+        if (c.is_const) return make_const_float(c.c_real);
+        std::string c2r_name = new_element_name("c2r");
+        JsonValue c2r_el;
+        c2r_el.set("name", c2r_name);
+        c2r_el.set("type", "COMPLEX2RECT");
+        add_element(c2r_el);
+        add_net(c, c2r_name, "in");
+        return {TypeKind::Float, false, false, 0, 0.0f, 0.0f, 0.0f, c2r_name, "real"};
+    }
+
+    WireRef get_complex_imag(const WireRef& c) {
+        if (c.is_const) return make_const_float(c.c_imag);
+        std::string c2r_name = new_element_name("c2r");
+        JsonValue c2r_el;
+        c2r_el.set("name", c2r_name);
+        c2r_el.set("type", "COMPLEX2RECT");
+        add_element(c2r_el);
+        add_net(c, c2r_name, "in");
+        return {TypeKind::Float, false, false, 0, 0.0f, 0.0f, 0.0f, c2r_name, "imag"};
+    }
+
     WireRef synthesize_binary_op(TokenType op, const WireRef& a, const WireRef& b) {
         // Constant folding
         if (a.is_const && b.is_const) {
@@ -169,8 +193,14 @@ public:
                     case TokenType::Plus: return make_const_int(a.i_val + b.i_val);
                     case TokenType::Minus: return make_const_int(a.i_val - b.i_val);
                     case TokenType::Star: return make_const_int(a.i_val * b.i_val);
-                    case TokenType::Slash: return make_const_int(b.i_val != 0 ? a.i_val / b.i_val : 0);
-                    case TokenType::Percent: return make_const_int(b.i_val != 0 ? a.i_val % b.i_val : 0);
+                    case TokenType::Slash:
+                        if (b.i_val == 0) return make_const_int(0);
+                        if (a.i_val == INT32_MIN && b.i_val == -1) return make_const_int(INT32_MIN);
+                        return make_const_int(a.i_val / b.i_val);
+                    case TokenType::Percent:
+                        if (b.i_val == 0) return make_const_int(0);
+                        if (a.i_val == INT32_MIN && b.i_val == -1) return make_const_int(0);
+                        return make_const_int(a.i_val % b.i_val);
                     case TokenType::Amp: return make_const_int(a.i_val & b.i_val);
                     case TokenType::Pipe: return make_const_int(a.i_val | b.i_val);
                     case TokenType::Caret: return make_const_int(a.i_val ^ b.i_val);
@@ -210,6 +240,60 @@ public:
                     case TokenType::ExclEqual: return make_const_bool(a.b_val != b.b_val);
                     default: break;
                 }
+            } else if (a.kind == TypeKind::Complex && b.kind == TypeKind::Complex) {
+                switch (op) {
+                    case TokenType::Plus:
+                        return make_const_complex(a.c_real + b.c_real, a.c_imag + b.c_imag);
+                    case TokenType::Minus:
+                        return make_const_complex(a.c_real - b.c_real, a.c_imag - b.c_imag);
+                    case TokenType::Star: {
+                        float r = a.c_real * b.c_real - a.c_imag * b.c_imag;
+                        float im = a.c_real * b.c_imag + a.c_imag * b.c_real;
+                        return make_const_complex(r, im);
+                    }
+                    case TokenType::Slash: {
+                        float denom = b.c_real * b.c_real + b.c_imag * b.c_imag;
+                        if (denom == 0.0f) return make_const_complex(0.0f, 0.0f);
+                        float r = (a.c_real * b.c_real + a.c_imag * b.c_imag) / denom;
+                        float im = (a.c_imag * b.c_real - a.c_real * b.c_imag) / denom;
+                        return make_const_complex(r, im);
+                    }
+                    case TokenType::EqualEqual:
+                        return make_const_bool(std::abs(a.c_real - b.c_real) < 1e-6f &&
+                                               std::abs(a.c_imag - b.c_imag) < 1e-6f);
+                    case TokenType::ExclEqual:
+                        return make_const_bool(std::abs(a.c_real - b.c_real) >= 1e-6f ||
+                                               std::abs(a.c_imag - b.c_imag) >= 1e-6f);
+                    case TokenType::Less:
+                    case TokenType::LessEqual:
+                    case TokenType::Greater:
+                    case TokenType::GreaterEqual:
+                        throw std::runtime_error("Relational comparison operators (<, <=, >, >=) are not supported on 'complex' types");
+                    default: break;
+                }
+            }
+        }
+
+        // Handle comparisons involving complex numbers
+        if ((a.kind == TypeKind::Complex || b.kind == TypeKind::Complex) &&
+            (op == TokenType::EqualEqual || op == TokenType::ExclEqual ||
+             op == TokenType::Less || op == TokenType::LessEqual ||
+             op == TokenType::Greater || op == TokenType::GreaterEqual)) {
+            if (op == TokenType::Less || op == TokenType::LessEqual ||
+                op == TokenType::Greater || op == TokenType::GreaterEqual) {
+                throw std::runtime_error("Relational comparison operators (<, <=, >, >=) are not supported on 'complex' types");
+            }
+            WireRef r1 = (a.kind == TypeKind::Complex) ? get_complex_real(a) : a;
+            WireRef r2 = (b.kind == TypeKind::Complex) ? get_complex_real(b) : b;
+            WireRef i1 = (a.kind == TypeKind::Complex) ? get_complex_imag(a) : make_const_float(0.0f);
+            WireRef i2 = (b.kind == TypeKind::Complex) ? get_complex_imag(b) : make_const_float(0.0f);
+            WireRef eq_r = synthesize_binary_op(TokenType::EqualEqual, r1, r2);
+            WireRef eq_i = synthesize_binary_op(TokenType::EqualEqual, i1, i2);
+            WireRef both_eq = synthesize_binary_op(TokenType::AmpAmp, eq_r, eq_i);
+            if (op == TokenType::EqualEqual) {
+                return both_eq;
+            } else {
+                return synthesize_unary_op(TokenType::Excl, both_eq);
             }
         }
 
@@ -295,17 +379,34 @@ public:
     }
 
     WireRef synthesize_unary_op(TokenType op, const WireRef& a) {
+        if (op == TokenType::Plus) {
+            return a;
+        }
+
         if (a.is_const) {
             if (a.kind == TypeKind::Bool && op == TokenType::Excl) {
                 return make_const_bool(!a.b_val);
             }
             if (a.kind == TypeKind::Int) {
-                if (op == TokenType::Minus) return make_const_int(-a.i_val);
+                if (op == TokenType::Minus) {
+                    if (a.i_val == INT32_MIN) return make_const_int(INT32_MIN);
+                    return make_const_int(-a.i_val);
+                }
                 if (op == TokenType::Tilde) return make_const_int(~a.i_val);
             }
             if (a.kind == TypeKind::Float && op == TokenType::Minus) {
                 return make_const_float(-a.f_val);
             }
+            if (a.kind == TypeKind::Complex && op == TokenType::Minus) {
+                return make_const_complex(-a.c_real, -a.c_imag);
+            }
+        }
+
+        if (a.kind == TypeKind::Complex) {
+            if (op == TokenType::Minus) {
+                return synthesize_binary_op(TokenType::Minus, make_const_complex(0.0f, 0.0f), a);
+            }
+            throw std::runtime_error("Unary operator not supported on 'complex' type");
         }
 
         if (op == TokenType::Excl) {
@@ -403,12 +504,15 @@ private:
 class CodeBlockEvaluator {
 public:
     CodeBlockEvaluator(LoweringContext& ctx,
-                       const std::map<std::string, FunctionDef>& functions)
-        : m_ctx(ctx), m_functions(functions) {}
+                       const std::map<std::string, FunctionDef>& functions,
+                       const std::map<std::string, ResolvedBoardProperty>* board_props = nullptr)
+        : m_ctx(ctx), m_functions(functions), m_board_props(board_props) {}
+
+    const std::map<std::string, ResolvedBoardProperty>* m_board_props = nullptr;
 
     // Environment: maps variable name (scalar or "arr_idx") to WireRef
     std::map<std::string, WireRef> env;
-    std::set<std::string> declared_static;
+    std::set<std::string> declared_reg;
     std::set<std::string> defined_in_scan;
 
     std::set<std::string> m_referenced_identifiers;
@@ -461,15 +565,46 @@ public:
 
         if (auto vr = std::dynamic_pointer_cast<VarRefExpr>(expr)) {
             std::string var_name = vr->name;
+            if ((var_name == "BOARD" || var_name == "board") && !vr->member.empty()) {
+                if (!m_board_props) {
+                    throw std::runtime_error("Board property 'BOARD." + vr->member + "' referenced but no board profile loaded");
+                }
+                auto it = m_board_props->find(vr->member);
+                if (it == m_board_props->end()) {
+                    throw std::runtime_error("Unknown board property 'BOARD." + vr->member + "'");
+                }
+                const auto& prop = it->second;
+                if (prop.type == "int") {
+                    return m_ctx.make_const_int(prop.val_int);
+                } else if (prop.type == "float") {
+                    return m_ctx.make_const_float(prop.val_float);
+                } else if (prop.type == "bool") {
+                    return m_ctx.make_const_bool(prop.val_bool);
+                } else {
+                    throw std::runtime_error("String board property 'BOARD." + vr->member + "' cannot be used in arithmetic expressions");
+                }
+            }
+            int arr_len = get_array_length(vr->name);
             if (vr->index_expr) {
                 // Array indexing
+                if (arr_len == 0 && env.find(vr->name) != env.end()) {
+                    throw std::runtime_error("Cannot index scalar variable '" + vr->name + "' as an array");
+                }
                 WireRef idx_w = eval_expr(vr->index_expr);
                 if (idx_w.is_const && idx_w.kind == TypeKind::Int) {
+                    if (arr_len > 0 && (idx_w.i_val < 0 || idx_w.i_val >= arr_len)) {
+                        throw std::runtime_error("Array index out of bounds for '" + vr->name + "': index " +
+                                                 std::to_string(idx_w.i_val) + " is out of range [0, " +
+                                                 std::to_string(arr_len - 1) + "]");
+                    }
+                    if (arr_len == 0 && idx_w.i_val < 0) {
+                        throw std::runtime_error("Array index out of bounds for '" + vr->name + "': index " +
+                                                 std::to_string(idx_w.i_val) + " cannot be negative");
+                    }
                     var_name += "_" + std::to_string(idx_w.i_val);
                     return lookup_var(var_name);
                 } else {
                     // Variable array read: find array size and generate MUX tree
-                    int arr_len = get_array_length(vr->name);
                     if (arr_len <= 0) {
                         throw std::runtime_error("Dynamic indexing on non-array variable '" + vr->name + "'");
                     }
@@ -483,22 +618,52 @@ public:
                     return result;
                 }
             } else {
+                if (arr_len > 0) {
+                    throw std::runtime_error("Cannot use array variable '" + vr->name + "' without an index");
+                }
                 WireRef w = lookup_var(var_name);
                 if (!vr->member.empty()) {
                     if (w.kind != TypeKind::Complex) {
                         throw std::runtime_error("Member access '." + vr->member + "' on non-complex variable");
                     }
                     if (w.is_const) {
-                        return m_ctx.make_const_float(vr->member == "real" ? w.c_real : w.c_imag);
+                        if (vr->member == "real" || vr->member == "re" || vr->member == "r") {
+                            return m_ctx.make_const_float(w.c_real);
+                        }
+                        if (vr->member == "imag" || vr->member == "im" || vr->member == "i") {
+                            return m_ctx.make_const_float(w.c_imag);
+                        }
+                        if (vr->member == "mag" || vr->member == "magnitude") {
+                            return m_ctx.make_const_float(sqrtf(w.c_real * w.c_real + w.c_imag * w.c_imag));
+                        }
+                        if (vr->member == "angle" || vr->member == "ang") {
+                            return m_ctx.make_const_float(atan2f(w.c_imag, w.c_real));
+                        }
                     }
-                    // Complex member extraction
-                    std::string c2r_name = m_ctx.new_element_name("c2r");
-                    JsonValue c2r_el;
-                    c2r_el.set("name", c2r_name);
-                    c2r_el.set("type", "COMPLEX2RECT");
-                    m_ctx.add_element(c2r_el);
-                    m_ctx.add_net(w, c2r_name, "in");
-                    return {TypeKind::Float, false, false, 0, 0.0f, 0.0f, 0.0f, c2r_name, vr->member};
+                    if (vr->member == "real" || vr->member == "imag" ||
+                        vr->member == "re" || vr->member == "im" ||
+                        vr->member == "r" || vr->member == "i") {
+                        std::string c2r_name = m_ctx.new_element_name("c2r");
+                        JsonValue c2r_el;
+                        c2r_el.set("name", c2r_name);
+                        c2r_el.set("type", "COMPLEX2RECT");
+                        m_ctx.add_element(c2r_el);
+                        m_ctx.add_net(w, c2r_name, "in");
+                        std::string port = (vr->member == "imag" || vr->member == "im" || vr->member == "i") ? "imag" : "real";
+                        return {TypeKind::Float, false, false, 0, 0.0f, 0.0f, 0.0f, c2r_name, port};
+                    } else if (vr->member == "mag" || vr->member == "magnitude" ||
+                               vr->member == "angle" || vr->member == "ang") {
+                        std::string c2p_name = m_ctx.new_element_name("c2p");
+                        JsonValue c2p_el;
+                        c2p_el.set("name", c2p_name);
+                        c2p_el.set("type", "COMPLEX2POLAR");
+                        m_ctx.add_element(c2p_el);
+                        m_ctx.add_net(w, c2p_name, "in");
+                        std::string port = (vr->member == "angle" || vr->member == "ang") ? "angle" : "mag";
+                        return {TypeKind::Float, false, false, 0, 0.0f, 0.0f, 0.0f, c2p_name, port};
+                    } else {
+                        throw std::runtime_error("Unknown member '." + vr->member + "' on complex variable (expected real, imag, mag, or angle)");
+                    }
                 }
                 return w;
             }
@@ -529,8 +694,8 @@ public:
                 return w.f_val;
             };
 
-            if (call->name == "complex") {
-                if (call->args.size() != 2) throw std::runtime_error("complex() constructor takes 2 arguments (real, imag)");
+            if (call->name == "complex" || call->name == "rect2complex") {
+                if (call->args.size() != 2) throw std::runtime_error(call->name + "() constructor takes 2 arguments (real, imag)");
                 WireRef r = eval_expr(call->args[0]);
                 WireRef i = eval_expr(call->args[1]);
                 if (r.is_const && i.is_const) {
@@ -548,6 +713,25 @@ public:
                 return {TypeKind::Complex, false, false, 0, 0.0f, 0.0f, 0.0f, r2c_name, "out"};
             }
 
+            if (call->name == "polar2complex") {
+                if (call->args.size() != 2) throw std::runtime_error("polar2complex() takes 2 arguments (magnitude, angle_rad)");
+                WireRef mag = eval_expr(call->args[0]);
+                WireRef ang = eval_expr(call->args[1]);
+                if (mag.is_const && ang.is_const) {
+                    float m = to_float_val(mag);
+                    float a = to_float_val(ang);
+                    return m_ctx.make_const_complex(m * cosf(a), m * sinf(a));
+                }
+                std::string p2c_name = m_ctx.new_element_name("p2c");
+                JsonValue p2c_el;
+                p2c_el.set("name", p2c_name);
+                p2c_el.set("type", "POLAR2COMPLEX");
+                m_ctx.add_element(p2c_el);
+                m_ctx.add_net(mag, p2c_name, "mag");
+                m_ctx.add_net(ang, p2c_name, "ang");
+                return {TypeKind::Complex, false, false, 0, 0.0f, 0.0f, 0.0f, p2c_name, "out"};
+            }
+
             // 1-argument math & trigonometric built-ins
             if (call->name == "sqrt" || call->name == "sin" || call->name == "cos" ||
                 call->name == "tan" || call->name == "asin" || call->name == "acos" ||
@@ -558,6 +742,18 @@ public:
                     throw std::runtime_error(call->name + "() expects exactly 1 argument");
                 }
                 WireRef a = eval_expr(call->args[0]);
+                if (a.kind == TypeKind::Complex && (call->name == "abs" || call->name == "fabs")) {
+                    if (a.is_const) {
+                        return m_ctx.make_const_float(sqrtf(a.c_real * a.c_real + a.c_imag * a.c_imag));
+                    }
+                    std::string c2p_name = m_ctx.new_element_name("c2p");
+                    JsonValue c2p_el;
+                    c2p_el.set("name", c2p_name);
+                    c2p_el.set("type", "COMPLEX2POLAR");
+                    m_ctx.add_element(c2p_el);
+                    m_ctx.add_net(a, c2p_name, "in");
+                    return {TypeKind::Float, false, false, 0, 0.0f, 0.0f, 0.0f, c2p_name, "mag"};
+                }
                 if (a.is_const) {
                     if (call->name == "abs" && a.kind == TypeKind::Int) {
                         return m_ctx.make_const_int(std::abs(a.i_val));
@@ -704,15 +900,14 @@ public:
                 set_array_length(ds->name, ds->type.array_size);
                 for (int i = 0; i < ds->type.array_size; i++) {
                     std::string key = ds->name + "_" + std::to_string(i);
-                    if (ds->is_static) {
-                        declared_static.insert(key);
-                        declared_static.insert(ds->name);
+                    if (ds->is_reg) {
+                        declared_reg.insert(key);
+                        declared_reg.insert(ds->name);
                         WireRef init_w;
                         if (ds->init_expr) {
                             init_w = eval_expr(ds->init_expr);
-                            record_assignment(key);
                         }
-                        WireRef reg = get_or_create_feedback_register(key, ds->type.kind, ds->init_expr ? &init_w : nullptr);
+                        WireRef reg = get_or_create_feedback_register(key, ds->type.kind, ds->init_expr ? &init_w : nullptr, true);
                         env[key] = reg;
                     } else if (ds->init_expr) {
                         env[key] = eval_expr(ds->init_expr);
@@ -724,14 +919,13 @@ public:
                     }
                 }
             } else {
-                if (ds->is_static) {
-                    declared_static.insert(ds->name);
+                if (ds->is_reg) {
+                    declared_reg.insert(ds->name);
                     WireRef init_w;
                     if (ds->init_expr) {
                         init_w = eval_expr(ds->init_expr);
-                        record_assignment(ds->name);
                     }
-                    WireRef reg = get_or_create_feedback_register(ds->name, ds->type.kind, ds->init_expr ? &init_w : nullptr);
+                    WireRef reg = get_or_create_feedback_register(ds->name, ds->type.kind, ds->init_expr ? &init_w : nullptr, true);
                     env[ds->name] = reg;
                 } else if (ds->init_expr) {
                     env[ds->name] = eval_expr(ds->init_expr);
@@ -746,15 +940,30 @@ public:
         }
 
         if (auto as = std::dynamic_pointer_cast<AssignStmt>(stmt)) {
+            if (as->name == "BOARD" || as->name == "board") {
+                throw std::runtime_error("Cannot assign to read-only board property 'BOARD." + as->member + "'");
+            }
             WireRef rhs_val = eval_expr(as->rhs);
+            int arr_len = get_array_length(as->name);
             if (as->index_expr) {
+                if (arr_len == 0 && env.find(as->name) != env.end()) {
+                    throw std::runtime_error("Cannot index scalar variable '" + as->name + "' as an array");
+                }
                 WireRef idx_w = eval_expr(as->index_expr);
                 if (idx_w.is_const && idx_w.kind == TypeKind::Int) {
+                    if (arr_len > 0 && (idx_w.i_val < 0 || idx_w.i_val >= arr_len)) {
+                        throw std::runtime_error("Array index out of bounds in assignment to '" + as->name + "': index " +
+                                                 std::to_string(idx_w.i_val) + " is out of range [0, " +
+                                                 std::to_string(arr_len - 1) + "]");
+                    }
+                    if (arr_len == 0 && idx_w.i_val < 0) {
+                        throw std::runtime_error("Array index out of bounds in assignment to '" + as->name + "': index " +
+                                                 std::to_string(idx_w.i_val) + " cannot be negative");
+                    }
                     std::string key = as->name + "_" + std::to_string(idx_w.i_val);
                     apply_assignment(key, as->op, rhs_val);
                 } else {
                     // Variable array write: arr[k] = val -> for all i: arr_i = (k == i) ? val : arr_i
-                    int arr_len = get_array_length(as->name);
                     if (arr_len <= 0) throw std::runtime_error("Dynamic array assignment to non-array '" + as->name + "'");
                     for (int i = 0; i < arr_len; i++) {
                         std::string key = as->name + "_" + std::to_string(i);
@@ -771,6 +980,9 @@ public:
                     }
                 }
             } else {
+                if (arr_len > 0) {
+                    throw std::runtime_error("Cannot assign to array variable '" + as->name + "' without an index");
+                }
                 apply_assignment(as->name, as->op, rhs_val);
             }
             return;
@@ -824,9 +1036,9 @@ public:
                     } else {
                         // Inferred latch!
                         val_else = get_or_create_feedback_register(var, val_then.kind);
-                        if (declared_static.find(var) == declared_static.end()) {
+                        if (declared_reg.find(var) == declared_reg.end()) {
                             m_ctx.emit_warning("inferred latch for variable '" + var +
-                                               "' (retains prior cycle value). Add explicit else branch or declare as 'static' to suppress.");
+                                               "' (retains prior cycle value). Add explicit else branch or declare as 'reg' to suppress.");
                         }
                     }
                 }
@@ -906,7 +1118,7 @@ public:
         return (it != m_array_lengths.end()) ? it->second : 0;
     }
 
-    WireRef get_or_create_feedback_register(const std::string& var_name, TypeKind kind, const WireRef* initial_val = nullptr) {
+    WireRef get_or_create_feedback_register(const std::string& var_name, TypeKind kind, const WireRef* initial_val = nullptr, bool is_hdl_reg = false) {
         auto it = m_feedback_registers.find(var_name);
         if (it != m_feedback_registers.end()) return it->second;
 
@@ -919,10 +1131,18 @@ public:
         JsonValue el;
         el.set("name", reg_name);
         el.set("type", rtype);
+        el.set("feedback_state", true);
+        if (is_hdl_reg) {
+            el.set("hdl_reg", true);
+        }
         if (initial_val && initial_val->is_const) {
             if (kind == TypeKind::Bool) el.set("value", initial_val->b_val);
             else if (kind == TypeKind::Int) el.set("value", initial_val->i_val);
             else if (kind == TypeKind::Float) el.set("value", initial_val->f_val);
+            else if (kind == TypeKind::Complex) {
+                el.set("real", initial_val->c_real);
+                el.set("imag", initial_val->c_imag);
+            }
         }
         m_ctx.add_element(el);
 
@@ -941,7 +1161,7 @@ public:
 private:
     WireRef lookup_var(const std::string& name) {
         m_referenced_identifiers.insert(name);
-        if (declared_static.find(name) != declared_static.end()) {
+        if (declared_reg.find(name) != declared_reg.end()) {
             auto it_reg = m_feedback_registers.find(name);
             if (it_reg != m_feedback_registers.end()) {
                 return it_reg->second;
@@ -952,8 +1172,8 @@ private:
 
         // If variable has not been initialized yet, treat as registered feedback state
         WireRef reg = get_or_create_feedback_register(name, TypeKind::Float);
-        if (declared_static.find(name) == declared_static.end()) {
-            m_ctx.emit_warning("inferred latch for uninitialized variable '" + name + "'. Combinatorial nets cannot feed back without clocked storage; declare as 'static' to create a dedicated register.");
+        if (declared_reg.find(name) == declared_reg.end()) {
+            m_ctx.emit_warning("inferred latch for uninitialized variable '" + name + "'. Combinatorial nets cannot feed back without clocked storage; declare as 'reg' to create a dedicated register.");
         }
         env[name] = reg;
         return reg;
@@ -999,7 +1219,7 @@ private:
         }
         m_ctx.call_stack.insert(fn.name);
 
-        CodeBlockEvaluator sub_eval(m_ctx, m_functions);
+        CodeBlockEvaluator sub_eval(m_ctx, m_functions, m_board_props);
         sub_eval.m_array_lengths = m_array_lengths;
         for (size_t i = 0; i < fn.params.size(); i++) {
             sub_eval.env[fn.params[i].name] = eval_expr(args[i]);
@@ -1026,7 +1246,8 @@ private:
 // -----------------------------------------------------------------------------
 // Top-Level CodeBlockExpander Implementation
 // -----------------------------------------------------------------------------
-bool CodeBlockExpander::expand_code_blocks(JsonValue& circuit_doc, std::string& out_error, std::vector<std::string>& out_warnings) {
+bool CodeBlockExpander::expand_code_blocks(JsonValue& circuit_doc, std::string& out_error, std::vector<std::string>& out_warnings,
+                                           const std::map<std::string, ResolvedBoardProperty>* board_props) {
     if (!circuit_doc.is_object() || !circuit_doc.contains("elements")) {
         return true;
     }
@@ -1037,7 +1258,8 @@ bool CodeBlockExpander::expand_code_blocks(JsonValue& circuit_doc, std::string& 
         if (!elem_arr[i].is_object()) continue;
         std::string type = elem_arr[i].get("type").as_string();
         std::transform(type.begin(), type.end(), type.begin(), ::toupper);
-        if (type == "CODE_BLOCK" || type == "LE_CODE_BLOCK" || type == "CODEBLOCK") {
+        if (type == "CODE_BLOCK" || type == "LE_CODE_BLOCK" || type == "CODEBLOCK" ||
+            type == "HDL_BLOCK" || type == "LE_HDL_BLOCK" || type == "HDLBLOCK") {
             code_block_indices.push_back(i);
         }
     }
@@ -1075,7 +1297,7 @@ bool CodeBlockExpander::expand_code_blocks(JsonValue& circuit_doc, std::string& 
 
             // Lowering context
             LoweringContext ctx(block_name, new_elements, new_nets, out_warnings);
-            CodeBlockEvaluator evaluator(ctx, func_map);
+            CodeBlockEvaluator evaluator(ctx, func_map, board_props);
 
             // Bind declared inputs
             if (cb_el.contains("inputs") && cb_el.get("inputs").is_array()) {
@@ -1109,6 +1331,22 @@ bool CodeBlockExpander::expand_code_blocks(JsonValue& circuit_doc, std::string& 
                         w.port_name = in_name;
                         evaluator.env[in_name] = w;
                         evaluator.defined_in_scan.insert(in_name);
+                    }
+                }
+            }
+
+            // Pre-populate output array dimensions from interface
+            if (cb_el.contains("outputs") && cb_el.get("outputs").is_array()) {
+                for (const auto& outp : cb_el.get("outputs").as_array()) {
+                    std::string out_name = outp.get("name").as_string();
+                    std::string out_type = outp.get("type").as_string("float");
+                    std::transform(out_type.begin(), out_type.end(), out_type.begin(), ::tolower);
+                    auto bpos = out_type.find('[');
+                    if (bpos != std::string::npos) {
+                        try {
+                            int arr_len = std::stoi(out_type.substr(bpos + 1));
+                            evaluator.set_array_length(out_name, arr_len);
+                        } catch (...) {}
                     }
                 }
             }

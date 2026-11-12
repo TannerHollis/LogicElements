@@ -30,6 +30,7 @@ LE_CHUNK_TAG_TIME = 0x454D4954  # 'TIME'
 LE_CHUNK_TAG_RATE = 0x45544152  # 'RATE'
 LE_CHUNK_TAG_NVMD = 0x444D564E  # 'NVMD'
 LE_CHUNK_TAG_SIGN = 0x4E474953  # 'SIGN'
+LE_CHUNK_TAG_BPRP = 0x50525042  # 'BPRP'
 
 # Address Regions (top-nibble aligned)
 LE_REGION_DIN   = 0x0000
@@ -148,8 +149,9 @@ class _LeCompileResult(Structure):
         ("float_count", c_int),
         ("complex_count", c_int),
         ("int_count", c_int),
-        ("timer_count", c_int),
-        ("counter_count", c_int),
+        ("block_count", c_int),
+        ("state_desc_count", c_int),
+        ("state_img_len", c_uint32),
         ("alias_count", c_int),
         ("crc32", c_uint32),
         ("user_bool_count", c_int),
@@ -337,8 +339,9 @@ class LeCompiler:
         self.float_count = 0
         self.complex_count = 0
         self.int_count = 0
-        self.timer_count = 0
-        self.counter_count = 0
+        self.block_count = 0
+        self.state_desc_count = 0
+        self.state_img_len = 0
         self.alias_count = 0
         self.crc32 = 0
         self.user_bool_count = 0
@@ -409,8 +412,9 @@ class LeCompiler:
             self.float_count = res.float_count
             self.complex_count = res.complex_count
             self.int_count = res.int_count
-            self.timer_count = res.timer_count
-            self.counter_count = res.counter_count
+            self.block_count = res.block_count
+            self.state_desc_count = res.state_desc_count
+            self.state_img_len = res.state_img_len
             self.alias_count = res.alias_count
             self.crc32 = res.crc32
             self.user_bool_count = res.user_bool_count

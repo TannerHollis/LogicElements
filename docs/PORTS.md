@@ -36,6 +36,7 @@ This document is the **single authoritative reference** for hardware engineers, 
     - [1. Declare the Node in `src/le_board_config.c`](#1-declare-the-node-in-srcle_board_configc)
     - [2. Automatic HAL Delegation](#2-automatic-hal-delegation)
     - [3. Automatic Target Profile Export (`caps` / `.leconfig`)](#3-automatic-target-profile-export-caps--leconfig)
+    - [4. Configurable Board Properties (`g_board_properties[]`)](#4-configurable-board-properties-g_board_properties)
 11. [Board Bring-Up Verification Checklist](#11-board-bring-up-verification-checklist)
 
 ---
@@ -270,6 +271,18 @@ Place `<your_board>.leconfig` in `profiles/<your_board>.leconfig` (or `ports/<yo
     "dsp": true,
     "serial_bus": true
   },
+  "properties": [
+    {
+      "key": "nominal_freq",
+      "display_name": "Nominal Frequency",
+      "category": "Power System",
+      "description": "AC system base frequency (Hz)",
+      "type": "float",
+      "default": 60.0,
+      "min": 45.0,
+      "max": 70.0
+    }
+  ],
   "pin_map": {
     "inputs": {
       "%I0": {"alias": "ESTOP", "pin": "PA0", "desc": "Emergency Stop (NC)"},
@@ -741,12 +754,11 @@ const size_t g_board_custom_node_count = sizeof(g_board_custom_nodes) / sizeof(g
 ```
 
 ### 2. Automatic HAL Delegation
-In `le_port.c`, you can leave `.ext_call` and `.get_custom_nodes_json` as `NULL` in `s_my_mcu_hal`:
+In `le_port.c`, you can leave `.ext_call` as `NULL` in `s_my_mcu_hal`:
 ```c
 const le_hal_t s_my_mcu_hal = {
     // ...
-    .ext_call              = NULL, /* Defaults automatically to le_custom_nodes_dispatch */
-    .get_custom_nodes_json = NULL, /* Defaults automatically to le_custom_nodes_get_json */
+    .ext_call = NULL, /* Defaults automatically to le_custom_nodes_dispatch */
 };
 ```
 The runtime automatically:
@@ -760,6 +772,47 @@ You do not need to handcraft a separate `<board>.leconfig` JSON file.
 - Connect over serial and type `caps` (or `profile` / `export-config`).
 - The runtime streams the complete `.leconfig` JSON specification directly from the compiled firmware metadata.
 - Or call `le_config_generate_profile_json(buf, sizeof(buf))` from an automated test or export script.
+
+### 4. Configurable Board Properties (`g_board_properties[]`)
+
+Declare board-level hardware configuration properties (nominal frequency, Modbus unit ID, calibration constants) in `src/le_board_config.c`:
+
+```c
+#include "le_board_prop.h"
+
+const le_board_prop_desc_t g_board_properties[] = {
+    {
+        .key          = "nominal_freq",
+        .display_name = "Nominal Frequency",
+        .category     = "Power System",
+        .description  = "AC system base frequency (Hz)",
+        .type         = LE_PROP_TYPE_FLOAT,
+        .default_val  = { .val_float = 60.0f },
+        .min_val      = 45.0f,
+        .max_val      = 70.0f,
+        .has_range    = true
+    },
+    {
+        .key          = "modbus_address",
+        .display_name = "Modbus Unit ID",
+        .category     = "Communications",
+        .description  = "RS-485 device slave address",
+        .type         = LE_PROP_TYPE_INT,
+        .default_val  = { .val_int = 1 },
+        .min_val      = 1.0f,
+        .max_val      = 247.0f,
+        .has_range    = true
+    }
+};
+
+const size_t g_board_property_count = sizeof(g_board_properties) / sizeof(g_board_properties[0]);
+```
+
+Access these properties anywhere in your board's C firmware with zero heap allocation:
+```c
+float freq = le_board_get_prop_float("nominal_freq", 60.0f);
+int32_t mb_addr = le_board_get_prop_int("modbus_address", 1);
+```
 
 ---
 

@@ -60,6 +60,7 @@ volatile uint8_t  g_last_exec_mod = 0;
 #define LE_STEP_OK goto next_instruction
 #endif
 
+#if LE_ENABLE_FLOAT_MATH
 static inline float le_safe_div_f(float num, float den)
 {
     if (fabsf(den) <= 1e-9f) {
@@ -77,6 +78,7 @@ static inline float le_safe_div_f(float num, float den)
 #endif
     return r;
 }
+#endif
 
 le_status_t le_exec_program(const le_instruction_t* instructions, uint16_t count,
                             le_process_image_t* img, uint32_t now_ms,
@@ -292,12 +294,12 @@ le_status_t le_exec_program(const le_instruction_t* instructions, uint16_t count
         LE_OP_LBL(LE_OP_DIV_I) case LE_OP_DIV_I: {
             int32_t a = le_pi_get_int_fast(img, inst->in_a);
             int32_t b = le_pi_get_int_fast(img, inst->in_b);
-            le_pi_set_int_fast(img, inst->out, (b != 0) ? (a / b) : 0);
+            int32_t res = 0; if (b != 0) { if (a == (int32_t)0x80000000 && b == -1) res = (int32_t)0x80000000; else res = a / b; } le_pi_set_int_fast(img, inst->out, res);
             LE_STEP_OK;
         }
         LE_OP_LBL(LE_OP_NEG_I) case LE_OP_NEG_I: {
             int32_t a = le_pi_get_int_fast(img, inst->in_a);
-            le_pi_set_int_fast(img, inst->out, -a);
+            le_pi_set_int_fast(img, inst->out, (a == (int32_t)0x80000000) ? (int32_t)0x80000000 : -a);
             LE_STEP_OK;
         }
         LE_OP_LBL(LE_OP_LOAD_I) case LE_OP_LOAD_I: {
@@ -542,6 +544,7 @@ le_status_t le_exec_program(const le_instruction_t* instructions, uint16_t count
             return LE_ERR_UNKNOWN_OPCODE;
         case LE_OP_RESERVED_3F:
             return LE_ERR_UNKNOWN_OPCODE;
+#if LE_ENABLE_FLOAT_MATH
         LE_OP_LBL(LE_OP_MOVE_F) case LE_OP_MOVE_F: {
             float a = le_pi_get_float_fast(img, inst->in_a);
             le_pi_set_float_fast(img, inst->out, a);
@@ -630,6 +633,20 @@ le_status_t le_exec_program(const le_instruction_t* instructions, uint16_t count
             }
             LE_STEP_OK;
         }
+#else
+        case LE_OP_MOVE_F:
+        case LE_OP_ADD_F:
+        case LE_OP_SUB_F:
+        case LE_OP_MUL_F:
+        case LE_OP_DIV_F:
+        case LE_OP_NEG_F:
+        case LE_OP_ABS_F:
+        case LE_OP_MIN_F:
+        case LE_OP_MAX_F:
+        case LE_OP_CLAMP_F:
+        case LE_OP_SCALE_F:
+            return LE_ERR_UNKNOWN_OPCODE;
+#endif
         LE_OP_LBL(LE_OP_CADD_F) case LE_OP_CADD_F:
         LE_OP_LBL(LE_OP_CSUB_F) case LE_OP_CSUB_F:
         LE_OP_LBL(LE_OP_CMUL_F) case LE_OP_CMUL_F:
@@ -658,6 +675,7 @@ le_status_t le_exec_program(const le_instruction_t* instructions, uint16_t count
         }
 #endif
 
+#if LE_ENABLE_FLOAT_MATH
         LE_OP_LBL(LE_OP_FMA_F) case LE_OP_FMA_F: {
             float a = le_pi_get_float_fast(img, inst->in_a);
             float b = le_pi_get_float_fast(img, inst->in_b);
@@ -679,6 +697,12 @@ le_status_t le_exec_program(const le_instruction_t* instructions, uint16_t count
             le_pi_set_float_fast(img, inst->out, val);
             LE_STEP_OK;
         }
+#else
+        case LE_OP_FMA_F:
+        case LE_OP_FMS_F:
+        case LE_OP_LOAD_F:
+            return LE_ERR_UNKNOWN_OPCODE;
+#endif
 #if LE_ENABLE_TRANSCENDENTAL_MATH
         LE_OP_LBL(LE_OP_SQRT_F) case LE_OP_SQRT_F: {
             float a = le_pi_get_float_fast(img, inst->in_a);
@@ -759,6 +783,7 @@ le_status_t le_exec_program(const le_instruction_t* instructions, uint16_t count
 #endif
         case LE_OP_RESERVED_5F:
             return LE_ERR_UNKNOWN_OPCODE;
+#if LE_ENABLE_FLOAT_MATH
         LE_OP_LBL(LE_OP_CMP_GT) case LE_OP_CMP_GT: {
             float a = le_pi_get_float_fast(img, inst->in_a);
             float b = le_pi_get_float_fast(img, inst->in_b);
@@ -807,6 +832,15 @@ le_status_t le_exec_program(const le_instruction_t* instructions, uint16_t count
             le_pi_set_bool_fast(img, inst->out, res);
             LE_STEP_OK;
         }
+#else
+        case LE_OP_CMP_GT:
+        case LE_OP_CMP_LT:
+        case LE_OP_CMP_GE:
+        case LE_OP_CMP_LE:
+        case LE_OP_CMP_EQ:
+        case LE_OP_CMP_NE:
+            return LE_ERR_UNKNOWN_OPCODE;
+#endif
         case LE_OP_RESERVED_66:
             return LE_ERR_UNKNOWN_OPCODE;
         case LE_OP_RESERVED_67:

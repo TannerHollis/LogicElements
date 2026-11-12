@@ -99,6 +99,9 @@ private:
             if (m_cur.type != TokenType::IntLiteral) {
                 throw std::runtime_error("Array dimension must be integer constant at line " + std::to_string(m_cur.line));
             }
+            if (m_cur.int_val <= 0 || m_cur.int_val > 1024) {
+                throw std::runtime_error("Array dimension must be between 1 and 1024 at line " + std::to_string(m_cur.line));
+            }
             vt.array_size = m_cur.int_val;
             advance();
             expect(TokenType::RBracket, "']'");
@@ -145,6 +148,9 @@ private:
     }
 
     std::shared_ptr<Stmt> parse_statement() {
+        if (match(TokenType::Semicolon)) {
+            return std::make_shared<BlockStmt>();
+        }
         if (m_cur.type == TokenType::LBrace) {
             return parse_block();
         }
@@ -200,11 +206,17 @@ private:
             return ret;
         }
 
-        bool is_static = match(TokenType::KwStatic);
-        if (is_static || is_type_token(m_cur.type)) {
+        bool is_reg = match(TokenType::KwReg);
+        bool is_wire = match(TokenType::KwWire);
+        if (is_reg || is_wire || is_type_token(m_cur.type)) {
             auto decl = std::make_shared<VarDeclStmt>();
-            decl->is_static = is_static;
-            decl->type = parse_type();
+            decl->is_reg = is_reg;
+            decl->is_wire = is_wire;
+            if (is_type_token(m_cur.type)) {
+                decl->type = parse_type();
+            } else if (is_reg || is_wire) {
+                decl->type.kind = TypeKind::Bool;
+            }
             if (m_cur.type != TokenType::Identifier) {
                 throw std::runtime_error("Expected variable name at line " + std::to_string(m_cur.line));
             }
@@ -213,6 +225,9 @@ private:
             if (match(TokenType::LBracket)) {
                 if (m_cur.type != TokenType::IntLiteral) {
                     throw std::runtime_error("Array dimension must be integer constant at line " + std::to_string(m_cur.line));
+                }
+                if (m_cur.int_val <= 0 || m_cur.int_val > 1024) {
+                    throw std::runtime_error("Array dimension must be between 1 and 1024 at line " + std::to_string(m_cur.line));
                 }
                 decl->type.array_size = m_cur.int_val;
                 advance();
@@ -231,9 +246,17 @@ private:
     }
 
     std::shared_ptr<Stmt> parse_statement_no_semi() {
-        if (is_type_token(m_cur.type)) {
+        bool is_reg = match(TokenType::KwReg);
+        bool is_wire = match(TokenType::KwWire);
+        if (is_reg || is_wire || is_type_token(m_cur.type)) {
             auto decl = std::make_shared<VarDeclStmt>();
-            decl->type = parse_type();
+            decl->is_reg = is_reg;
+            decl->is_wire = is_wire;
+            if (is_type_token(m_cur.type)) {
+                decl->type = parse_type();
+            } else if (is_reg || is_wire) {
+                decl->type.kind = TypeKind::Bool;
+            }
             if (m_cur.type != TokenType::Identifier) {
                 throw std::runtime_error("Expected variable name at line " + std::to_string(m_cur.line));
             }
@@ -242,6 +265,9 @@ private:
             if (match(TokenType::LBracket)) {
                 if (m_cur.type != TokenType::IntLiteral) {
                     throw std::runtime_error("Array dimension must be integer constant at line " + std::to_string(m_cur.line));
+                }
+                if (m_cur.int_val <= 0 || m_cur.int_val > 1024) {
+                    throw std::runtime_error("Array dimension must be between 1 and 1024 at line " + std::to_string(m_cur.line));
                 }
                 decl->type.array_size = m_cur.int_val;
                 advance();
@@ -253,7 +279,8 @@ private:
             return decl;
         }
 
-        if (m_cur.type == TokenType::Identifier) {
+        if (m_cur.type == TokenType::Identifier || m_cur.type == TokenType::KwComplex ||
+            m_cur.type == TokenType::KwFloat || m_cur.type == TokenType::KwInt || m_cur.type == TokenType::KwBool) {
             std::string name = m_cur.text;
             advance();
             std::shared_ptr<Expr> idx_expr = nullptr;
@@ -336,6 +363,13 @@ private:
     }
 
     std::shared_ptr<Expr> parse_expression() {
+        struct DepthGuard {
+            size_t& d;
+            DepthGuard(size_t& depth) : d(depth) {
+                if (++d > 256) throw std::runtime_error("Exceeded maximum expression nesting depth limit (256)");
+            }
+            ~DepthGuard() { --d; }
+        } guard(m_depth);
         return parse_ternary();
     }
 
@@ -472,6 +506,10 @@ private:
     }
 
     std::shared_ptr<Expr> parse_unary() {
+        if (m_cur.type == TokenType::Plus) {
+            advance();
+            return parse_unary();
+        }
         if (m_cur.type == TokenType::Minus || m_cur.type == TokenType::Excl || m_cur.type == TokenType::Tilde) {
             TokenType op = m_cur.type;
             advance();
@@ -534,7 +572,8 @@ private:
             advance();
             return lit;
         }
-        if (m_cur.type == TokenType::Identifier) {
+        if (m_cur.type == TokenType::Identifier || m_cur.type == TokenType::KwComplex ||
+            m_cur.type == TokenType::KwFloat || m_cur.type == TokenType::KwInt || m_cur.type == TokenType::KwBool) {
             std::string name = m_cur.text;
             advance();
             if (match(TokenType::LParen)) {
@@ -566,6 +605,7 @@ private:
 
     Lexer m_lexer;
     Token m_cur;
+    size_t m_depth{0};
 };
 
 } // namespace LogicElements

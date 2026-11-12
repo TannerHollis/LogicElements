@@ -20,8 +20,7 @@ This guide describes how to design, configure, implement, and compile custom boa
   - [Recipe 1: Hardware PWM timer output controller](#recipe-1-hardware-pwm-timer-output-controller)
   - [Recipe 2: Hardware quadrature encoder reader](#recipe-2-hardware-quadrature-encoder-reader)
   - [Recipe 3: Fast exponential smoothing / DSP filter](#recipe-3-fast-exponential-smoothing--dsp-filter)
-  - [Defining the JSON metadata callback](#defining-the-json-metadata-callback)
-  - [Modern Preferred Alternative: Declarative Nodes in `src/le_board_config.c`](#modern-preferred-alternative-declarative-nodes-in-srcle_board_configc)
+  - [Declarative nodes in `src/le_board_config.c`](#declarative-nodes-in-srcle_board_configc)
 - [Discovery and interrogation](#discovery-and-interrogation)
   - [1. Interactive terminal CLI (`nodes`)](#1-interactive-terminal-cli-nodes)
   - [2. Binary framed packet protocol (`0x03` / `0x83`)](#2-binary-framed-packet-protocol-0x03--0x83)
@@ -190,7 +189,7 @@ To make custom nodes available to desktop design tools and the compiler, define 
 
 ## Firmware implementation in C
 
-Integrating custom nodes into microcontroller firmware requires two callbacks in the hardware abstraction layer (`le_hal_t`).
+Integrating custom nodes into microcontroller firmware requires providing custom execution handlers or registering the `ext_call` callback in the hardware abstraction layer (`le_hal_t`).
 
 ### 1. HAL callback declarations (`le_hal.h`)
 
@@ -198,9 +197,8 @@ Integrating custom nodes into microcontroller firmware requires two callbacks in
 typedef struct {
     /* ... standard HAL methods (time, GPIO, UART, storage, bus) ... */
 
-    /* Board custom node and external hardware callbacks */
+    /* Board custom node execution callback */
     le_status_t (*ext_call)(uint8_t func_id, const uint16_t* args, int in_count, int out_count, le_process_image_t* img);
-    const char* (*get_custom_nodes_json)(void);
 } le_hal_t;
 ```
 
@@ -359,52 +357,9 @@ static le_status_t hal_ext_call(uint8_t func_id, const uint16_t* args, int in_co
 
 ---
 
-### Defining the JSON metadata callback
+### Declarative nodes in `src/le_board_config.c`
 
-Provide a static JSON array describing all supported custom nodes. Return this string in `get_custom_nodes_json`:
-
-```c
-static const char s_custom_nodes_json[] =
-"["
-"  {"
-"    \"type\": \"BOARD_PWM\","
-"    \"func_id\": 1,"
-"    \"category\": \"Hardware\","
-"    \"description\": \"Hardware PWM duty cycle generator (0..100%)\","
-"    \"inputs\": [\"DUTY\", \"ENABLE\"],"
-"    \"outputs\": [\"ACTIVE\"]"
-"  },"
-"  {"
-"    \"type\": \"BOARD_ENCODER\","
-"    \"func_id\": 2,"
-"    \"category\": \"Motion\","
-"    \"description\": \"Quadrature encoder counter\","
-"    \"inputs\": [\"RESET\"],"
-"    \"outputs\": [\"POSITION\"]"
-"  }"
-"]";
-
-static const char* hal_get_custom_nodes_json(void)
-{
-    return s_custom_nodes_json;
-}
-```
-
-Assign both functions when initializing your HAL struct:
-
-```c
-static const le_hal_t s_my_board_hal = {
-    /* ... other HAL functions ... */
-    .ext_call              = hal_ext_call,
-    .get_custom_nodes_json = hal_get_custom_nodes_json,
-};
-```
-
----
-
-### Modern Preferred Alternative: Declarative Nodes in `src/le_board_config.c`
-
-Instead of writing manual switch statements and handwritten JSON strings, you can declare nodes directly in `src/le_board_config.c`:
+Instead of writing manual switch statements and handwritten JSON string literals, declare nodes directly in `src/le_board_config.c` using the strongly-typed `g_board_custom_nodes[]` table. The runtime engine automatically generates the JSON metadata dynamically via `le_custom_nodes_get_json()`, completely eliminating manual JSON string maintenance from user firmware:
 
 ```c
 #include "le_custom_node.h"
@@ -441,10 +396,10 @@ const le_custom_node_t g_board_custom_nodes[] = {
 const size_t g_board_custom_node_count = sizeof(g_board_custom_nodes) / sizeof(g_board_custom_nodes[0]);
 ```
 
-When using `g_board_custom_nodes[]`, you can leave `.ext_call` and `.get_custom_nodes_json` as `NULL` in your `le_hal_t` table. The runtime automatically:
+When using `g_board_custom_nodes[]`, you can leave `.ext_call` as `NULL` in your `le_hal_t` table. The runtime automatically:
 1. Validates input and output arity before execution.
 2. Dispatches `LE_OP_BLOCK` instructions to `.handler`.
-3. Serializes the metadata JSON dynamically for `nodes` CLI queries and binary commands.
+3. Synthesizes the metadata JSON dynamically on-the-fly for `nodes` CLI queries, UART binary commands, and `.leconfig` exports.
 
 ---
 

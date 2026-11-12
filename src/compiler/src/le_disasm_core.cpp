@@ -630,6 +630,8 @@ std::string disassemble_binary(const uint8_t* bin_data, size_t bin_len, int user
     uint16_t stat_count = 0;
     const uint8_t* p_simg = nullptr;
     uint32_t simg_len = 0;
+    const uint8_t* p_rimg = nullptr;
+    uint32_t rimg_len = 0;
     std::vector<const le_block_desc_t*> block_descriptors;
     bool is_chunked = false;
     uint32_t container_version = 0;
@@ -661,6 +663,8 @@ std::string disassemble_binary(const uint8_t* bin_data, size_t bin_len, int user
         stat_count = (uint16_t)view.stat_count;
         p_simg = view.simg;
         simg_len = view.simg_len;
+        p_rimg = view.rimg;
+        rimg_len = view.rimg_len;
         p_rate = view.rate;
         p_sign = view.sign;
         sign_len = view.sign_len;
@@ -725,6 +729,7 @@ std::string disassemble_binary(const uint8_t* bin_data, size_t bin_len, int user
 #endif
         << "  StateGroups:" << h.state_desc_count
         << "  StateImage:" << h.state_img_len << " bytes"
+        << (rimg_len > 0 ? ("  RegImage:" + std::to_string(rimg_len) + " bytes") : "")
         << "  Aliases:" << h.alias_count << "\n";
 
     if (p_timing) {

@@ -2,14 +2,16 @@
  * @file custom_hal.c
  * @brief Adopter hardware abstraction layer implementation for custom nodes.
  *
- * Demonstrates how a microcontroller port integrates custom nodes using the
- * le_hal_t::ext_call and le_hal_t::get_custom_nodes_json callbacks.
+ * Demonstrates how a microcontroller port declares custom nodes using the
+ * strongly-typed g_board_custom_nodes table in C. The runtime engine
+ * automatically validates arity, dispatches execution, and synthesizes
+ * the JSON metadata string on-the-fly.
  */
 
 #include <stdio.h>
 #include <string.h>
 #include "le_hal.h"
-#include "le_process_image.h"
+#include "le_custom_node.h"
 #include "custom_nodes.h"
 
 /* ========================================================================== */
@@ -56,120 +58,109 @@ float hardware_filter_apply(float raw_input)
 }
 
 /* ========================================================================== */
-/* Self-Describing Metadata JSON Definition                                   */
+/* Node Execution Handlers                                                    */
 /* ========================================================================== */
 
-static const char s_board_custom_nodes_json[] =
-"["
-"  {"
-"    \"type\": \"BOARD_PWM\","
-"    \"func_id\": 0x81,"
-"    \"category\": \"Motion\","
-"    \"description\": \"Hardware PWM duty cycle generator (0..100%)\","
-"    \"inputs\": [\"duty\", \"enable\"],"
-"    \"outputs\": [\"active\"]"
-"  },"
-"  {"
-"    \"type\": \"BOARD_ENCODER\","
-"    \"func_id\": 0x82,"
-"    \"category\": \"Motion\","
-"    \"description\": \"Quadrature encoder pulse counter\","
-"    \"inputs\": [\"reset\"],"
-"    \"outputs\": [\"position\"]"
-"  },"
-"  {"
-"    \"type\": \"BOARD_FILTER\","
-"    \"func_id\": 0x83,"
-"    \"category\": \"DSP\","
-"    \"description\": \"Hardware low-pass filter\","
-"    \"inputs\": [\"raw\"],"
-"    \"outputs\": [\"filtered\"]"
-"  }"
-"]";
-
-/**
- * @brief HAL callback returning custom node metadata JSON.
- */
-static const char* custom_board_get_nodes_json(void)
+static le_status_t pwm_node_handler(const uint16_t* args, int in_count, int out_count, le_process_image_t* img)
 {
-    return s_board_custom_nodes_json;
+    (void)out_count;
+    float duty = le_custom_get_float(img, args, 0);
+    bool enable = le_custom_get_bool(img, args, 1);
+
+    bool active = hardware_pwm_set(duty, enable);
+
+    le_custom_set_bool(img, args, in_count, 0, active);
+    return LE_OK;
 }
 
-/**
- * @brief HAL callback servicing LE_OP_BLOCK custom-node instructions (func_id >= LE_FUNC_CUSTOM_BASE).
- *
- * The operand list is variable arity: args[0..in_count) are live input addresses,
- * followed by out_count output addresses. Operand data types are implied by each
- * address's process-image region.
- *
- * @param func_id Numeric function identifier assigned in board profile.
- * @param args Address list: inputs first, then outputs.
- * @param in_count Number of input operand addresses in @p args.
- * @param out_count Number of output operand addresses in @p args (following inputs).
- * @param img Pointer to the runtime process image memory.
- * @return LE_OK on successful execution; LE_ERROR on invalid operand or ID.
- */
-static le_status_t custom_board_ext_call(uint8_t func_id,
-                                         const uint16_t* args,
-                                         int in_count,
-                                         int out_count,
-                                         le_process_image_t* img)
+static le_status_t encoder_node_handler(const uint16_t* args, int in_count, int out_count, le_process_image_t* img)
 {
-    if (!img || !args || in_count < 0 || out_count < 1) {
-        return LE_ERR_NULL_PTR;
-    }
+    (void)out_count;
+    bool reset = le_custom_get_bool(img, args, 0);
 
-    switch (func_id) {
-    case 0x81: { /* BOARD_PWM */
-        if (in_count < 2) return LE_ERR_OUT_OF_BOUNDS;
-        /* args[0]: float duty cycle address (%R), args[1]: boolean enable (%M or %I) */
-        float duty = le_process_image_get_float(img, args[0]);
-        bool enable = le_process_image_get_bool(img, args[1]);
+    int32_t count = hardware_encoder_read(reset);
 
-        bool active = hardware_pwm_set(duty, enable);
-
-        /* Write active status to the first output destination. */
-        uint16_t out_addr = args[in_count];
-        if (out_addr != LE_ADDR_UNUSED) {
-            le_process_image_set_bool(img, out_addr, active);
-        }
-        return LE_OK;
-    }
-
-    case 0x82: { /* BOARD_ENCODER */
-        if (in_count < 1) return LE_ERR_OUT_OF_BOUNDS;
-        /* args[0]: boolean reset index strobe */
-        bool reset = (args[0] != LE_ADDR_UNUSED) ? le_process_image_get_bool(img, args[0]) : false;
-
-        int32_t count = hardware_encoder_read(reset);
-
-        /* Write position to the first float-register output destination. */
-        uint16_t out_addr = args[in_count];
-        if (out_addr != LE_ADDR_UNUSED) {
-            le_process_image_set_float(img, out_addr, (float)count);
-        }
-        return LE_OK;
-    }
-
-    case 0x83: { /* BOARD_FILTER */
-        if (in_count < 1) return LE_ERR_OUT_OF_BOUNDS;
-        /* args[0]: raw float sensor reading */
-        float raw = le_process_image_get_float(img, args[0]);
-        float filtered = hardware_filter_apply(raw);
-
-        /* Write filtered float result to the first output destination. */
-        uint16_t out_addr = args[in_count];
-        if (out_addr != LE_ADDR_UNUSED) {
-            le_process_image_set_float(img, out_addr, filtered);
-        }
-        return LE_OK;
-    }
-
-    default:
-        /* Unrecognized function ID */
-        return LE_ERR_UNKNOWN_OPCODE;
-    }
+    le_custom_set_float(img, args, in_count, 0, (float)count);
+    return LE_OK;
 }
+
+static le_status_t filter_node_handler(const uint16_t* args, int in_count, int out_count, le_process_image_t* img)
+{
+    (void)out_count;
+    float raw = le_custom_get_float(img, args, 0);
+
+    float filtered = hardware_filter_apply(raw);
+
+    le_custom_set_float(img, args, in_count, 0, filtered);
+    return LE_OK;
+}
+
+/* ========================================================================== */
+/* Declarative Custom Nodes Table                                             */
+/* ========================================================================== */
+
+static const le_custom_port_t s_pwm_inputs[] = {
+    { "duty", LE_PORT_TYPE_FLOAT, 0.0f },
+    { "enable", LE_PORT_TYPE_BOOL, 0.0f }
+};
+static const le_custom_port_t s_pwm_outputs[] = {
+    { "active", LE_PORT_TYPE_BOOL, 0.0f }
+};
+
+static const le_custom_port_t s_encoder_inputs[] = {
+    { "reset", LE_PORT_TYPE_BOOL, 0.0f }
+};
+static const le_custom_port_t s_encoder_outputs[] = {
+    { "position", LE_PORT_TYPE_FLOAT, 0.0f }
+};
+
+static const le_custom_port_t s_filter_inputs[] = {
+    { "raw", LE_PORT_TYPE_FLOAT, 0.0f }
+};
+static const le_custom_port_t s_filter_outputs[] = {
+    { "filtered", LE_PORT_TYPE_FLOAT, 0.0f }
+};
+
+const le_custom_node_t g_board_custom_nodes[] = {
+    {
+        .func_id      = 0x81,
+        .type_id      = "BOARD_PWM",
+        .display_name = "Hardware PWM",
+        .category     = "Motion",
+        .description  = "Hardware PWM duty cycle generator (0..100%)",
+        .inputs       = s_pwm_inputs,
+        .in_count     = 2,
+        .outputs      = s_pwm_outputs,
+        .out_count    = 1,
+        .handler      = pwm_node_handler
+    },
+    {
+        .func_id      = 0x82,
+        .type_id      = "BOARD_ENCODER",
+        .display_name = "Quadrature Encoder",
+        .category     = "Motion",
+        .description  = "Quadrature encoder pulse counter",
+        .inputs       = s_encoder_inputs,
+        .in_count     = 1,
+        .outputs      = s_encoder_outputs,
+        .out_count    = 1,
+        .handler      = encoder_node_handler
+    },
+    {
+        .func_id      = 0x83,
+        .type_id      = "BOARD_FILTER",
+        .display_name = "Low-Pass Filter",
+        .category     = "DSP",
+        .description  = "Hardware low-pass filter",
+        .inputs       = s_filter_inputs,
+        .in_count     = 1,
+        .outputs      = s_filter_outputs,
+        .out_count    = 1,
+        .handler      = filter_node_handler
+    }
+};
+
+const size_t g_board_custom_node_count = sizeof(g_board_custom_nodes) / sizeof(g_board_custom_nodes[0]);
 
 /**
  * @brief Configures custom node handlers into the target HAL table.
@@ -178,8 +169,7 @@ static le_status_t custom_board_ext_call(uint8_t func_id,
 void custom_board_register_hal_callbacks(le_hal_t* hal)
 {
     if (hal) {
-        hal->ext_call = custom_board_ext_call;
-        hal->get_custom_nodes_json = custom_board_get_nodes_json;
+        hal->ext_call = le_custom_nodes_dispatch;
     }
 }
 

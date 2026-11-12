@@ -48,10 +48,11 @@ void Optimizer::build_ir(const std::vector<JsonValue>& elements,
         node.type = type;
         node.raw_json = el;
 
-        if (feedback_state_nodes.count(name)) {
+        if (feedback_state_nodes.count(name) || el.get("feedback_state").as_bool(false)) {
             node.is_root = true;
             node.is_feedback_state = true;
         }
+        node.is_hdl_reg = el.get("hdl_reg").as_bool(false);
 
         // Classify roots and stateful elements using central ElementRegistry
         std::string tag_dir = (type.find("TAG") != std::string::npos) ? to_lower(el.get("direction").as_string()) : "";
@@ -90,26 +91,36 @@ void Optimizer::build_ir(const std::vector<JsonValue>& elements,
     for (const auto& net : nets) {
         if (!net.is_object()) continue;
         std::string out_elem = net.get("output").get("name").as_string();
+        std::string out_port = to_lower(net.get("output").get("port").as_string("out"));
         for (const auto& inp : net.get("inputs").as_array()) {
             if (!inp.is_object()) continue;
             std::string target_elem = inp.get("name").as_string();
             std::string target_port = to_lower(inp.get("port").as_string("input_0"));
             if (m_nodes.find(target_elem) != m_nodes.end()) {
                 m_nodes[target_elem].inputs[target_port] = out_elem;
+                m_nodes[target_elem].input_ports[target_port] = out_port;
             }
         }
     }
 
     // 3. Resolve TAG senders & receivers
-    std::map<std::string, std::string> tag_senders;
+    std::map<std::string, std::pair<std::string, std::string>> tag_senders;
     for (const auto& [name, node] : m_nodes) {
         if (node.type.find("TAG") != std::string::npos) {
             std::string dir = to_lower(node.raw_json.get("direction").as_string());
             if (dir == "send") {
                 std::string tag_name = node.raw_json.get("tag_name").as_string(name);
                 auto it_in = node.inputs.find("in");
-                if (it_in != node.inputs.end()) tag_senders[tag_name] = it_in->second;
-                else if (!node.inputs.empty()) tag_senders[tag_name] = node.inputs.begin()->second;
+                if (it_in != node.inputs.end()) {
+                    auto it_p = node.input_ports.find("in");
+                    std::string sport = (it_p != node.input_ports.end()) ? it_p->second : "out";
+                    tag_senders[tag_name] = {it_in->second, sport};
+                } else if (!node.inputs.empty()) {
+                    auto it_first = node.inputs.begin();
+                    auto it_p = node.input_ports.find(it_first->first);
+                    std::string sport = (it_p != node.input_ports.end()) ? it_p->second : "out";
+                    tag_senders[tag_name] = {it_first->second, sport};
+                }
             }
         }
     }
@@ -120,7 +131,8 @@ void Optimizer::build_ir(const std::vector<JsonValue>& elements,
             if (dir != "send") {
                 std::string tag_name = node.raw_json.get("tag_name").as_string(name);
                 if (tag_senders.find(tag_name) != tag_senders.end()) {
-                    node.inputs["in"] = tag_senders[tag_name];
+                    node.inputs["in"] = tag_senders[tag_name].first;
+                    node.input_ports["in"] = tag_senders[tag_name].second;
                 }
             }
         }
@@ -913,18 +925,27 @@ void Optimizer::pass_common_subexpression_elimination()
 
         if (node.opcode == LE_OP_NOP) continue;
 
-        auto find_input = [&](const std::vector<std::string>& ports) -> std::string {
+        auto find_input = [&](const std::vector<std::string>& ports) -> std::pair<std::string, std::string> {
             for (const auto& p : ports) {
                 auto pit = node.inputs.find(p);
-                if (pit != node.inputs.end()) return pit->second;
+                if (pit != node.inputs.end()) {
+                    auto it_p = node.input_ports.find(p);
+                    std::string sport = (it_p != node.input_ports.end()) ? it_p->second : "";
+                    return {pit->second, sport};
+                }
             }
-            return "";
+            return {"", ""};
         };
 
-        std::string in0 = find_input({"a", "in_a", "in", "input", "input_0", "in0"});
-        std::string in1 = find_input({"b", "in_b", "input_1", "in1"});
-        std::string in_sel = find_input({"sel", "select", "selector", "s", "in_sel"});
-        std::string in2 = find_input({"c", "in_c", "in_2", "input_2", "acc", "addend"});
+        auto in0 = find_input({"a", "in_a", "in", "input", "input_0", "in0"});
+        auto in1 = find_input({"b", "in_b", "input_1", "in1"});
+        auto in_sel = find_input({"sel", "select", "selector", "s", "in_sel"});
+        auto in2 = find_input({"c", "in_c", "in_2", "input_2", "acc", "addend"});
+
+        std::string in0_str = in0.first.empty() ? "" : (in0.first + ":" + in0.second);
+        std::string in1_str = in1.first.empty() ? "" : (in1.first + ":" + in1.second);
+        std::string in_sel_str = in_sel.first.empty() ? "" : (in_sel.first + ":" + in_sel.second);
+        std::string in2_str = in2.first.empty() ? "" : (in2.first + ":" + in2.second);
 
         // Commutative sorting
         bool is_commutative = (node.opcode == LE_OP_AND || node.opcode == LE_OP_OR ||
@@ -933,13 +954,14 @@ void Optimizer::pass_common_subexpression_elimination()
                                node.opcode == LE_OP_MUL_F || node.opcode == LE_OP_ADD_I ||
                                node.opcode == LE_OP_MUL_I || node.opcode == LE_OP_WORD_AND ||
                                node.opcode == LE_OP_WORD_OR || node.opcode == LE_OP_WORD_XOR);
-        if (is_commutative && in0 > in1) {
-            std::swap(in0, in1);
+        if (is_commutative && in0_str > in1_str) {
+            std::swap(in0_str, in1_str);
         }
 
         std::ostringstream ss;
         ss << static_cast<int>(node.opcode) << ":" << static_cast<int>(node.modifier)
-           << ":" << in0 << ":" << in1 << ":" << in_sel << ":" << in2;
+           << ":" << node.type
+           << ":" << in0_str << ":" << in1_str << ":" << in_sel_str << ":" << in2_str;
         std::string sig = ss.str();
 
         auto sit = signature_to_node.find(sig);
@@ -982,16 +1004,30 @@ void Optimizer::pass_instruction_fusion()
 
         // An addition or subtraction needs at least two inputs
         std::string in_a_src, in_b_src;
+        std::string in_a_port, in_b_port;
         for (const auto& inp : node.inputs) {
             std::string k = to_lower(inp.first);
-            if (k == "a" || k == "in_a" || k == "input_0" || k == "in") in_a_src = inp.second;
-            else if (k == "b" || k == "in_b" || k == "input_1") in_b_src = inp.second;
+            if (k == "a" || k == "in_a" || k == "input_0" || k == "in") {
+                in_a_src = inp.second;
+                auto it_p = node.input_ports.find(inp.first);
+                if (it_p != node.input_ports.end()) in_a_port = it_p->second;
+            } else if (k == "b" || k == "in_b" || k == "input_1") {
+                in_b_src = inp.second;
+                auto it_p = node.input_ports.find(inp.first);
+                if (it_p != node.input_ports.end()) in_b_port = it_p->second;
+            }
         }
-        if (in_a_src.empty() && node.inputs.size() >= 1) in_a_src = node.inputs.begin()->second;
+        if (in_a_src.empty() && node.inputs.size() >= 1) {
+            in_a_src = node.inputs.begin()->second;
+            auto it_p = node.input_ports.find(node.inputs.begin()->first);
+            if (it_p != node.input_ports.end()) in_a_port = it_p->second;
+        }
         if (in_b_src.empty() && node.inputs.size() >= 2) {
             auto it = node.inputs.begin();
             ++it;
             in_b_src = it->second;
+            auto it_p = node.input_ports.find(it->first);
+            if (it_p != node.input_ports.end()) in_b_port = it_p->second;
         }
         if (in_a_src.empty() || in_b_src.empty()) continue;
 
@@ -1010,28 +1046,45 @@ void Optimizer::pass_instruction_fusion()
         if (node.opcode == LE_OP_ADD_F) {
             std::string mul_name;
             std::string addend_name;
+            std::string addend_port;
             if (is_fusable_mul(in_a_src)) {
                 mul_name = in_a_src;
                 addend_name = in_b_src;
+                addend_port = in_b_port;
             } else if (is_fusable_mul(in_b_src)) {
                 mul_name = in_b_src;
                 addend_name = in_a_src;
+                addend_port = in_a_port;
             } else {
                 continue;
             }
 
             OptNode& mul_node = m_nodes[mul_name];
             std::string mul_in_a, mul_in_b;
+            std::string mul_in_a_port, mul_in_b_port;
             for (const auto& inp : mul_node.inputs) {
                 std::string k = to_lower(inp.first);
-                if (k == "a" || k == "in_a" || k == "input_0" || k == "in") mul_in_a = inp.second;
-                else if (k == "b" || k == "in_b" || k == "input_1") mul_in_b = inp.second;
+                if (k == "a" || k == "in_a" || k == "input_0" || k == "in") {
+                    mul_in_a = inp.second;
+                    auto it_p = mul_node.input_ports.find(inp.first);
+                    if (it_p != mul_node.input_ports.end()) mul_in_a_port = it_p->second;
+                } else if (k == "b" || k == "in_b" || k == "input_1") {
+                    mul_in_b = inp.second;
+                    auto it_p = mul_node.input_ports.find(inp.first);
+                    if (it_p != mul_node.input_ports.end()) mul_in_b_port = it_p->second;
+                }
             }
-            if (mul_in_a.empty() && mul_node.inputs.size() >= 1) mul_in_a = mul_node.inputs.begin()->second;
+            if (mul_in_a.empty() && mul_node.inputs.size() >= 1) {
+                mul_in_a = mul_node.inputs.begin()->second;
+                auto it_p = mul_node.input_ports.find(mul_node.inputs.begin()->first);
+                if (it_p != mul_node.input_ports.end()) mul_in_a_port = it_p->second;
+            }
             if (mul_in_b.empty() && mul_node.inputs.size() >= 2) {
                 auto it = mul_node.inputs.begin();
                 ++it;
                 mul_in_b = it->second;
+                auto it_p = mul_node.input_ports.find(it->first);
+                if (it_p != mul_node.input_ports.end()) mul_in_b_port = it_p->second;
             }
             if (mul_in_a.empty() || mul_in_b.empty()) continue;
 
@@ -1042,9 +1095,14 @@ void Optimizer::pass_instruction_fusion()
             node.inputs["a"] = mul_in_a;
             node.inputs["b"] = mul_in_b;
             node.inputs["c"] = addend_name;
+            node.input_ports.clear();
+            node.input_ports["a"] = mul_in_a_port;
+            node.input_ports["b"] = mul_in_b_port;
+            node.input_ports["c"] = addend_port;
 
             mul_node.is_dead = true;
             mul_node.inputs.clear();
+            mul_node.input_ports.clear();
 
             m_stats.fused_instructions++;
             m_stats.eliminated_instructions++;
@@ -1056,19 +1114,34 @@ void Optimizer::pass_instruction_fusion()
 
             std::string mul_name = in_b_src;
             std::string addend_name = in_a_src;
+            std::string addend_port = in_a_port;
 
             OptNode& mul_node = m_nodes[mul_name];
             std::string mul_in_a, mul_in_b;
+            std::string mul_in_a_port, mul_in_b_port;
             for (const auto& inp : mul_node.inputs) {
                 std::string k = to_lower(inp.first);
-                if (k == "a" || k == "in_a" || k == "input_0" || k == "in") mul_in_a = inp.second;
-                else if (k == "b" || k == "in_b" || k == "input_1") mul_in_b = inp.second;
+                if (k == "a" || k == "in_a" || k == "input_0" || k == "in") {
+                    mul_in_a = inp.second;
+                    auto it_p = mul_node.input_ports.find(inp.first);
+                    if (it_p != mul_node.input_ports.end()) mul_in_a_port = it_p->second;
+                } else if (k == "b" || k == "in_b" || k == "input_1") {
+                    mul_in_b = inp.second;
+                    auto it_p = mul_node.input_ports.find(inp.first);
+                    if (it_p != mul_node.input_ports.end()) mul_in_b_port = it_p->second;
+                }
             }
-            if (mul_in_a.empty() && mul_node.inputs.size() >= 1) mul_in_a = mul_node.inputs.begin()->second;
+            if (mul_in_a.empty() && mul_node.inputs.size() >= 1) {
+                mul_in_a = mul_node.inputs.begin()->second;
+                auto it_p = mul_node.input_ports.find(mul_node.inputs.begin()->first);
+                if (it_p != mul_node.input_ports.end()) mul_in_a_port = it_p->second;
+            }
             if (mul_in_b.empty() && mul_node.inputs.size() >= 2) {
                 auto it = mul_node.inputs.begin();
                 ++it;
                 mul_in_b = it->second;
+                auto it_p = mul_node.input_ports.find(it->first);
+                if (it_p != mul_node.input_ports.end()) mul_in_b_port = it_p->second;
             }
             if (mul_in_a.empty() || mul_in_b.empty()) continue;
 
@@ -1079,9 +1152,14 @@ void Optimizer::pass_instruction_fusion()
             node.inputs["a"] = mul_in_a;
             node.inputs["b"] = mul_in_b;
             node.inputs["c"] = addend_name;
+            node.input_ports.clear();
+            node.input_ports["a"] = mul_in_a_port;
+            node.input_ports["b"] = mul_in_b_port;
+            node.input_ports["c"] = addend_port;
 
             mul_node.is_dead = true;
             mul_node.inputs.clear();
+            mul_node.input_ports.clear();
 
             m_stats.fused_instructions++;
             m_stats.eliminated_instructions++;
@@ -1107,6 +1185,12 @@ void Optimizer::pass_direct_destination_coalescing()
         bool is_float_reg = (out_node.type == "FLOATREGISTER" || out_node.type == "LE_FLOATREGISTER");
 
         if (!is_dout && !is_aout && !is_bool_reg && !is_float_reg) continue;
+
+        // State / feedback registers must never be coalesced if they have consumers,
+        // otherwise downstream readers in the same cycle observe the new value instead of
+        // the registered unit-delay (z^-1) value, causing shift registers / pipelines to unravel.
+        if (out_node.is_feedback_state || out_node.is_hdl_reg) continue;
+        if ((is_bool_reg || is_float_reg) && !out_node.consumers.empty()) continue;
 
         if (out_node.inputs.empty()) continue;
         std::string src_name = out_node.inputs.begin()->second;
@@ -1153,6 +1237,20 @@ void Optimizer::compute_topological_order()
     std::set<std::string> visiting;
     std::set<std::string> visited;
 
+    // Precompute readers for explicit HDL registers (unit delay clocked registers)
+    std::map<std::string, std::vector<std::string>> reg_readers;
+    for (const auto& [name, node] : m_nodes) {
+        for (const auto& port_src : node.inputs) {
+            const std::string& src_name = port_src.second;
+            if (!src_name.empty()) {
+                auto its = m_nodes.find(src_name);
+                if (its != m_nodes.end() && its->second.is_hdl_reg) {
+                    reg_readers[src_name].push_back(name);
+                }
+            }
+        }
+    }
+
     auto is_reg = [&](const std::string& node_name) -> bool {
         auto it = m_nodes.find(node_name);
         if (it == m_nodes.end()) return false;
@@ -1188,7 +1286,6 @@ void Optimizer::compute_topological_order()
     std::function<void(const std::string&)> visit = [&](const std::string& name) {
         if (visited.find(name) != visited.end()) return;
         if (visiting.find(name) != visiting.end()) {
-            // Cycle back-edge detected: break cycle
             return;
         }
         visiting.insert(name);
@@ -1199,18 +1296,27 @@ void Optimizer::compute_topological_order()
                 const std::string& src_name = port_src.second;
                 if (src_name.empty()) continue;
 
-                // In synchronous digital logic, when a register is part of a feedback loop
-                // (i.e. the register's input path depends on this node), the node is reading
-                // the register's previous state from memory. Traversing into the register in
-                // that cycle would invert the feedback loop and schedule the register's write
-                // BEFORE the combinatorial logic that computes its input!
-                // For acyclic pipelines (no feedback path back to this node), dependencies
-                // are preserved normally.
-                if (is_reg(src_name) && can_reach(src_name, name)) {
+                bool is_hdl_reg_src = false;
+                auto it_src = m_nodes.find(src_name);
+                if (it_src != m_nodes.end() && it_src->second.is_hdl_reg) {
+                    is_hdl_reg_src = true;
+                }
+                if (is_hdl_reg_src || (is_reg(src_name) && can_reach(src_name, name))) {
                     continue;
                 }
                 if (m_nodes.find(src_name) != m_nodes.end()) {
                     visit(src_name);
+                }
+            }
+
+            if (it->second.is_hdl_reg) {
+                auto itr = reg_readers.find(name);
+                if (itr != reg_readers.end()) {
+                    for (const std::string& reader_name : itr->second) {
+                        if (m_nodes.find(reader_name) != m_nodes.end()) {
+                            visit(reader_name);
+                        }
+                    }
                 }
             }
         }

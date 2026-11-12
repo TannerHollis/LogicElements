@@ -298,13 +298,13 @@ The loaded `.lebin` circuit designates required retentive registers, SER depth, 
 ```
 circuit.json + board.json
   1. Parse & validate elements/nets, map %IN/%OUT/%AIN/%AOUT/%B/%I/%F/%C pins & aliases
-  2. Structured code block expansion (CodeBlockExpander: lowers CODE_BLOCK into MUX/clamp/logic)
+  2. Structured HDL block expansion (HDLBlockExpander: lowers HDL_BLOCK / CODE_BLOCK into MUX/clamp/logic/regs)
   3. Build Intermediate Representation (IR graph & tags)
   4. Multi-pass optimizer (fixed-point passes: constant folding, boolean simplification,
      inversion folding, CSE, instruction fusion, direct-destination coalescing, dead-code elimination)
   5. Topological scheduling & liveness register allocation
   6. Multi-rate domain partitioning (Fast, Medium, Slow)
-  7. Pack extensible chunked container (.lebin v13 LEB2 with HEAD, INST, BLCK, STAT, SIMG, ALIS, TIME, RATE, NVMD)
+  7. Pack extensible chunked container (.lebin v13 LEB2 with HEAD, INST, BLCK, STAT, SIMG, RIMG, ALIS, TIME, RATE, NVMD)
   8. Optional cryptographic Ed25519 signing (appends SIGN chunk)
 ```
 
@@ -339,7 +339,7 @@ tests lock in.
 | Program Storage | `storage_read`, `storage_erase_sector`, `storage_write_page`, `storage_get_xip_ptr` |
 | NVRAM / Persistent | `nvram_read`, `nvram_write`, `nvram_write_page`, `nvram_erase_sector` |
 | Bus (optional) | `i2c_write`, `i2c_read`, `i2c_write_read`, `spi_transfer` |
-| Custom nodes | `ext_call(func_id, args, in_count, out_count, img)`, `get_custom_nodes_json` |
+| Custom nodes | `ext_call(func_id, args, in_count, out_count, img)` (or declarative `g_board_custom_nodes[]`) |
 
 See [PORTS.md](PORTS.md) and [PLATFORM_GUIDE.md](PLATFORM_GUIDE.md) for porting.
 

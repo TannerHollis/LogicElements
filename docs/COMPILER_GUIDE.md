@@ -41,12 +41,12 @@ This document describes the architecture, optimization pipeline, application pro
   - [Multi-rate execution descriptor (`RATE` Chunk Payload, 8 Bytes)](#multi-rate-execution-descriptor-rate-chunk-payload-8-bytes)
   - [Non-volatile memory requirements descriptor (`NVMD` Chunk Payload)](#non-volatile-memory-requirements-descriptor-nvmd-chunk-payload)
   - [Cryptographic authentication descriptor (`SIGN` Chunk Payload, 64 Bytes)](#cryptographic-authentication-descriptor-sign-chunk-payload-64-bytes)
-  - [Structured code blocks (`CODE_BLOCK` synthesis pass)](#structured-code-blocks-code_block-synthesis-pass)
+  - [Initial register image descriptor (`RIMG` Chunk Payload)](#initial-register-image-descriptor-rimg-chunk-payload)
+  - [Structured HDL blocks (`HDL_BLOCK` synthesis pass)](#structured-hdl-blocks-hdl_block-synthesis-pass)
     - [Architecture and lowering pipeline](#architecture-and-lowering-pipeline)
     - [JSON element schema](#json-element-schema)
-    - [Embedded C language grammar (EBNF)](#embedded-c-language-grammar-ebnf)
+    - [The dual-class variable system: `wire` vs. `reg`](#the-dual-class-variable-system-wire-vs-reg)
     - [Type system and built-in functions](#type-system-and-built-in-functions)
-    - [State registers and persistent variables (`static`)](#state-registers-and-persistent-variables-static)
     - [Compile-time loop unrolling and conditionals](#compile-time-loop-unrolling-and-conditionals)
     - [Inferred latch diagnostics](#inferred-latch-diagnostics)
   - [Fixed-rate scan contract](#fixed-rate-scan-contract)
@@ -261,11 +261,15 @@ Any pure logic gate whose output is never consumed and cannot affect circuit sta
 
 ## Canonical Circuit JSON specification
 
-The compiler ingests standard circuit JSON containing `name`, `elements`, and `nets`.
+The compiler ingests standard circuit JSON containing `name`, optional `board_properties`, `elements`, and `nets`.
 
 ```json
 {
   "name": "MotorControlCircuit",
+  "board_properties": {
+    "nominal_freq": 60.0,
+    "modbus_address": 1
+  },
   "elements": [
     { "name": "START_PB", "type": "DIGITALINPUT", "address": "%I0" },
     { "name": "STOP_PB",  "type": "DIGITALINPUT", "address": "%I1" },
@@ -429,6 +433,24 @@ Target board profiles define physical microcontroller limits and configuration:
     "dsp": true,
     "serial_bus": true
   },
+  "properties": [
+    {
+      "key": "nominal_freq",
+      "display_name": "Nominal Frequency",
+      "type": "float",
+      "default": 60.0,
+      "min": 45.0,
+      "max": 70.0
+    },
+    {
+      "key": "modbus_address",
+      "display_name": "Modbus Slave Address",
+      "type": "int",
+      "default": 1,
+      "min": 1,
+      "max": 247
+    }
+  ],
   "pin_map": {
     "inputs": {
       "%IN0": { "alias": "USER_BUTTON", "pin": "PC13", "desc": "Onboard User Pushbutton" },
@@ -501,8 +523,9 @@ typedef struct {
     int         float_count;              /* Total float registers allocated (%F) */
     int         complex_count;            /* Total complex registers allocated (%C) */
     int         int_count;                /* Total integer registers allocated (%I) */
-    int         timer_count;              /* Timers used */
-    int         counter_count;            /* Counters used */
+    int         block_count;              /* Variable-arity function blocks instantiated */
+    int         state_desc_count;         /* Distinct state block kinds allocated */
+    uint32_t    state_img_len;            /* Preconfigured state image RAM bytes */
     int         alias_count;              /* Register aliases declared */
     uint32_t    crc32;                    /* IEEE 802.3 CRC32 checksum */
     int         user_bool_count;          /* Explicit user %B registers */
@@ -770,17 +793,28 @@ To prevent tampering, unauthorized firmware modifications, and unsafe configurat
 - **Chunk Tag**: `'SIGN'` (`0x4E474953`).
 - **Runtime Verification**: The microcontroller bootloader or runtime loader validates the signature using the board's embedded 32-byte Ed25519 public key before loading or staging bytecode into memory. If verification fails, the payload is rejected with `LE_ERR_SIGNATURE_INVALID`.
 
-### Structured code blocks (`CODE_BLOCK` synthesis pass)
+### Initial register image descriptor (`RIMG` Chunk Payload)
 
-The compiler includes an integrated hardware-synthesis frontend pass (`CodeBlockExpander`) that processes high-level algorithmic expressions written inside `"CODE_BLOCK"` elements. Before intermediate representation construction and optimization, this pass compiles textual C-like source code directly into deterministic, cycle-bounded primitive hardware elements (`MUX`, `CLAMP`, logic gates, arithmetic units, and state registers) and synthesized nets.
+When a circuit specifies non-zero initial values for registers (`BOOLREGISTER`, `INTREGISTER`, `FLOATREGISTER`, `COMPLEXREGISTER`) or declares initialized `reg` variables inside an `HDL_BLOCK` (or `CODE_BLOCK`), the compiler synthesizes an initial process-image memory image chunk (`'RIMG'`).
 
-Because code blocks are lowered entirely during compilation into standard hardware elements, they require **no dedicated runtime virtual machine opcodes** and execute with strictly bounded, cycle-accurate timing.
+- **Chunk Tag**: `'RIMG'` (`0x474D4952`).
+- **Layout**: Binary memory dump spanning the process image registers (`%B`, `%I`, `%F`, `%C`) and constants, structured according to `le_process_image_regs_len(&header)`.
+- **Zero Runtime Overhead**: On boot (`le_loader_load` or `le_loader_load_micro`), the VM runtime pre-populates the process image memory directly from this chunk before execution scan 0. This eliminates the need for per-scan `LOAD_F` / `LOAD_I` instructions and allows stateful accumulation to persist seamlessly.
+
+### Structured HDL blocks (`HDL_BLOCK` synthesis pass)
+
+The compiler includes an integrated hardware-synthesis frontend pass (`CodeBlockExpander`) that processes algorithmic and sequential logic written inside `"HDL_BLOCK"` elements (with `"CODE_BLOCK"` supported as a backward-compatible alias). Before intermediate representation construction and optimization, this pass compiles textual hardware description language (HDL) source code directly into deterministic, cycle-bounded primitive hardware elements (`MUX`, `CLAMP`, logic gates, arithmetic units, and state registers) and synthesized nets.
+
+Because HDL blocks are lowered entirely during compilation into standard hardware elements, they require **no dedicated runtime virtual machine opcodes** and execute with strictly bounded, cycle-accurate timing.
+
+> [!NOTE]
+> For the complete language specification, formal EBNF grammar, and exhaustive design patterns (edge detectors, shift registers, FIR filters, hysteresis controllers, and state machines), see the dedicated [LogicElements HDL Block Guide](HDL_BLOCK_GUIDE.md).
 
 #### Architecture and lowering pipeline
 
 ```mermaid
 flowchart TD
-    JSON["Circuit JSON (CODE_BLOCK element)"] --> Lexer["Lexer (Locale-Independent Tokenizer)"]
+    JSON["Circuit JSON (HDL_BLOCK element)"] --> Lexer["Lexer (Locale-Independent Tokenizer)"]
     Lexer --> Parser["Recursive-Descent Parser"]
     Parser --> AST["Abstract Syntax Tree (AST)"]
     AST --> Lowering["LoweringContext (Type Checker & Netlist Synthesizer)"]
@@ -788,24 +822,24 @@ flowchart TD
     Synthesized --> Pipeline["Optimizer & Bytecode CodeGen"]
 ```
 
-1. **Extraction**: `CodeBlockExpander::expand_code_blocks` extracts the `"code"` property and port declarations from each `CODE_BLOCK` element.
-2. **Lexing & Parsing**: The embedded mini-C code is tokenized and parsed into a formal AST hierarchy (`Expr`, `Stmt`, `FunctionDef`).
+1. **Extraction**: `CodeBlockExpander::expand_code_blocks` extracts the `"code"` property and port declarations from each `HDL_BLOCK` (or `CODE_BLOCK`) element.
+2. **Lexing & Parsing**: The embedded HDL code is tokenized and parsed into a formal AST hierarchy (`Expr`, `Stmt`, `FunctionDef`).
 3. **Hardware Synthesis**: Statements are lowered into primitive dataflow nets:
    - Arithmetic and logical expressions lower to discrete math blocks (`ADD_F`, `SUB_F`, `MUL_F`, `DIV_F`, `AND`, `OR`, `XOR`, etc.).
    - Branching expressions (`if/else`, `? :`) lower to hardware multiplexers (`MUX`, `MUX_F`).
-   - Static variables (`static`) instantiate persistent hardware registers (`BOOLREGISTER`, `INTREGISTER`, `FLOATREGISTER`, `COMPLEXREGISTER`).
-   - Loop statements (`for`) are statically unrolled at compile time.
-4. **Schematic Replacement**: The original `CODE_BLOCK` container element is removed from the circuit netlist and replaced by the newly synthesized hardware elements and interconnecting nets.
+   - Clocked register variables (`reg`) instantiate persistent hardware registers (`BOOLREGISTER`, `INTREGISTER`, `FLOATREGISTER`, `COMPLEXREGISTER`).
+   - Loop statements (`for`) are statically unrolled at compile time into parallel hardware stages.
+4. **Schematic Replacement**: The original `HDL_BLOCK` container element is removed from the circuit netlist and replaced by the newly synthesized hardware elements and interconnecting nets.
 
 #### JSON element schema
 
-A code block is declared within a circuit's `"elements"` array using the `"type": "CODE_BLOCK"`. Inputs and outputs are declared as dynamic port descriptors:
+An HDL block is declared within a circuit's `"elements"` array using `"type": "HDL_BLOCK"` (or `"CODE_BLOCK"`). Inputs and outputs are declared as dynamic port descriptors:
 
 ```json
 {
   "name": "HYST_CTRL",
-  "type": "CODE_BLOCK",
-  "code": "static bool state = false;\nif (in_val > upper_th) state = true;\nelse if (in_val < lower_th) state = false;\nout_trip = state;",
+  "type": "HDL_BLOCK",
+  "code": "reg bool state = false;\nif (in_val > upper_th) state = true;\nelse if (in_val < lower_th) state = false;\nout_trip = state;",
   "inputs": [
     { "name": "in_val", "type": "float" },
     { "name": "upper_th", "type": "float" },
@@ -818,57 +852,62 @@ A code block is declared within a circuit's `"elements"` array using the `"type"
 ```
 
 - `name` (string): Unique identifier for the element.
-- `type` (string): Must be `"CODE_BLOCK"`.
-- `code` (string): Embedded C algorithm string.
+- `type` (string): `"HDL_BLOCK"` (canonical) or `"CODE_BLOCK"`.
+- `code` (string): Embedded HDL algorithm string.
 - `inputs` (array of objects): Declares input port identifiers and logical types (`"bool"`, `"int"`, `"float"`, `"complex"`).
 - `outputs` (array of objects): Declares output port identifiers and logical types (`"bool"`, `"int"`, `"float"`, `"complex"`).
 
-#### Embedded C language grammar (EBNF)
+#### The dual-class variable system: `wire` vs. `reg`
 
-The code block subcompiler implements a deterministic, statically-typed subset of C99:
+Inside an `HDL_BLOCK`, variables follow a hardware description language (HDL) mental model:
 
-```ebnf
-Program         ::= { FunctionDef | Stmt } ;
-FunctionDef     ::= Type Identifier '(' [ ParamList ] ')' BlockStmt ;
-ParamList       ::= Param { ',' Param } ;
-Param           ::= Type Identifier ;
+1. **`wire` (Combinational Nets, Default)**:
+   Any variable declared with `wire` or without a modifier keyword (e.g. `wire float diff = a - b;` or `bool edge = in && !prev;`) is treated as a combinational wire ($t=0$). Combinational wires evaluate instantaneously and do not hold state across scan cycles. Statements defining wires can appear in any order; the compiler's topological sort automatically arranges evaluation along dataflow dependencies.
 
-Stmt            ::= VarDeclStmt | AssignStmt | IfStmt | ForStmt | ReturnStmt | ExprStmt | BlockStmt ;
-VarDeclStmt     ::= [ 'static' ] Type Identifier [ '[' IntLiteral ']' ] [ '=' Expr ] ';' ;
-AssignStmt      ::= LValue ( '=' | '+=' | '-=' | '*=' | '/=' ) Expr ';' ;
-IfStmt          ::= 'if' '(' Expr ')' Stmt [ 'else' Stmt ] ;
-ForStmt         ::= 'for' '(' [ Stmt ] ';' [ Expr ] ';' [ Stmt ] ')' Stmt ;
-ReturnStmt      ::= 'return' [ Expr ] ';' ;
-ExprStmt        ::= [ Expr ] ';' ;
-BlockStmt       ::= '{' { Stmt } '}' ;
+2. **`reg` (Synchronous Clocked Flip-Flops)**:
+   Variables declared with the `reg` keyword represent clocked state storage with unit delay ($z^{-1}$) sampled at the scan rate:
+   - **Non-blocking Assignment Semantics**: Every expression inside the block reading a `reg` variable reads port $Q$ (the state held at the start of the scan cycle). Assignments (`reg_var = expr;`) compute the next state $D$.
+   - **Hazard-Free Clocked Updates**: The compiler's optimizer enforces that register updates ($D \to \text{RAM}$) execute strictly **after** all consumers reading $Q$ in the current scan have finished executing. This eliminates race conditions and ensures true hardware flip-flop behavior.
+   - **Initial Boot Values (`RIMG`)**: Initial values specified in `reg <type> var = <init>;` are loaded into the process image before scan 0 via the `'RIMG'` container chunk.
 
-Type            ::= 'bool' | 'int' | 'float' | 'complex' | 'void' ;
-LValue          ::= Identifier [ '[' Expr ']' ] [ '.' Identifier ] ;
+##### Idiom: Single-Scan Edge Detector
+Because reads of `prev` observe the prior scan's state $Q$, the pulse is asserted for exactly one scan cycle regardless of whether `prev = sig;` is written before or after the pulse expression:
+```c
+reg bool prev = false;
+pulse = sig && !prev;
+prev = sig;
+```
 
-Expr            ::= TernaryExpr ;
-TernaryExpr     ::= LogicalOrExpr [ '?' Expr ':' TernaryExpr ] ;
-LogicalOrExpr   ::= LogicalAndExpr { '||' LogicalAndExpr } ;
-LogicalAndExpr  ::= BitOrExpr { '&&' BitOrExpr } ;
-BitOrExpr       ::= BitXorExpr { '|' BitXorExpr } ;
-BitXorExpr      ::= BitAndExpr { '^' BitAndExpr } ;
-BitAndExpr      ::= EqualityExpr { '&' EqualityExpr } ;
-EqualityExpr    ::= RelationalExpr { ( '==' | '!=' ) RelationalExpr } ;
-RelationalExpr  ::= AdditiveExpr { ( '<' | '<=' | '>' | '>=' ) AdditiveExpr } ;
-AdditiveExpr    ::= MultiplicativeExpr { ( '+' | '-' ) MultiplicativeExpr } ;
-Multiplicative  ::= UnaryExpr { ( '*' | '/' | '%' ) UnaryExpr } ;
-UnaryExpr       ::= ( '+' | '-' | '!' | '~' | '++' | '--' ) UnaryExpr | PostfixExpr ;
-PostfixExpr     ::= PrimaryExpr { '[' Expr ']' | '.' Identifier | '(' [ ArgList ] ')' | '++' | '--' } ;
-PrimaryExpr     ::= Identifier | IntLiteral | FloatLiteral | 'true' | 'false' | '(' Expr ')' ;
+##### Idiom: Shift Register
+Because each stage samples the prior stage's state at the start of the cycle, multi-stage pipelines shift by exactly one stage per scan cycle without single-cycle rippling:
+```c
+reg int s0 = 0;
+reg int s1 = 0;
+reg int s2 = 0;
+
+s0 = din;
+s1 = s0;
+s2 = s1;
+dout = s2;
+```
+
+##### Idiom: Stateful Accumulator
+Accumulators maintain their running total across cycles with initial boot values:
+```c
+reg float total = 50.0f;
+wire float next = total + in_val;
+total = next;
+total_out = next;
 ```
 
 #### Type system and built-in functions
 
-The code block subcompiler supports four core data types:
+The HDL frontend supports four core data types:
 
 | Type | Physical Bitwidth | Description | Literal Examples |
 | :--- | :--- | :--- | :--- |
 | `bool` | 1 bit | Boolean logic (`0` or `1`) | `true`, `false` |
-| `int` | 16-bit signed | Integer arithmetic | `0`, `42`, `-100` |
+| `int` | 32-bit signed | Integer arithmetic | `0`, `42`, `-100`, `0xFF` |
 | `float` | 32-bit IEEE 754 | Single-precision floating point | `0.0`, `3.14159`, `-0.5f` |
 | `complex` | 64-bit pair | Cartesian complex phasor (`real`, `imag`) | `rect2polar(...)`, `.real`, `.imag` |
 
@@ -885,23 +924,6 @@ The following built-in functions are recognized and synthesized into hardware ma
 - `rect2polar(r, i)`: Converts Cartesian coordinates to polar magnitude and angle.
 - `polar2rect(mag, ang)`: Converts polar magnitude and angle to Cartesian coordinates.
 
-#### State registers and persistent variables (`static`)
-
-In embedded real-time PLCs, state variables retain their values across successive scan executions:
-
-- **Local variables** (e.g. `float temp = 0.0;`): Intermediate combinational wires synthesized during the current scan. They do not retain values across scans.
-- **Static variables** (e.g. `static float accum = 0.0;`): Synthesized into physical hardware registers (`FLOATREGISTER`, `INTREGISTER`, or `BOOLREGISTER`). The compiler creates a feedback loop connecting the register output to the scan logic, and routing the updated value to the register input at the end of the scan cycle.
-
-```c
-// Example: Moving average accumulator with persistent state
-static float sum = 0.0;
-static int count = 0;
-
-sum += in_sample;
-count++;
-avg_out = sum / count;
-```
-
 #### Compile-time loop unrolling and conditionals
 
 To maintain the **bounded-execution contract** required by mission-critical control systems:
@@ -915,10 +937,9 @@ If an algorithmic variable is assigned inside an `if` branch but omitted in the 
 
 The compiler emits a non-fatal diagnostic warning:
 ```
-Warning: Inferred latch detected for variable 'out_signal' in CODE_BLOCK 'CB1'.
-Variable retains previous value when condition is false.
+Warning: inferred latch for variable 'out_signal' (retains prior cycle value). Add explicit else branch or declare as 'reg' to suppress.
 ```
-In response, the synthesizer automatically instantiates a unit delay state latch to ensure well-defined hardware memory semantics.
+In response, the synthesizer automatically instantiates a unit delay state latch to ensure well-defined hardware memory semantics. Declaring the variable with `reg` confirms that state retention is intentional and suppresses the warning.
 
 ---
 

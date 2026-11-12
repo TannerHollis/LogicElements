@@ -354,11 +354,6 @@ static le_status_t sim_ext_call(uint8_t func_id, const uint16_t* args, int in_co
     return le_custom_nodes_dispatch(func_id, args, in_count, out_count, img);
 }
 
-static const char* sim_get_custom_nodes_json(void)
-{
-    return le_custom_nodes_get_json();
-}
-
 static const le_hal_t s_sim_hal = {
     .init = sim_init,
     .shutdown = sim_shutdown,
@@ -388,7 +383,6 @@ static const le_hal_t s_sim_hal = {
     .spi_transfer = sim_spi_transfer,
 #endif
     .ext_call = sim_ext_call,
-    .get_custom_nodes_json = sim_get_custom_nodes_json,
 };
 
 const le_hal_t* le_hal_get_sim(void)

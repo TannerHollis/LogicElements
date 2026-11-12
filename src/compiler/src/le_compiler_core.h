@@ -116,7 +116,8 @@ public:
         size_t bin_len,
         const std::string& array_name = "le_default_program",
         const std::vector<std::string>& custom_headers = {},
-        const std::vector<ScalerInfo>& scalers = {}
+        const std::vector<ScalerInfo>& scalers = {},
+        const std::vector<ResolvedBoardProperty>& board_props = {}
     );
 
     /* ====================================================================== */

@@ -66,6 +66,7 @@ static void cmd_help(void)
     cli_print("  info                    Target MCU info & capacity limits\r\n");
     cli_print("  caps                    Dump machine-readable .leconfig profile (JSON)\r\n");
     cli_print("  nodes                   List custom board nodes (JSON)\r\n");
+    cli_print("  props                   List active board properties\r\n");
     cli_print("  status                  VM status & execution cycle count\r\n");
     cli_print("  slots                   List all configuration slots\r\n");
     cli_print("  select <slot>           Switch active slot and reload VM\r\n");
@@ -81,6 +82,7 @@ cli_print("  pulse <name> [sec]       Pulse an alias for N seconds (default 1 s)
 }
 
 #include "le_custom_node.h"
+#include "le_board_prop.h"
 
 static void cli_stream_writer(const char* chunk, void* user_data)
 {
@@ -94,6 +96,41 @@ static void cmd_caps(le_cli_t* cli)
     cli_print("\r\n");
     le_config_stream_profile_json(cli_stream_writer, NULL);
     cli_print("\r\n");
+}
+
+static void cmd_props(le_cli_t* cli)
+{
+    (void)cli;
+    cli_print("\r\n=== Active Board Properties ===\r\n");
+    if (g_board_property_count == 0) {
+        cli_print("No board properties declared.\r\n");
+        return;
+    }
+    char buf[128];
+    for (size_t i = 0; i < g_board_property_count; ++i) {
+        const le_board_prop_desc_t* desc = &g_board_properties[i];
+        if (!desc->key) continue;
+        cli_print("  ");
+        cli_print(desc->key);
+        cli_print(" = ");
+        switch (desc->type) {
+            case LE_PROP_TYPE_INT:
+                snprintf(buf, sizeof(buf), "%ld (int)\r\n", (long)le_board_get_prop_int(desc->key, desc->default_val.val_int));
+                cli_print(buf);
+                break;
+            case LE_PROP_TYPE_FLOAT:
+                snprintf(buf, sizeof(buf), "%.6g (float)\r\n", (double)le_board_get_prop_float(desc->key, desc->default_val.val_float));
+                cli_print(buf);
+                break;
+            case LE_PROP_TYPE_BOOL:
+                cli_print(le_board_get_prop_bool(desc->key, desc->default_val.val_bool) ? "true (bool)\r\n" : "false (bool)\r\n");
+                break;
+            case LE_PROP_TYPE_STRING:
+                snprintf(buf, sizeof(buf), "\"%s\" (string)\r\n", le_board_get_prop_string(desc->key, desc->default_val.val_str ? desc->default_val.val_str : ""));
+                cli_print(buf);
+                break;
+        }
+    }
 }
 
 static void cmd_info(le_cli_t* cli)
@@ -472,11 +509,12 @@ static void handle_command(le_cli_t* cli, char* line)
     } else if (strcmp(cmd, "caps") == 0 || strcmp(cmd, "config") == 0 || strcmp(cmd, "profile") == 0 || strcmp(cmd, "export-config") == 0) {
         cmd_caps(cli);
     } else if (strcmp(cmd, "nodes") == 0 || strcmp(cmd, "custom_nodes") == 0) {
-        const char* cnodes = (g_le_hal && g_le_hal->get_custom_nodes_json) ?
-                             g_le_hal->get_custom_nodes_json() : le_custom_nodes_get_json();
+        const char* cnodes = le_custom_nodes_get_json();
         cli_print("\r\n=== Custom Board Nodes ===\r\n");
         cli_print(cnodes ? cnodes : "[]");
         cli_print("\r\n");
+    } else if (strcmp(cmd, "props") == 0 || strcmp(cmd, "board_props") == 0) {
+        cmd_props(cli);
     } else if (strcmp(cmd, "status") == 0) {
         cmd_status(cli);
     } else if (strcmp(cmd, "slots") == 0) {

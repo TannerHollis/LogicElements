@@ -23,8 +23,12 @@ This guide covers everything an adopter needs to build or port a microcontroller
   - [Option 1: Interactive terminal CLI (`le_cli`)](#option-1-interactive-terminal-cli-le_cli)
   - [Option 2: Programmatic framed packet protocol (`le_comms`)](#option-2-programmatic-framed-packet-protocol-le_comms)
 - [Step 4: Implement custom board nodes and hardware extensions (optional)](#step-4-implement-custom-board-nodes-and-hardware-extensions-optional)
-  - [1. Define custom nodes metadata in JSON](#1-define-custom-nodes-metadata-in-json)
-  - [2. Implement the hardware callback (`ext_call`)](#2-implement-the-hardware-callback-ext_call)
+  - [1. Declare custom nodes in `src/le_board_config.c`](#1-declare-custom-nodes-in-srcle_board_configc)
+  - [2. Automatic dispatch and JSON generation](#2-automatic-dispatch-and-json-generation)
+- [Step 5: Declare configurable board properties (`g_board_properties[]`)](#step-5-declare-configurable-board-properties-g_board_properties)
+  - [1. Declare properties in `src/le_board_config.c`](#1-declare-properties-in-srcle_board_configc)
+  - [2. Stream into `.leconfig` and configure in circuit JSON](#2-stream-into-leconfig-and-configure-in-circuit-json)
+  - [3. Read properties in MCU firmware with zero allocation](#3-read-properties-in-mcu-firmware-with-zero-allocation)
 - [Complete reference implementation (`main.c`)](#complete-reference-implementation-mainc)
 - [Memory footprint and resource configuration](#memory-footprint-and-resource-configuration)
   - [Typical footprint across architectures](#typical-footprint-across-architectures)
@@ -159,9 +163,8 @@ typedef struct {
     bool        (*spi_transfer)(uint8_t cs_pin, const uint8_t* tx_data, uint8_t* rx_data, size_t len);
 #endif
 
-    /* Board custom node and external hardware callbacks */
+    /* Board custom node execution callback */
     le_status_t (*ext_call)(uint8_t func_id, const uint16_t* args, int in_count, int out_count, le_process_image_t* img);
-    const char* (*get_custom_nodes_json)(void);
 } le_hal_t;
 ```
 
@@ -620,78 +623,150 @@ py tools/compiler/le_board.py --port COM3 --upload my_logic.lebin --slot 0
 
 Microcontrollers frequently feature specialized on-chip peripherals—such as hardware PWM timers, quadrature encoders, accelerated DSP filters, or coprocessors—that you can expose directly to schematic designers.
 
-LogicElements carries custom nodes as `LE_OP_BLOCK` (`0xA0`) with a function id ≥ `LE_FUNC_CUSTOM_BASE (0x80)`, dispatched to the HAL `ext_call`. When the runtime executes such an `LE_OP_BLOCK` call, it dispatches to the adopter callback registered in `le_hal_t`:
+Custom nodes are declared directly in C in `src/le_board_config.c` using the strongly-typed `g_board_custom_nodes[]` table. The runtime engine automatically handles argument validation, execution dispatch, and dynamic JSON serialization on-the-fly via `le_custom_nodes_get_json()`.
+
+### 1. Declare custom nodes in `src/le_board_config.c`
+
+Define input/output port descriptors and a lightweight C handler:
 
 ```c
-le_status_t (*ext_call)(uint8_t func_id, const uint16_t* args, int in_count, int out_count, le_process_image_t* img);
-const char* (*get_custom_nodes_json)(void);
-```
+#include "le_custom_node.h"
 
-### 1. Define custom nodes metadata in JSON
-Provide a static JSON array describing the node types, numeric function IDs, categories, inputs, and outputs. This string is exposed through `get_custom_nodes_json()` and reported to technicians via the CLI `nodes` command and binary command `0x03` (`LE_CMD_GET_CUSTOM_NODES`):
-
-```c
-static const char s_custom_nodes_json[] = 
-"["
-"  {"
-"    \"type\": \"BOARD_PWM\","
-"    \"func_id\": 1,"
-"    \"category\": \"Hardware\","
-"    \"description\": \"Hardware PWM duty cycle generator\","
-"    \"inputs\": [\"DUTY\", \"ENABLE\"],"
-"    \"outputs\": [\"ACTIVE\"]"
-"  }"
-"]";
-
-static const char* hal_get_custom_nodes_json(void)
+static le_status_t hal_pwm_handler(const uint16_t* args, int in_count, int out_count, le_process_image_t* img)
 {
-    return s_custom_nodes_json;
+    float duty = le_custom_get_float(img, args, 0);
+    bool enable = le_custom_get_bool(img, args, 1);
+
+    if (enable) {
+        if (duty < 0.0f) duty = 0.0f;
+        if (duty > 100.0f) duty = 100.0f;
+        vendor_pwm_set_duty_cycle(duty);
+        le_custom_set_bool(img, args, in_count, 0, true);
+    } else {
+        vendor_pwm_set_duty_cycle(0.0f);
+        le_custom_set_bool(img, args, in_count, 0, false);
+    }
+    return LE_OK;
 }
+
+const le_custom_node_t g_board_custom_nodes[] = {
+    {
+        .func_id      = 0x81,
+        .type_id      = "BOARD_PWM",
+        .display_name = "PWM Controller",
+        .category     = "Hardware",
+        .description  = "Hardware PWM duty cycle generator",
+        .inputs       = (const le_custom_port_t[]){ 
+            { "DUTY", LE_PORT_TYPE_FLOAT, 0.0f },
+            { "ENABLE", LE_PORT_TYPE_BOOL, 0.0f }
+        },
+        .in_count     = 2,
+        .outputs      = (const le_custom_port_t[]){ 
+            { "ACTIVE", LE_PORT_TYPE_BOOL, 0.0f }
+        },
+        .out_count    = 1,
+        .handler      = hal_pwm_handler,
+    }
+};
+
+const size_t g_board_custom_node_count = sizeof(g_board_custom_nodes) / sizeof(g_board_custom_nodes[0]);
 ```
 
-### 2. Implement the hardware callback (`ext_call`)
-In your HAL implementation, inspect `func_id` and map the operands (`in_a`, `in_b`, `out`) to the process image memory using the accessor helpers:
+### 2. Automatic dispatch and JSON generation
 
-```c
-static le_status_t hal_ext_call(uint8_t func_id, const uint16_t* args, int in_count, int out_count, le_process_image_t* img)
-{
-    if (!img) {
-        return LE_ERROR;
-    }
+When using `g_board_custom_nodes[]`, you can leave `.ext_call` as `NULL` in your `le_hal_t` table:
 
-    switch (func_id) {
-    case 0x81: { /* BOARD_PWM */
-        /* in_a contains float duty cycle (%R address), in_b contains enable flag (%I or %M) */
-        float duty = le_process_image_get_float(img, args[0]);
-        bool enable = le_process_image_get_bool(img, args[1]);
-
-        if (enable) {
-            if (duty < 0.0f) duty = 0.0f;
-            if (duty > 100.0f) duty = 100.0f;
-            vendor_pwm_set_duty_cycle(duty);
-            le_process_image_set_bool(img, args[in_count], true);
-        } else {
-            vendor_pwm_set_duty_cycle(0.0f);
-            le_process_image_set_bool(img, args[in_count], false);
-        }
-        return LE_OK;
-    }
-    default:
-        return LE_ERROR;
-    }
-}
-```
-
-Assign both callbacks in your `le_hal_t` structure:
 ```c
 static const le_hal_t s_my_hal = {
     /* ... standard HAL callbacks ... */
-    .ext_call              = hal_ext_call,
-    .get_custom_nodes_json = hal_get_custom_nodes_json,
+    .ext_call = NULL, /* Defaults automatically to le_custom_nodes_dispatch */
 };
 ```
 
+The runtime engine automatically:
+1. Validates input and output arity before execution.
+2. Dispatches `LE_OP_BLOCK` instructions directly to the `.handler` function pointer.
+3. Automatically synthesizes the JSON metadata string on-the-fly (`le_custom_nodes_get_json()`) for CLI `nodes` inspection, UART binary command `0x03` (`LE_CMD_GET_CUSTOM_NODES`), and automated `.leconfig` exports.
+
 For comprehensive recipes, encoder counters, DSP filtering examples, and circuit JSON schemas, refer to the [Custom Nodes Guide](CUSTOM_NODES_GUIDE.md).
+
+---
+
+## Step 5: Declare configurable board properties (`g_board_properties[]`)
+
+Boards often implement hardware-specific features whose operational parameters should be configurable at the circuit design level without modifying firmware C source code. Examples include:
+- Power system nominal AC frequency (e.g. 50 Hz vs 60 Hz).
+- RS-485 / Modbus unit ID or communication baud rate.
+- CAN bus bit timing.
+- Hardware sensor calibration scaling factors or offsets.
+
+### 1. Declare properties in `src/le_board_config.c`
+
+Define properties in the declarative `g_board_properties[]` table using `le_board_prop.h`:
+
+```c
+#include "le_board_prop.h"
+
+const le_board_prop_desc_t g_board_properties[] = {
+    {
+        .key          = "nominal_freq",
+        .display_name = "Nominal Frequency",
+        .category     = "Power System",
+        .description  = "AC system base frequency (Hz)",
+        .type         = LE_PROP_TYPE_FLOAT,
+        .default_val  = { .val_float = 60.0f },
+        .min_val      = 45.0f,
+        .max_val      = 70.0f,
+        .has_range    = true
+    },
+    {
+        .key          = "modbus_address",
+        .display_name = "Modbus Unit ID",
+        .category     = "Communications",
+        .description  = "RS-485 slave address",
+        .type         = LE_PROP_TYPE_INT,
+        .default_val  = { .val_int = 1 },
+        .min_val      = 1.0f,
+        .max_val      = 247.0f,
+        .has_range    = true
+    }
+};
+
+const size_t g_board_property_count = sizeof(g_board_properties) / sizeof(g_board_properties[0]);
+```
+
+### 2. Stream into `.leconfig` and configure in circuit JSON
+
+The runtime engine automatically serializes `g_board_properties[]` into the board profile `.leconfig` JSON under the `"properties"` array. Circuit schematics can configure or override these properties using the `"board_properties"` object:
+
+```json
+{
+  "name": "DistributionFeederProtection",
+  "board_properties": {
+    "nominal_freq": 50.0,
+    "modbus_address": 12
+  },
+  "elements": [ ... ],
+  "nets": [ ... ]
+}
+```
+
+The compiler checks property types and range bounds (`min` / `max`) during compilation. HDL blocks can also reference compile-time constants via `BOARD.<key>` (e.g. `BOARD.nominal_freq`).
+
+### 3. Read properties in MCU firmware with zero allocation
+
+When a compiled `.lebin` program containing a `'BPRP'` chunk is loaded, the runtime maps the chunk directly. Query values anywhere in your firmware using zero-allocation accessors:
+
+```c
+#include "le_board_prop.h"
+
+float sys_freq = le_board_get_prop_float("nominal_freq", 60.0f);
+int32_t modbus_id = le_board_get_prop_int("modbus_address", 1);
+bool fan_enabled = le_board_get_prop_bool("enable_fan", false);
+const char* station = le_board_get_prop_string("station_name", "Substation_Default");
+```
+
+If the loaded binary does not override a property, the accessor automatically returns the default value declared in `g_board_properties[]`.
 
 ---
 
@@ -832,6 +907,18 @@ Example `my_board.leconfig`:
     "protection": true,
     "serial_bus": true
   },
+  "properties": [
+    {
+      "key": "nominal_freq",
+      "display_name": "Nominal Frequency",
+      "category": "Power System",
+      "description": "AC system base frequency (Hz)",
+      "type": "float",
+      "default": 60.0,
+      "min": 45.0,
+      "max": 70.0
+    }
+  ],
   "custom_nodes": [
     {
       "type": "BOARD_PWM",

@@ -19,6 +19,7 @@
 #include "le_comms.h"
 #include "le_cli.h"
 #include "le_ringbuf.h"
+#include "le_board_prop.h"
 #include <stdio.h>
 #include <string.h>
 #include <assert.h>
@@ -4086,6 +4087,80 @@ static void test_platform_helpers(void)
     TEST_ASSERT(mock_uart_available() == 0, "Pump consumed all comms bytes");
 }
 
+static void test_board_properties_runtime(void)
+{
+    /* 1. Default queries with no active chunk */
+    le_board_prop_set_active_chunk(NULL, 0);
+    TEST_ASSERT(le_board_get_prop_int("modbus_address", 99) == 99, "Fallback int matches default");
+    TEST_ASSERT(le_board_get_prop_float("nominal_freq", 60.0f) == 60.0f, "Fallback float matches default");
+    TEST_ASSERT(le_board_get_prop_bool("enable_fan", false) == false, "Fallback bool matches default");
+    TEST_ASSERT(strcmp(le_board_get_prop_string("station_name", "DefaultStation"), "DefaultStation") == 0,
+                "Fallback string matches default");
+
+    /* 2. Synthesize a mock BPRP chunk */
+    uint8_t bprp[256];
+    size_t off = 0;
+    /* Header: count = 4, reserved = 0 */
+    bprp[off++] = 4; bprp[off++] = 0;
+    bprp[off++] = 0; bprp[off++] = 0;
+
+    /* Record 0: "nominal_freq" = 50.0f (float) */
+    const char* k0 = "nominal_freq";
+    uint8_t k0_len = (uint8_t)strlen(k0);
+    float f0 = 50.0f;
+    bprp[off++] = k0_len;
+    bprp[off++] = LE_PROP_TYPE_FLOAT;
+    bprp[off++] = 4; bprp[off++] = 0;
+    memcpy(bprp + off, k0, k0_len); off += k0_len;
+    memcpy(bprp + off, &f0, 4); off += 4;
+
+    /* Record 1: "modbus_address" = 42 (int) */
+    const char* k1 = "modbus_address";
+    uint8_t k1_len = (uint8_t)strlen(k1);
+    int32_t i1 = 42;
+    bprp[off++] = k1_len;
+    bprp[off++] = LE_PROP_TYPE_INT;
+    bprp[off++] = 4; bprp[off++] = 0;
+    memcpy(bprp + off, k1, k1_len); off += k1_len;
+    memcpy(bprp + off, &i1, 4); off += 4;
+
+    /* Record 2: "enable_fan" = true (bool) */
+    const char* k2 = "enable_fan";
+    uint8_t k2_len = (uint8_t)strlen(k2);
+    uint8_t b2 = 1;
+    bprp[off++] = k2_len;
+    bprp[off++] = LE_PROP_TYPE_BOOL;
+    bprp[off++] = 1; bprp[off++] = 0;
+    memcpy(bprp + off, k2, k2_len); off += k2_len;
+    memcpy(bprp + off, &b2, 1); off += 1;
+
+    /* Record 3: "station_name" = "GridSubstation_01" (string) */
+    const char* k3 = "station_name";
+    uint8_t k3_len = (uint8_t)strlen(k3);
+    const char* s3 = "GridSubstation_01";
+    uint16_t s3_len = (uint16_t)(strlen(s3) + 1);
+    bprp[off++] = k3_len;
+    bprp[off++] = LE_PROP_TYPE_STRING;
+    bprp[off++] = (uint8_t)(s3_len & 0xFF); bprp[off++] = (uint8_t)((s3_len >> 8) & 0xFF);
+    memcpy(bprp + off, k3, k3_len); off += k3_len;
+    memcpy(bprp + off, s3, s3_len); off += s3_len;
+
+    /* 3. Activate chunk and test queries */
+    le_board_prop_set_active_chunk(bprp, off);
+    TEST_ASSERT(le_board_get_prop_float("nominal_freq", 60.0f) == 50.0f, "BPRP float read returns 50.0f");
+    TEST_ASSERT(le_board_get_prop_int("modbus_address", 1) == 42, "BPRP int read returns 42");
+    TEST_ASSERT(le_board_get_prop_bool("enable_fan", false) == true, "BPRP bool read returns true");
+    TEST_ASSERT(strcmp(le_board_get_prop_string("station_name", ""), "GridSubstation_01") == 0,
+                "BPRP string read returns GridSubstation_01");
+
+    /* 4. Query nonexistent key */
+    TEST_ASSERT(le_board_get_prop_int("nonexistent", 777) == 777, "BPRP unknown key returns default");
+
+    /* 5. Clear active chunk */
+    le_board_prop_set_active_chunk(NULL, 0);
+    TEST_ASSERT(le_board_get_prop_float("nominal_freq", 60.0f) == 60.0f, "Deactivated chunk returns default");
+}
+
 int main(void)
 {
     printf("============================================================\n");
@@ -4143,6 +4218,7 @@ int main(void)
     test_chunked_container();
     test_crypto_authentication();
     test_platform_helpers();
+    test_board_properties_runtime();
 
     printf("============================================================\n");
     printf(" RESULTS: %d PASSED, %d FAILED\n", g_tests_passed, g_tests_failed);

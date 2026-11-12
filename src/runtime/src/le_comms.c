@@ -149,8 +149,7 @@ static void handle_packet(le_comms_t* comms)
         }
 
         case LE_CMD_GET_CUSTOM_NODES: {
-            const char* json_str = (g_le_hal && g_le_hal->get_custom_nodes_json) ?
-                                   g_le_hal->get_custom_nodes_json() : le_custom_nodes_get_json();
+            const char* json_str = le_custom_nodes_get_json();
             if (!json_str) {
                 json_str = "[]";
             }

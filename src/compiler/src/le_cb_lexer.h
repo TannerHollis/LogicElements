@@ -65,11 +65,42 @@ public:
             else if (word == "else") tt = TokenType::KwElse;
             else if (word == "for") tt = TokenType::KwFor;
             else if (word == "return") tt = TokenType::KwReturn;
-            else if (word == "static") tt = TokenType::KwStatic;
+            else if (word == "reg") tt = TokenType::KwReg;
+            else if (word == "wire") tt = TokenType::KwWire;
             else if (word == "true") tt = TokenType::KwTrue;
             else if (word == "false") tt = TokenType::KwFalse;
             else if (word == "void") tt = TokenType::KwVoid;
             return {tt, word, 0, 0.0, start_line, start_col};
+        }
+
+        if (c == '0' && m_pos + 1 < m_src.size() && (m_src[m_pos + 1] == 'x' || m_src[m_pos + 1] == 'X')) {
+            size_t start = m_pos;
+            advance(); // '0'
+            advance(); // 'x'
+            while (m_pos < m_src.size() && std::isxdigit(static_cast<unsigned char>(m_src[m_pos]))) {
+                advance();
+            }
+            std::string num_str = m_src.substr(start, m_pos - start);
+            int i = 0;
+            try {
+                i = static_cast<int>(std::stoul(num_str, nullptr, 16));
+            } catch (...) {}
+            return {TokenType::IntLiteral, num_str, i, static_cast<double>(i), start_line, start_col};
+        }
+
+        if (c == '0' && m_pos + 1 < m_src.size() && (m_src[m_pos + 1] == 'b' || m_src[m_pos + 1] == 'B')) {
+            size_t start = m_pos;
+            advance(); // '0'
+            advance(); // 'b'
+            while (m_pos < m_src.size() && (m_src[m_pos] == '0' || m_src[m_pos] == '1')) {
+                advance();
+            }
+            std::string bin_digits = m_src.substr(start + 2, m_pos - start - 2);
+            int i = 0;
+            try {
+                i = static_cast<int>(std::stoul(bin_digits, nullptr, 2));
+            } catch (...) {}
+            return {TokenType::IntLiteral, m_src.substr(start, m_pos - start), i, static_cast<double>(i), start_line, start_col};
         }
 
         if (std::isdigit(static_cast<unsigned char>(c)) ||

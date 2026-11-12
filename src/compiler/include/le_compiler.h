@@ -89,8 +89,9 @@ typedef struct {
     int float_count;           /**< Total number of 32-bit floating-point registers allocated (%F). */
     int complex_count;         /**< Total number of complex registers allocated (%C, real+imag pairs). */
     int int_count;             /**< Total number of 32-bit integer registers allocated (%N). */
-    int timer_count;           /**< Total number of timer function blocks instantiated. */
-    int counter_count;         /**< Total number of counter function blocks instantiated. */
+    int block_count;           /**< Total number of variable-arity function blocks instantiated. */
+    int state_desc_count;      /**< Number of distinct state block kinds allocated. */
+    uint32_t state_img_len;    /**< Total bytes of preconfigured state image RAM required. */
     int alias_count;           /**< Total number of user register aliases embedded into the container. */
     uint32_t crc32;            /**< Standard IEEE 802.3 CRC-32 checksum of the emitted bytecode payload. */
 

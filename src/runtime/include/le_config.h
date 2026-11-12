@@ -273,6 +273,10 @@ extern "C" {
 #define LE_ENABLE_TRANSCENDENTAL_MATH   1       /**< Extended float math opcodes (sin, cos, tan, log, exp, pow) */
 #endif
 
+#ifndef LE_ENABLE_FLOAT_MATH
+#define LE_ENABLE_FLOAT_MATH            1       /**< 32-bit floating-point math opcodes (ADD_F, MUL_F, CMP, etc.) */
+#endif
+
 #ifndef LE_ENABLE_WORD_OPCODES
 #define LE_ENABLE_WORD_OPCODES          1       /**< Enable 32-bit bitwise word opcodes (WORD_AND, WORD_OR, etc.) */
 #endif
@@ -314,6 +318,11 @@ extern "C" {
 #if LE_ENABLE_COMPLEX || LE_ENABLE_DSP
 #undef  LE_ENABLE_ANALOG
 #define LE_ENABLE_ANALOG                1       /**< Complex phasors & DSP acquire from analog */
+#endif
+
+#if LE_ENABLE_ANALOG || LE_ENABLE_DSP || LE_ENABLE_COMPLEX || LE_ENABLE_TRANSCENDENTAL_MATH
+#undef  LE_ENABLE_FLOAT_MATH
+#define LE_ENABLE_FLOAT_MATH            1       /**< Float math required by analog, DSP, complex, or transcendental */
 #endif
 
 /* ========================================================================== */

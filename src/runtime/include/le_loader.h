@@ -152,6 +152,29 @@ le_status_t le_loader_convert_to_chunked_nv(const uint8_t* flat_bin, size_t flat
                                             uint8_t* out_buf, size_t max_out_size, size_t* out_size);
 
 /**
+ * @brief Complete chunked conversion supporting multi-rate, NVRAM, and initial register image (RIMG).
+ *
+ * @param flat_bin Pointer to validated flat .lebin payload.
+ * @param flat_size Size of flat_bin in bytes.
+ * @param rate Optional pointer to multi-rate descriptor chunk (or NULL).
+ * @param nvmd Optional pointer to non-volatile RAM requirements descriptor chunk (or NULL).
+ * @param rimg Optional pointer to initial register image bytes (or NULL).
+ * @param rimg_size Size of initial register image in bytes (0 if none).
+ * @param bprp Optional pointer to board properties payload chunk (or NULL).
+ * @param bprp_size Size of board properties chunk in bytes (0 if none).
+ * @param out_buf Output buffer to receive the chunked container.
+ * @param max_out_size Maximum capacity of out_buf.
+ * @param out_size Pointer receiving the total written bytes of the container.
+ * @return Returns @ref LE_OK on success, or an error code from @ref le_status_t.
+ */
+le_status_t le_loader_convert_to_chunked_all(const uint8_t* flat_bin, size_t flat_size,
+                                             const le_rate_desc_t* rate,
+                                             const le_nvram_desc_t* nvmd,
+                                             const uint8_t* rimg, size_t rimg_size,
+                                             const uint8_t* bprp, size_t bprp_size,
+                                             uint8_t* out_buf, size_t max_out_size, size_t* out_size);
+
+/**
  * @brief Signs an extensible chunked container (LEB2) by appending a "SIGN" chunk (Phase 4.4).
  *
  * @param in_container Pointer to input container buffer (must be LEB2 format).

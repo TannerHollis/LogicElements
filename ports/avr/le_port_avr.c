@@ -138,7 +138,6 @@ static le_status_t port_ext_call(uint8_t func_id, const uint16_t* args,
 {
     return le_custom_nodes_dispatch(func_id, args, in_count, out_count, img);
 }
-static const char* port_get_custom_nodes_json(void) { return le_custom_nodes_get_json(); }
 
 const le_hal_t s_my_mcu_hal = {
     .init = port_hal_init, .shutdown = port_hal_shutdown, .get_platform_name = port_hal_get_platform_name,
@@ -155,7 +154,7 @@ const le_hal_t s_my_mcu_hal = {
     .i2c_write = port_i2c_write, .i2c_read = port_i2c_read, .i2c_write_read = port_i2c_write_read,
     .spi_transfer = port_spi_transfer,
 #endif
-    .ext_call = port_ext_call, .get_custom_nodes_json = port_get_custom_nodes_json,
+    .ext_call = port_ext_call,
 };
 
 const le_hal_t* get_my_mcu_hal(void) { return &s_my_mcu_hal; }
@@ -286,7 +285,6 @@ static le_status_t port_ext_call(uint8_t func_id, const uint16_t* args,
 {
     return le_custom_nodes_dispatch(func_id, args, in_count, out_count, img);
 }
-static const char* port_get_custom_nodes_json(void) { return le_custom_nodes_get_json(); }
 
 const le_hal_t s_my_mcu_hal = {
     .init = port_hal_init,
@@ -314,7 +312,6 @@ const le_hal_t s_my_mcu_hal = {
     .spi_transfer = port_spi_transfer,
 #endif
     .ext_call = port_ext_call,
-    .get_custom_nodes_json = port_get_custom_nodes_json,
 };
 
 const le_hal_t* get_my_mcu_hal(void) { return &s_my_mcu_hal; }

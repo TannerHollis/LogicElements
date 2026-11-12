@@ -31,7 +31,7 @@ The example models an industrial motor drive system featuring three specialized 
 | `custom_board.leconfig` | Board hardware profile declaring memory limits, pin aliases, and custom node metadata. |
 | `motor_control_circuit.json` | Circuit schematic wiring pushbuttons, latch logic, and custom hardware peripheral nodes. |
 | `custom_nodes.h` | C header file declaring peripheral driver functions (automatically included in exported headers). |
-| `custom_hal.c` | Production-ready C implementation of `ext_call` and `get_custom_nodes_json` for the board HAL. |
+| `custom_hal.c` | Production-ready C implementation declaring custom nodes in `g_board_custom_nodes[]`. |
 | `run_example.py` | Python script that compiles the circuit, disassembles the binary, and verifies the `LE_OP_BLOCK` custom-node calls (`fn:0x81/0x82/0x83`). |
 
 ---
@@ -74,13 +74,9 @@ le compile examples/custom_nodes/motor_control_circuit.json \
 
 To integrate these custom nodes into target firmware:
 
-### Method A: Declarative Table in `src/le_board_config.c` (Recommended)
-Add the nodes to `g_board_custom_nodes[]` in `src/le_board_config.c`. The runtime automatically handles `ext_call` dispatch and `nodes` JSON serialization without any manual switch statements.
-
-### Method B: Direct HAL Callbacks
-1. Copy `custom_nodes.h` and `custom_hal.c` into your microcontroller project.
-2. In your startup code, register the callbacks into your `le_hal_t` instance:
+1. Copy `custom_nodes.h` and `custom_hal.c` into your microcontroller project (or define `g_board_custom_nodes[]` directly in `src/le_board_config.c`).
+2. In your startup code, register the dispatch callback into your `le_hal_t` instance:
    ```c
    custom_board_register_hal_callbacks(&my_board_hal);
    ```
-3. When technicians run the `nodes` command in `le_cli` or host tools send binary command `0x03`, the board automatically reports its custom node capabilities.
+3. The runtime engine automatically validates operands, dispatches `LE_OP_BLOCK` instructions, and synthesizes JSON metadata dynamically for `nodes` CLI queries, UART binary commands, and `.leconfig` exports. No manual JSON strings or switch statements are required.

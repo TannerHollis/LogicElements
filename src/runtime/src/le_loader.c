@@ -4,6 +4,7 @@
  */
 
 #include "le_loader.h"
+#include "le_board_prop.h"
 #include "le_nvram.h"
 #include "le_rt.h"
 #include "le_crypto.h"
@@ -123,6 +124,10 @@ le_status_t le_loader_parse_chunks(const uint8_t* buffer, size_t size, le_chunke
                 out_view->simg = payload;
                 out_view->simg_len = chk->length;
                 break;
+            case LE_CHUNK_TAG_RIMG:
+                out_view->rimg = payload;
+                out_view->rimg_len = chk->length;
+                break;
 #if LE_ENABLE_ALIASES
             case LE_CHUNK_TAG_ALIS:
                 out_view->alis = (const le_alias_t*)payload;
@@ -147,6 +152,10 @@ le_status_t le_loader_parse_chunks(const uint8_t* buffer, size_t size, le_chunke
                 if (chk->length >= sizeof(le_nvram_desc_t)) {
                     out_view->nvmd = (const le_nvram_desc_t*)payload;
                 }
+                break;
+            case LE_CHUNK_TAG_BPRP:
+                out_view->bprp = payload;
+                out_view->bprp_len = chk->length;
                 break;
 #if LE_ENABLE_CRYPTO
             case LE_CHUNK_TAG_SIGN:
@@ -208,7 +217,8 @@ le_status_t le_loader_validate_signed(const uint8_t* buffer, size_t size,
             header->analog_out_count > LE_MAX_ANALOG_OUT ||
 #endif
             (uint32_t)le_process_image_regs_len(header) +
-                (uint32_t)header->state_img_len > (uint32_t)LE_RAM_WORKSPACE_BYTES)
+                (uint32_t)header->state_img_len > (uint32_t)LE_RAM_WORKSPACE_BYTES ||
+            (view.rimg && view.rimg_len > (uint32_t)le_process_image_regs_len(header)))
         {
             return LE_ERR_CAPACITY;
         }
@@ -267,6 +277,11 @@ le_status_t le_loader_load_signed(le_vm_t* vm, const uint8_t* buffer, size_t siz
     status = le_process_image_bind(&vm->image, (uint8_t*)vm->ram_workspace,
                                    LE_RAM_WORKSPACE_BYTES, header, &regs_len);
     if (status != LE_OK) return status;
+
+    if (view.rimg && view.rimg_len > 0) {
+        size_t copy_len = (view.rimg_len < regs_len) ? (size_t)view.rimg_len : (size_t)regs_len;
+        memcpy(vm->image.regs, view.rimg, copy_len);
+    }
 
     le_rt_bind((uint8_t*)vm->ram_workspace + regs_len, LE_RAM_WORKSPACE_BYTES - regs_len);
     le_rt_reset();
@@ -351,6 +366,12 @@ le_status_t le_loader_load_signed(le_vm_t* vm, const uint8_t* buffer, size_t siz
         }
     }
 
+    if (view.bprp && view.bprp_len > 0) {
+        le_board_prop_set_active_chunk(view.bprp, view.bprp_len);
+    } else {
+        le_board_prop_set_active_chunk(NULL, 0);
+    }
+
     if (view.container->flags & LE_FLAG_AUTOSTART) {
         le_vm_start(vm);
     }
@@ -368,6 +389,10 @@ le_status_t le_loader_load_micro(le_vm_t* vm, const uint8_t* buffer, size_t size
     }
     const le_header_t* head = NULL;
     const le_instruction_t* inst = NULL;
+    const uint8_t* rimg = NULL;
+    uint32_t rimg_len = 0;
+    const uint8_t* bprp = NULL;
+    uint32_t bprp_len = 0;
 
     size_t off = sizeof(le_container_header_t);
     while (off + sizeof(le_chunk_header_t) <= size && off + sizeof(le_chunk_header_t) <= (size_t)cont->total_size) {
@@ -379,9 +404,14 @@ le_status_t le_loader_load_micro(le_vm_t* vm, const uint8_t* buffer, size_t size
             head = (const le_header_t*)(buffer + off);
         } else if (chk->tag == LE_CHUNK_TAG_INST) {
             inst = (const le_instruction_t*)(buffer + off);
+        } else if (chk->tag == LE_CHUNK_TAG_RIMG) {
+            rimg = (const uint8_t*)(buffer + off);
+            rimg_len = chk->length;
+        } else if (chk->tag == LE_CHUNK_TAG_BPRP) {
+            bprp = (const uint8_t*)(buffer + off);
+            bprp_len = chk->length;
         }
         off += chk->length;
-        if (head && inst) break;
     }
 
     if (!head || !inst) return LE_ERR_INVALID_HEADER;
@@ -394,6 +424,17 @@ le_status_t le_loader_load_micro(le_vm_t* vm, const uint8_t* buffer, size_t size
                                    LE_RAM_WORKSPACE_BYTES, head, &regs_len);
     if (status != LE_OK) return status;
 
+    if (rimg && rimg_len > 0) {
+        size_t copy_len = (rimg_len < regs_len) ? (size_t)rimg_len : (size_t)regs_len;
+        memcpy(vm->image.regs, rimg, copy_len);
+    }
+
+    if (bprp && bprp_len > 0) {
+        le_board_prop_set_active_chunk(bprp, bprp_len);
+    } else {
+        le_board_prop_set_active_chunk(NULL, 0);
+    }
+
     if (cont->flags & LE_FLAG_AUTOSTART) {
         le_vm_start(vm);
     }
@@ -401,10 +442,12 @@ le_status_t le_loader_load_micro(le_vm_t* vm, const uint8_t* buffer, size_t size
 }
 
 #if !defined(__AVR__)
-le_status_t le_loader_convert_to_chunked_nv(const uint8_t* flat_bin, size_t flat_size,
-                                            const le_rate_desc_t* rate,
-                                            const le_nvram_desc_t* nvmd,
-                                            uint8_t* out_buf, size_t max_out_size, size_t* out_size)
+le_status_t le_loader_convert_to_chunked_all(const uint8_t* flat_bin, size_t flat_size,
+                                             const le_rate_desc_t* rate,
+                                             const le_nvram_desc_t* nvmd,
+                                             const uint8_t* rimg, size_t rimg_size,
+                                             const uint8_t* bprp, size_t bprp_size,
+                                             uint8_t* out_buf, size_t max_out_size, size_t* out_size)
 {
     if (!flat_bin || !out_buf || !out_size) return LE_ERR_NULL_PTR;
 
@@ -447,18 +490,22 @@ le_status_t le_loader_convert_to_chunked_nv(const uint8_t* flat_bin, size_t flat
 
     size_t rate_size = (rate != NULL) ? sizeof(le_rate_desc_t) : 0;
     size_t nvmd_size = (nvmd != NULL) ? sizeof(le_nvram_desc_t) : 0;
+    size_t rimg_bytes = (rimg != NULL) ? rimg_size : 0;
+    size_t bprp_bytes = (bprp != NULL) ? bprp_size : 0;
 
     uint16_t chunk_count = 2; /* HEAD + INST */
     if (hdr.block_count > 0) chunk_count++;
     if (hdr.state_desc_count > 0) chunk_count++;
     if (hdr.state_img_len > 0) chunk_count++;
+    if (rimg_bytes > 0) chunk_count++;
     if (hdr.alias_count > 0) chunk_count++;
     if (hdr.timing_count > 0) chunk_count++;
     if (rate != NULL) chunk_count++;
     if (nvmd != NULL) chunk_count++;
+    if (bprp_bytes > 0) chunk_count++;
 
     size_t needed = sizeof(le_container_header_t) + (size_t)chunk_count * sizeof(le_chunk_header_t) +
-                    sizeof(le_header_t) + inst_size + bt_size + st_size + simg_size + alis_size + time_size + rate_size + nvmd_size;
+                    sizeof(le_header_t) + inst_size + bt_size + st_size + simg_size + rimg_bytes + alis_size + time_size + rate_size + nvmd_size + bprp_bytes;
     if (needed > max_out_size) return LE_ERR_OUT_OF_BOUNDS;
 
     size_t write_off = sizeof(le_container_header_t);
@@ -487,6 +534,9 @@ le_status_t le_loader_convert_to_chunked_nv(const uint8_t* flat_bin, size_t flat
     if (hdr.state_img_len > 0) {
         LE_EMIT_CHUNK(LE_CHUNK_TAG_SIMG, simg_ptr, simg_size);
     }
+    if (rimg_bytes > 0) {
+        LE_EMIT_CHUNK(LE_CHUNK_TAG_RIMG, rimg, rimg_bytes);
+    }
     if (hdr.alias_count > 0) {
         LE_EMIT_CHUNK(LE_CHUNK_TAG_ALIS, alis_ptr, alis_size);
     }
@@ -498,6 +548,9 @@ le_status_t le_loader_convert_to_chunked_nv(const uint8_t* flat_bin, size_t flat
     }
     if (nvmd != NULL) {
         LE_EMIT_CHUNK(LE_CHUNK_TAG_NVMD, nvmd, sizeof(le_nvram_desc_t));
+    }
+    if (bprp_bytes > 0) {
+        LE_EMIT_CHUNK(LE_CHUNK_TAG_BPRP, bprp, bprp_bytes);
     }
 #undef LE_EMIT_CHUNK
 
@@ -513,6 +566,15 @@ le_status_t le_loader_convert_to_chunked_nv(const uint8_t* flat_bin, size_t flat
 
     *out_size = write_off;
     return LE_OK;
+}
+
+le_status_t le_loader_convert_to_chunked_nv(const uint8_t* flat_bin, size_t flat_size,
+                                            const le_rate_desc_t* rate,
+                                            const le_nvram_desc_t* nvmd,
+                                            uint8_t* out_buf, size_t max_out_size, size_t* out_size)
+{
+    return le_loader_convert_to_chunked_all(flat_bin, flat_size, rate, nvmd, NULL, 0, NULL, 0,
+                                            out_buf, max_out_size, out_size);
 }
 
 le_status_t le_loader_convert_to_chunked_ex(const uint8_t* flat_bin, size_t flat_size,

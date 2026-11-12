@@ -63,6 +63,7 @@
 #include <string>
 #include <vector>
 #include "le_json.h"
+#include "le_compiler_types.h"
 
 namespace LogicElements {
 
@@ -90,23 +91,27 @@ public:
      * @param[in,out] circuit_doc In/Out JSON document containing `"elements"` and `"nets"`.
      * @param[out] out_error Receives error description if expansion fails.
      * @param[out] out_warnings Receives non-fatal compiler warnings.
+     * @param[in] board_props Optional map of resolved board properties for BOARD.<key> constant substitution.
      * @return `true` if all code blocks lowered successfully; `false` on semantic or syntax error.
      */
     static bool expand_code_blocks(
         JsonValue& circuit_doc,
         std::string& out_error,
-        std::vector<std::string>& out_warnings
+        std::vector<std::string>& out_warnings,
+        const std::map<std::string, ResolvedBoardProperty>* board_props = nullptr
     );
 
     /**
      * @brief Overload returning structured @ref CodeBlockResult.
      *
      * @param[in,out] circuit_doc In/Out JSON document containing `"elements"` and `"nets"`.
+     * @param[in] board_props Optional map of resolved board properties for BOARD.<key> constant substitution.
      * @return @ref CodeBlockResult containing success status, error message, and warning list.
      */
-    static CodeBlockResult expand(JsonValue& circuit_doc) {
+    static CodeBlockResult expand(JsonValue& circuit_doc,
+                                 const std::map<std::string, ResolvedBoardProperty>* board_props = nullptr) {
         CodeBlockResult res;
-        res.success = expand_code_blocks(circuit_doc, res.error_message, res.warnings);
+        res.success = expand_code_blocks(circuit_doc, res.error_message, res.warnings, board_props);
         return res;
     }
 };

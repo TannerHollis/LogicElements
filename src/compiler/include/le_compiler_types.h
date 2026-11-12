@@ -65,6 +65,35 @@ struct CustomNodeInfo {
 };
 
 /**
+ * @brief Descriptor for a declared board-level hardware property in .leconfig.
+ */
+struct BoardPropertyDesc {
+    std::string key;
+    std::string display_name;
+    std::string category;
+    std::string description;
+    std::string type; // "int", "float", "bool", "string"
+    double default_num = 0.0;
+    bool default_bool = false;
+    std::string default_str;
+    double min_val = 0.0;
+    double max_val = 0.0;
+    bool has_range = false;
+};
+
+/**
+ * @brief Resolved board configuration property value for container compilation.
+ */
+struct ResolvedBoardProperty {
+    std::string key;
+    std::string type; // "int", "float", "bool", "string"
+    int32_t val_int = 0;
+    float val_float = 0.0f;
+    bool val_bool = false;
+    std::string val_str;
+};
+
+/**
  * @brief Parsed configuration and hardware constraints extracted from a target board profile (.leconfig).
  *
  * Encapsulates pin aliases, BSP-implemented custom nodes, C header includes, and derived I/O limits
@@ -77,6 +106,8 @@ struct BoardProfile {
     std::map<std::string, std::string> alias_to_addr;   /**< Map of symbolic board pin aliases to process-image addresses. */
     std::map<std::string, CustomNodeInfo> custom_nodes; /**< Map of custom hardware node type IDs to their definitions. */
     std::vector<std::string> custom_headers;            /**< List of external C header paths required by custom nodes. */
+    std::vector<BoardPropertyDesc> properties;          /**< Declared board properties. */
+    std::map<std::string, BoardPropertyDesc> properties_map; /**< Map of declared board property keys. */
     int derived_din = 0;                                /**< Inferred maximum digital input pin count from pinmap. */
     int derived_dout = 0;                               /**< Inferred maximum digital output pin count from pinmap. */
     int derived_ain = 0;                                /**< Inferred maximum analog input pin count from pinmap. */

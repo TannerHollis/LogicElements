@@ -41,6 +41,7 @@ struct OptNode {
     uint8_t modifier = 0;                      /**< Opcode modifier flags (inversion, rate domain, or function ID). */
 
     std::map<std::string, std::string> inputs; /**< Map of input port identifier to driving source node name. */
+    std::map<std::string, std::string> input_ports; /**< Map of input port identifier to driving source output port name. */
     std::vector<std::string> consumers;        /**< List of downstream consumer node names dependent on this node. */
 
     /* Constant evaluation attributes */
@@ -59,6 +60,7 @@ struct OptNode {
     bool is_root = false;                      /**< True if designated as an execution root (e.g. physical outputs, stateful blocks). */
     bool is_stateful = false;                  /**< True if the node maintains persistent internal state across scan cycles. */
     bool is_feedback_state = false;            /**< True if allocated to break a cyclic feedback loop with unit delay. */
+    bool is_hdl_reg = false;                   /**< True if created for an explicit HDL reg/static variable with unit delay. */
     bool direct_dest_eliminated = false;       /**< True if consumer MOVE instruction was coalesced directly into this node. */
     std::string direct_dest_node;              /**< Target destination pin or register identifier if coalesced. */
 

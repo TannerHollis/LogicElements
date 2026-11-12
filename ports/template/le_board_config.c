@@ -54,6 +54,41 @@ const le_storage_sector_t g_board_nvram_sector = {
 };
 
 #include "le_custom_node.h"
+#include "le_board_prop.h"
+
+/**
+ * @brief Declarative board-level configuration properties table.
+ * Declare hardware implementation parameters (frequencies, addresses, calibrators) here.
+ */
+const le_board_prop_desc_t g_board_properties[] = {
+    /* Example:
+    {
+        .key          = "nominal_freq",
+        .display_name = "Nominal Frequency",
+        .category     = "Power System",
+        .description  = "AC system base frequency (Hz)",
+        .type         = LE_PROP_TYPE_FLOAT,
+        .default_val  = { .val_float = 60.0f },
+        .min_val      = 45.0f,
+        .max_val      = 70.0f,
+        .has_range    = true
+    },
+    {
+        .key          = "modbus_address",
+        .display_name = "Modbus Unit ID",
+        .category     = "Communications",
+        .description  = "RS-485 device slave address",
+        .type         = LE_PROP_TYPE_INT,
+        .default_val  = { .val_int = 1 },
+        .min_val      = 1.0f,
+        .max_val      = 247.0f,
+        .has_range    = true
+    }
+    */
+    { 0 }
+};
+
+const size_t g_board_property_count = 0;
 
 /**
  * @brief Declarative custom nodes table.

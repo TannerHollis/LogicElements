@@ -35,11 +35,13 @@ extern "C" {
 #define LE_CHUNK_TAG_BLCK       LE_FOURCC('B', 'L', 'C', 'K')
 #define LE_CHUNK_TAG_STAT       LE_FOURCC('S', 'T', 'A', 'T')
 #define LE_CHUNK_TAG_SIMG       LE_FOURCC('S', 'I', 'M', 'G')
+#define LE_CHUNK_TAG_RIMG       LE_FOURCC('R', 'I', 'M', 'G')
 #define LE_CHUNK_TAG_ALIS       LE_FOURCC('A', 'L', 'I', 'S')
 #define LE_CHUNK_TAG_TIME       LE_FOURCC('T', 'I', 'M', 'E')
 #define LE_CHUNK_TAG_RATE       LE_FOURCC('R', 'A', 'T', 'E')
 #define LE_CHUNK_TAG_NVMD       LE_FOURCC('N', 'V', 'M', 'D')
 #define LE_CHUNK_TAG_SIGN       LE_FOURCC('S', 'I', 'G', 'N')
+#define LE_CHUNK_TAG_BPRP       LE_FOURCC('B', 'P', 'R', 'P')
 
 /* Program Header Flags */
 #define LE_FLAG_AUTOSTART       (1U << 0)
@@ -236,6 +238,8 @@ typedef struct {
     uint32_t                     stat_count;
     const uint8_t*               simg;
     uint32_t                     simg_len;
+    const uint8_t*               rimg;
+    uint32_t                     rimg_len;
     const le_alias_t*            alis;
     uint32_t                     alis_count;
     const le_timing_desc_t*      time;
@@ -243,6 +247,8 @@ typedef struct {
     const le_nvram_desc_t*       nvmd;
     const uint8_t*               sign;
     uint32_t                     sign_len;
+    const uint8_t*               bprp;
+    uint32_t                     bprp_len;
 } le_chunked_view_t;
 
 #ifdef __cplusplus
