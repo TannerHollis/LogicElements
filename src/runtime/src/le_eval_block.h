@@ -163,6 +163,9 @@ static inline le_status_t le_eval_block(uint8_t func_id,
             case LE_FUNC_PHASE_COMP:
                 return le_eval_relay_phase_comp(desc, args, img);
 
+            case LE_FUNC_SYM_COMP:
+                return le_eval_relay_sym_comp(desc, args, img);
+
             case LE_FUNC_DIFF_87:
                 return le_eval_relay_diff_87(desc, args, img);
 

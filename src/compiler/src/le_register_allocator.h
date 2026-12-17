@@ -57,10 +57,11 @@ public:
         m_peak_temp_complex = 0;
         m_peak_temp_int = 0;
 
-        m_free_temp_bool_pool.clear();
-        m_free_temp_float_pool.clear();
-        m_free_temp_complex_pool.clear();
-        m_free_temp_int_pool.clear();
+        m_temp_group = 0;
+        for (auto& pool : m_free_temp_bool_pool) pool.clear();
+        for (auto& pool : m_free_temp_float_pool) pool.clear();
+        for (auto& pool : m_free_temp_complex_pool) pool.clear();
+        for (auto& pool : m_free_temp_int_pool) pool.clear();
     }
 
     /* ====================================================================== */
@@ -99,16 +100,27 @@ public:
     /* Temporary Register Acquisition and Release                            */
     /* ====================================================================== */
 
+    /** @brief Number of separate pools for released registers, one per rate group. */
+    static constexpr int TEMP_GROUPS = 3;
+
+    /**
+     * @brief Selects the pool that the next temporary registers come from and return to.
+     *
+     * Rate groups run in different scans. A register that one group has released may
+     * only be reused by the same group, or the groups would overwrite each other.
+     */
+    void set_temp_group(int group) noexcept { m_temp_group = (group >= 0 && group < TEMP_GROUPS) ? group : 0; }
+
     /**
      * @brief Acquires a temporary boolean register, reusing released registers where available.
      * @param[out] out_temp_idx Receives the zero-based temporary pool index.
      * @return 16-bit process image address.
      */
     uint16_t acquire_temp_bool(int& out_temp_idx) {
-        if (!m_free_temp_bool_pool.empty()) {
-            auto it = std::min_element(m_free_temp_bool_pool.begin(), m_free_temp_bool_pool.end());
+        if (!m_free_temp_bool_pool[m_temp_group].empty()) {
+            auto it = std::min_element(m_free_temp_bool_pool[m_temp_group].begin(), m_free_temp_bool_pool[m_temp_group].end());
             out_temp_idx = *it;
-            m_free_temp_bool_pool.erase(it);
+            m_free_temp_bool_pool[m_temp_group].erase(it);
         } else {
             out_temp_idx = m_peak_temp_bool++;
         }
@@ -117,8 +129,8 @@ public:
 
     /** @brief Releases a temporary boolean register back to the free pool. */
     void release_temp_bool(int temp_idx) {
-        if (temp_idx >= 0 && std::find(m_free_temp_bool_pool.begin(), m_free_temp_bool_pool.end(), temp_idx) == m_free_temp_bool_pool.end()) {
-            m_free_temp_bool_pool.push_back(temp_idx);
+        if (temp_idx >= 0 && std::find(m_free_temp_bool_pool[m_temp_group].begin(), m_free_temp_bool_pool[m_temp_group].end(), temp_idx) == m_free_temp_bool_pool[m_temp_group].end()) {
+            m_free_temp_bool_pool[m_temp_group].push_back(temp_idx);
         }
     }
 
@@ -128,10 +140,10 @@ public:
      * @return 16-bit process image address.
      */
     uint16_t acquire_temp_float(int& out_temp_idx) {
-        if (!m_free_temp_float_pool.empty()) {
-            auto it = std::min_element(m_free_temp_float_pool.begin(), m_free_temp_float_pool.end());
+        if (!m_free_temp_float_pool[m_temp_group].empty()) {
+            auto it = std::min_element(m_free_temp_float_pool[m_temp_group].begin(), m_free_temp_float_pool[m_temp_group].end());
             out_temp_idx = *it;
-            m_free_temp_float_pool.erase(it);
+            m_free_temp_float_pool[m_temp_group].erase(it);
         } else {
             out_temp_idx = m_peak_temp_float++;
         }
@@ -140,8 +152,8 @@ public:
 
     /** @brief Releases a temporary float register back to the free pool. */
     void release_temp_float(int temp_idx) {
-        if (temp_idx >= 0 && std::find(m_free_temp_float_pool.begin(), m_free_temp_float_pool.end(), temp_idx) == m_free_temp_float_pool.end()) {
-            m_free_temp_float_pool.push_back(temp_idx);
+        if (temp_idx >= 0 && std::find(m_free_temp_float_pool[m_temp_group].begin(), m_free_temp_float_pool[m_temp_group].end(), temp_idx) == m_free_temp_float_pool[m_temp_group].end()) {
+            m_free_temp_float_pool[m_temp_group].push_back(temp_idx);
         }
     }
 
@@ -151,10 +163,10 @@ public:
      * @return 16-bit process image address.
      */
     uint16_t acquire_temp_complex(int& out_temp_idx) {
-        if (!m_free_temp_complex_pool.empty()) {
-            auto it = std::min_element(m_free_temp_complex_pool.begin(), m_free_temp_complex_pool.end());
+        if (!m_free_temp_complex_pool[m_temp_group].empty()) {
+            auto it = std::min_element(m_free_temp_complex_pool[m_temp_group].begin(), m_free_temp_complex_pool[m_temp_group].end());
             out_temp_idx = *it;
-            m_free_temp_complex_pool.erase(it);
+            m_free_temp_complex_pool[m_temp_group].erase(it);
         } else {
             out_temp_idx = m_peak_temp_complex++;
         }
@@ -163,8 +175,8 @@ public:
 
     /** @brief Releases a temporary complex register back to the free pool. */
     void release_temp_complex(int temp_idx) {
-        if (temp_idx >= 0 && std::find(m_free_temp_complex_pool.begin(), m_free_temp_complex_pool.end(), temp_idx) == m_free_temp_complex_pool.end()) {
-            m_free_temp_complex_pool.push_back(temp_idx);
+        if (temp_idx >= 0 && std::find(m_free_temp_complex_pool[m_temp_group].begin(), m_free_temp_complex_pool[m_temp_group].end(), temp_idx) == m_free_temp_complex_pool[m_temp_group].end()) {
+            m_free_temp_complex_pool[m_temp_group].push_back(temp_idx);
         }
     }
 
@@ -174,10 +186,10 @@ public:
      * @return 16-bit process image address.
      */
     uint16_t acquire_temp_int(int& out_temp_idx) {
-        if (!m_free_temp_int_pool.empty()) {
-            auto it = std::min_element(m_free_temp_int_pool.begin(), m_free_temp_int_pool.end());
+        if (!m_free_temp_int_pool[m_temp_group].empty()) {
+            auto it = std::min_element(m_free_temp_int_pool[m_temp_group].begin(), m_free_temp_int_pool[m_temp_group].end());
             out_temp_idx = *it;
-            m_free_temp_int_pool.erase(it);
+            m_free_temp_int_pool[m_temp_group].erase(it);
         } else {
             out_temp_idx = m_peak_temp_int++;
         }
@@ -186,8 +198,8 @@ public:
 
     /** @brief Releases a temporary integer register back to the free pool. */
     void release_temp_int(int temp_idx) {
-        if (temp_idx >= 0 && std::find(m_free_temp_int_pool.begin(), m_free_temp_int_pool.end(), temp_idx) == m_free_temp_int_pool.end()) {
-            m_free_temp_int_pool.push_back(temp_idx);
+        if (temp_idx >= 0 && std::find(m_free_temp_int_pool[m_temp_group].begin(), m_free_temp_int_pool[m_temp_group].end(), temp_idx) == m_free_temp_int_pool[m_temp_group].end()) {
+            m_free_temp_int_pool[m_temp_group].push_back(temp_idx);
         }
     }
 
@@ -216,15 +228,17 @@ private:
     int m_user_float_count = 0;
     int m_user_complex_count = 0;
 
+    int m_temp_group = 0;
+
     int m_peak_temp_bool = 0;
     int m_peak_temp_float = 0;
     int m_peak_temp_complex = 0;
     int m_peak_temp_int = 0;
 
-    std::vector<int> m_free_temp_bool_pool;
-    std::vector<int> m_free_temp_float_pool;
-    std::vector<int> m_free_temp_complex_pool;
-    std::vector<int> m_free_temp_int_pool;
+    std::vector<int> m_free_temp_bool_pool[TEMP_GROUPS];
+    std::vector<int> m_free_temp_float_pool[TEMP_GROUPS];
+    std::vector<int> m_free_temp_complex_pool[TEMP_GROUPS];
+    std::vector<int> m_free_temp_int_pool[TEMP_GROUPS];
 };
 
 } // namespace LogicElements

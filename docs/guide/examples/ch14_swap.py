@@ -1,4 +1,4 @@
-"""Replaces the running program, and shows which changes the new program loses."""
+"""Replaces the running program, and shows what the new program takes over."""
 from bench import Bench, compile_circuit, load_circuit
 
 

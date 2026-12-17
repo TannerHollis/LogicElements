@@ -4161,6 +4161,47 @@ static void test_board_properties_runtime(void)
     TEST_ASSERT(le_board_get_prop_float("nominal_freq", 60.0f) == 60.0f, "Deactivated chunk returns default");
 }
 
+/**
+ * @brief Verifies that an enforced rate accepts the scans that le_vm_scan_due announced, and only those.
+ */
+static void test_enforced_rate_with_scan_due(void)
+{
+    printf("Running test_enforced_rate_with_scan_due...\n");
+    static le_vm_t vm;
+    le_vm_init(&vm);
+    test_img_init(&vm.image);
+    le_vm_set_scan_period_us(&vm, 1000);
+    le_vm_set_enforce_fixed_rate(&vm, true);
+
+    int scans = 0, failed = 0;
+    for (uint32_t now = 5000; now < 25000; now += 170) { /* a loop that never hits the boundary exactly */
+        if (le_vm_scan_due(&vm, now)) {
+            scans++;
+            if (le_vm_step_us(&vm, now) != LE_OK) failed++;
+        }
+    }
+    TEST_ASSERT(scans == 20, "one scan per period");
+    TEST_ASSERT(failed == 0, "every announced scan is accepted");
+
+    TEST_ASSERT(le_vm_step_us(&vm, 25050) == LE_ERR_SCAN_JITTER, "a scan that wasn't announced is rejected");
+    TEST_ASSERT(le_vm_scan_due(&vm, 25100), "the next one is due");
+    TEST_ASSERT(le_vm_step_us(&vm, 25100) == LE_OK, "and is accepted");
+    TEST_ASSERT(le_vm_step_us(&vm, 25100) == LE_ERR_SCAN_JITTER, "but only once");
+
+    TEST_ASSERT(le_vm_scan_due(&vm, 27500), "late by more than a period");
+    TEST_ASSERT(le_vm_step_us(&vm, 27500) == LE_ERR_SCAN_JITTER, "a missed scan is reported");
+    TEST_ASSERT(le_vm_scan_due(&vm, 27600), "the loop catches up");
+    TEST_ASSERT(le_vm_step_us(&vm, 27600) == LE_OK, "and goes on");
+    TEST_ASSERT(le_vm_step_us(&vm, 28000) == LE_OK, "an exact step still works after an announced one");
+
+    TEST_ASSERT(le_vm_scan_due(&vm, 29000), "due");
+    le_vm_set_enforce_fixed_rate(&vm, true);             /* starts over */
+    TEST_ASSERT(le_vm_step_us(&vm, 50000) == LE_OK, "the first step sets the time");
+    TEST_ASSERT(le_vm_step_us(&vm, 50500) == LE_ERR_SCAN_JITTER, "an old announcement isn't used");
+    le_vm_set_enforce_fixed_rate(&vm, false);
+    le_vm_set_scan_period_us(&vm, 0);
+}
+
 int main(void)
 {
     printf("============================================================\n");
@@ -4210,6 +4251,7 @@ int main(void)
     test_storage_corrupt_slot();
     test_cli_new_surface();
     test_fixed_rate_cadence();
+    test_enforced_rate_with_scan_due();
     test_nvram_and_wear_leveling();
     test_circuit_driven_nvram();
     test_multi_rate_prescalers();

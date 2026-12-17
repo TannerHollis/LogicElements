@@ -114,7 +114,7 @@ The following steps are left, and this guide can't do them for you:
 
 1. **Sign the program,** if you use [signatures](09-program-file.md#sign). It grows to 690 bytes.
 2. **Scale the input.** The circuit takes the raw reading as amperes. With a real converter, use the mode `scaled`, as the pump does, with the range of your current transformer and your circuit.
-3. **Hold the rate.** Run the scans with [`le_vm_run_scan`](10-timing.md#late), and let the firmware turn the outputs off if a scan fails.
+3. **Hold the rate.** Turn on the [enforced rate](10-timing.md#late), and let the firmware turn the outputs off if a scan fails.
 4. **Measure the scan time,** with `info` in the terminal.
 5. **Upload it** to a slot that isn't active, and [select](14-storage-and-swaps.md#swap) the slot while the breaker is out of service.
 6. **Test the relay with a test set.** Inject currents, and compare the times with the table in [chapter 12](12-protection.md#example-51).

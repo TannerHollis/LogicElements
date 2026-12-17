@@ -121,7 +121,7 @@ The tables call the two inputs `a` and `b`, and the output `out`. Codes that are
 | Code | Name | What it does |
 | --- | --- | --- |
 | `0x70` | `PID` | Controller |
-| `0x72` | `SYM_COMP` | Symmetrical components. [Can't be used](19-limits.md#compiler) in this version. |
+| `0x72` | `SYM_COMP` | Size of the positive sequence of three `PHASOR_1P` in a row. The compiler uses the block function `0x15`. |
 | `0x73` | `DIST_21` | Not used. The relay is a block function. |
 | `0x74` | `I2C` | Transfer on an I2C bus |
 | `0x75` | `SPI` | Transfer on an SPI bus |
@@ -179,6 +179,7 @@ A block call can have many inputs and outputs. The following functions are built
 | `0x10` | `PHASOR_3P` | Three samples, reference, frequency | Three complex |
 | `0x11` | `FREQ_EST` | Sample | Frequency, valid |
 | `0x12`, `0x13`, `0x14` | `MUX` for numbers, integers, and complex numbers | Select, in0, in1 | The selected one |
+| `0x15` | `SYM_COMP` | Three complex | Zero, positive, and negative sequence, complex |
 
 <a id="status"></a>
 
@@ -194,7 +195,7 @@ Most functions of the runtime return one of the following codes. The names are i
 | -3 | `LE_ERR_INVALID_VERSION` | The compiler and the firmware have different versions |
 | -4 | `LE_ERR_CRC_MISMATCH` | The file is damaged. Upload it again. |
 | -5 | `LE_ERR_CAPACITY` | The program is too large for this board. Compile with its profile. |
-| -6 | `LE_ERR_OUT_OF_BOUNDS` | An address doesn't exist. After a [reset](15-communicate.md#reset), select the slot again. |
+| -6 | `LE_ERR_OUT_OF_BOUNDS` | An address doesn't exist. |
 | -7 | `LE_ERR_UNKNOWN_OPCODE` | The firmware was built without this instruction, for example without protection |
 | -8 | `LE_ERR_NOT_FOUND` | No such alias |
 | -9 | `LE_ERR_SCAN_JITTER` | A scan came at the [wrong time](10-timing.md#late) |

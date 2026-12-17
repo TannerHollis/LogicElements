@@ -71,6 +71,14 @@ le_status_t le_loader_load_micro(le_vm_t* vm, const uint8_t* buffer, size_t size
  * loads the new bytecode program, and restores live state so execution continues seamlessly
  * without physical terminal glitches or dropping state.
  *
+ * Only running values are carried over: elapsed times, counts, integrals, filter histories,
+ * latches. Settings come from the new program: constants, presets, gains, pickups, limits.
+ * A register that the new program only reads keeps a value written from outside, unless the
+ * new program starts it with another value. Registers and state blocks are matched by number,
+ * and aliases by name.
+ *
+ * The image of the running program must still be intact, so don't reuse its buffer for @p buffer.
+ *
  * @param vm Pointer to the virtual machine instance.
  * @param buffer Pointer to the candidate .lebin binary image.
  * @param size Total byte size of the binary buffer.

@@ -27,7 +27,7 @@ After a restart, `le_storage_autostart_or_demo` loads slot 0, or a built-in prog
 There are two ways to change to another slot:
 
 - **Select** loads the program from the start. All outputs, registers, and timers begin at their starting values. Use it when the machine is stopped.
-- **Swap** replaces the program between two scans, and copies the old state into the new program. Outputs stay as they are, and timers go on.
+- **Swap** replaces the program between two scans, and carries on where the old one was. Outputs stay as they are, and timers go on.
 
 The packet protocol and the `upload` command use *select*. *Swap* is available as a command in the terminal, and as the function `le_storage_swap_slot_online`.
 
@@ -35,10 +35,14 @@ The packet protocol and the `upload` command use *select*. *Swap* is available a
 
 ### What a swap takes over
 
-The swap copies outputs and registers by their number, states by their type and number, and aliases by their name. It doesn't know the names of your elements.
+A swap keeps what the program has worked out, and takes the settings from the new program:
 
-> **Important:** The old state includes the old *settings*. The preset of a timer, the gains of a `PID`, and the pickup of a relay are part of the [state](06-compiler.md#settings). Constants are in registers. A swap overwrites the new ones with the old ones, and
-> doesn't say so.
+| Keeps from the old program | Takes from the new program |
+| --- | --- |
+| Outputs and latches | Constants |
+| The time that has passed in a timer, and the count of a counter | Presets |
+| The integral of a `PID`, and the history of a filter | Gains and coefficients |
+| How far a relay has come on its way to a trip | Pickups, curves, and limits |
 
 The script `ch14_swap.py` shows it. It overloads the pump for one second, and then swaps in three different programs:
 
@@ -48,19 +52,25 @@ Swap in the same program, one second into an overload
   the pump stops 1.00 s after the swap
 Swap in a delay of 5 s
   right after the swap: pump=1
-  the pump stops 1.00 s after the swap
+  the pump stops 4.00 s after the swap
   after a normal load it waits 5.00 s
 Swap in a limit of 180 A
   right after the swap: pump=1
-  at 150 A the pump stops 1.00 s after the swap
+  at 150 A the pump keeps running
   after a normal load it keeps running
 ```
 
-The first case is what a swap is for: the pump doesn't stop, and the timer remembers that a second has passed. In the second case, the new delay of 5 s has no effect. In the third case, the new limit of 180 A has no effect either.
+In the first case, the pump doesn't stop, and the timer remembers that a second has passed. In the second case, the new delay of 5 s counts, and one second of it is already over. In the third case, 150 A is no longer an overload.
 
-If you add a timer in front of an existing one in the file, the new timer gets the state of the old one.
+The following rules cover the special cases:
 
-So use a swap only to change the *logic*, when the timers, filters, and constants stay the same and in the same order. To change a setting, stop the machine, and select the new program. A swap copies at most 256 Boolean, 128 floating-point, 128 integer, and 64 complex registers, and 1024 bytes of state.
+- A register that nothing in the new program writes, such as a setpoint, keeps a value that someone has set from outside. If the new program starts it with another value than the old one did, the new value wins.
+- A moving average, `RMS`, or `MEDIAN` starts empty if its window has another size.
+- A bus device starts again if its address or its startup data has changed.
+
+> **Caution:** The swap finds states by their type and number, registers by their number, and aliases by their name. It doesn't know the names of your elements. If you add a timer in front of an existing one in the file, the new timer gets the elapsed time of the old one, and the old one gets none.
+
+So use a swap when the timers, filters, and relays stay in the same order. For a larger change, stop the machine, and select the new program. A swap copies at most 256 Boolean, 128 floating-point, 128 integer, and 64 complex registers, and 1024 bytes of state. What is beyond that starts from the new program.
 
 <a id="retained"></a>
 
@@ -93,7 +103,7 @@ At one save per minute, that's about 12 years. At one per second, it's 74 days. 
 
 ## What to remember
 
-- Select starts a program fresh. Swap keeps the old state, with all settings and constants.
+- Select starts a program fresh. Swap keeps times, counts, and outputs, and takes the settings from the new program.
 - Retained registers need an `id`, and firmware that saves them.
 
 Next, [Communicate with a board](15-communicate.md) shows how programs and values travel over the serial port.
