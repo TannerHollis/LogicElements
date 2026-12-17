@@ -372,7 +372,7 @@ void le_port_write_outputs(const le_process_image_t* img)
 
 void le_port_deenergize_outputs(void)
 {
-    /* Safety Interlock: de-energize all physical outputs when VM stops */
+    /* Safety Interlock: de-energize all physical outputs, for example when no program is loaded */
     for (uint8_t i = 0; i < NUM_OUTPUTS; i++) {
         HAL_GPIO_WritePin(OUTPUT_MAP[i].port, OUTPUT_MAP[i].pin, GPIO_PIN_RESET);
     }
@@ -823,7 +823,8 @@ Use this checklist to verify your port before deploying to production:
 - [ ] **Compilation**: Core runtime (`src/runtime/`) and your port compile with 0 warnings.
 - [ ] **RAM Workspace**: `LE_RAM_WORKSPACE_BYTES` is sized comfortably within MCU SRAM.
 - [ ] **Pin Aliases**: All inputs in `INPUT_MAP` and outputs in `OUTPUT_MAP` match your `.leconfig`.
-- [ ] **Safety Interlock**: Stopping the VM or calling `le_port_deenergize_outputs()` zeroes all physical outputs.
+- [ ] **Safety Interlock**: Calling `le_port_deenergize_outputs()` zeroes all physical outputs.
+- [ ] **Safe Values**: After `le_vm_stop()`, the main loop still writes the outputs, so that those with a `safe_state` or `safe_value` take it.
 - [ ] **Program Storage**: Flash sector erase and programming work for all $(N+1)$ slots.
 - [ ] **Phantom Slot**: Uploading a corrupted binary into the phantom slot is rejected with bad CRC without touching the active program.
 - [ ] **Dynamic NVRAM**: Circuit-driven retentive registers, SER depth, and oscillography dynamically fit within `LE_NVRAM_TOTAL_BYTES` without overflow.

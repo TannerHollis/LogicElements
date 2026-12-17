@@ -121,7 +121,7 @@ static void handle_packet(le_comms_t* comms)
             caps.slot_size_bytes = (uint32_t)LE_SLOT_SIZE_BYTES;
             caps.active_slot = comms->storage ? le_storage_get_active_slot(comms->storage) : 0;
 
-            uint16_t flags = 0;
+            uint16_t flags = LE_CAP_SAFE_OUTPUTS;
 #if LE_ENABLE_COMPLEX
             flags |= LE_CAP_COMPLEX;
 #endif

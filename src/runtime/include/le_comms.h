@@ -106,6 +106,8 @@ extern "C" {
 #define LE_CAP_FPU              (1U << 7)
 /** @brief Indicates the board records waveforms and answers the LE_CMD_*_EVENT* commands. */
 #define LE_CAP_EVENT_REC        (1U << 8)
+/** @brief Indicates that outputs take the safe values of the program when it stops. Other firmware ignores them. */
+#define LE_CAP_SAFE_OUTPUTS     (1U << 9)
 
 #pragma pack(push, 1)
 /**
