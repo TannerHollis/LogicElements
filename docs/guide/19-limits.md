@@ -14,7 +14,7 @@ This chapter lists what LogicElements can't do, and what it does wrong today. Re
 
 Go through the following list for each circuit that matters:
 
-1. Compile with the profile of your board, with `scan_rate_hz`, and with `--no-cse`.
+1. Compile with the profile of your board, and with `scan_rate_hz`.
 2. Read the listing. Each element needs its instruction, and no input may read `FALSE` or `0.0f` by surprise.
 3. Run it on your computer, with inputs that should cause a reaction, and with inputs that shouldn't.
 4. On the board, measure the longest scan.
@@ -29,14 +29,15 @@ The following problems were all seen in a run.
 
 | Problem | What to do | Details |
 | --- | --- | --- |
-| At `-O2`, two different elements can become one, if their inputs have names other than `a`, `b`, `c`, or `in`. Two `CLAMP` elements on one signal are always at risk. | Compile with `--no-cse` | [Chapter 7](07-optimizer.md#wrong-merges) |
+| At `-O2`, a gate with three or more inputs can lose the `NOT` in front of one of them. A gate with only one input can lose it too. | Compile with `--no-inversion` | [Chapter 7](07-optimizer.md#passes) |
+| `FMA` and `FMS` can read `c` in place of `a` or `b`, if that input comes from another element. At `-O2`, this also affects `MUL` followed by `ADD` or `SUB`, because the optimizer fuses them. | Use `MUL` and `ADD`, and compile with `-O1` | [Chapter 7](07-optimizer.md#passes) |
+| A gate with three or more inputs can overwrite a signal that another element still needs, at every level | Build it from gates with two inputs | [Chapter 6](06-compiler.md#sharing) |
 | Misspelled names of elements, ports, and types, and unknown variables in properties, don't cause errors | Read the listing | [Chapter 4](04-circuits-and-elements.md#checks) |
 | A `CONSTANT` with `"dataType": "Boolean"` and the value `true` is false | Write `"dataType": "bool"` | |
 | A formula in the `value` of a `CONSTANT`, or in `preset_ms`, becomes 0 | Write a number, or use `preset` | [Chapter 4](04-circuits-and-elements.md#variables) |
 | `%IN3` in the `address` of a pin is ignored, and so is `%OUT3` | Write `%I3` and `%Q3` | [Chapter 4](04-circuits-and-elements.md#addresses) |
 | The property `alpha` of `LPF` and `DERIVATIVE` has no effect | Connect a constant to the port `alpha` | [Chapter 11](11-timers-and-control.md#filters) |
 | `PID` doesn't know the ports `sp` and `pv` in the way that older documents describe | Connect the setpoint to `a`, and the measured value to `b` | [Chapter 11](11-timers-and-control.md#pid) |
-| `POW` and `ATAN2` ignore the port `y` | Connect `a` and `b` | [Chapter 7](07-optimizer.md#wrong-merges) |
 | `SYM_COMP` compiles, but writes its result to a wrong place. The scan stops with status -6. | Build the components from `CADD` and `CMUL` | [Elements](A-elements.md#phasors) |
 | The port `out` of `PHASOR_3P` gives phase C | Use `phasor_a`, `phasor_b`, and `phasor_c` | [Elements](A-elements.md#phasors) |
 | With `-m`, an output can lose its source, and a `TOTALIZER` counts too slowly | Don't use `-m` | [Chapter 10](10-timing.md#multi-rate) |
@@ -113,7 +114,7 @@ The serial port has no password. Whoever reaches it controls the machine. [Chapt
 
 ## What to remember
 
-- Compile with `--no-cse`, and read the listing. This avoids most of the problems on this page.
+- Read the listing, and compare the results at `-O0` and `-O2`. This finds most of the problems of the compiler.
 - To change a setting, select a new program. Don't swap it in.
 - Nothing here was tested on a real board, so your own tests count.
 

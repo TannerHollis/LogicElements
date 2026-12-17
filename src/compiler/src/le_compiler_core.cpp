@@ -3374,6 +3374,12 @@ if (type == "FREQ_EST" || type == "LE_FREQ_EST" || type == "FREQ_TRACKER" || typ
         } else if (is_timer_op) {
             in0_src = find_port_with_key({"in", "i", "input", "clk", "a", "input_0"}, in0_key);
             in1_src = find_port_with_key({"pt", "preset_ms", "preset", "time", "b", "input_1"}, in1_key);
+        } else if (opcode == LE_OP_ATAN2_F) {  /* atan2(y, x) */
+            in0_src = find_port_with_key({"a", "in_a", "in", "input", "input_0", "y", "pv"}, in0_key);
+            in1_src = find_port_with_key({"b", "in_b", "input_1", "x", "alpha"}, in1_key);
+        } else if (opcode == LE_OP_POW_F) {    /* pow(x, y) */
+            in0_src = find_port_with_key({"a", "in_a", "in", "input", "input_0", "x", "pv"}, in0_key);
+            in1_src = find_port_with_key({"b", "in_b", "input_1", "y", "alpha"}, in1_key);
         } else {
             in0_src = find_port_with_key({"a", "in_a", "in", "input", "input_0", "x", "pv"}, in0_key);
             in1_src = find_port_with_key({"b", "in_b", "input_1", "alpha"}, in1_key);

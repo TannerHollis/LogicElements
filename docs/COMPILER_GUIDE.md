@@ -231,6 +231,8 @@ Identifies duplicate computations receiving identical inputs within the same exe
 
 The optimizer detects that `AND 1` and `AND 2` perform identical operations on commutative inputs, removes `AND 2`, and rewires `DOUT 1` to read directly from `AND 1`.
 
+Two elements only count as duplicates if their type, every connected input (port, source, and inversion), and every property that can affect the result match. Stateful elements are never merged.
+
 ### 5. Direct destination coalescing (DDC)
 
 When a gate's output drives a digital output (`%Q`) or user register (`%M`, `%R`), unoptimized compilation creates an intermediate temporary register and a trailing `MOVE` instruction:

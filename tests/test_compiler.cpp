@@ -433,6 +433,221 @@ void test_common_subexpression_elimination()
     le_compile_result_free(&res);
 }
 
+/* Helpers for the duplicate-merging tests: build one net, compile at a level, and run one scan. */
+static std::string cse_wire(const std::string& src, const std::string& dst, const std::string& port)
+{
+    return "{\"output\":{\"name\":\"" + src + "\",\"port\":\"out\"},\"inputs\":[{\"name\":\"" + dst +
+           "\",\"port\":\"" + port + "\"}]}";
+}
+
+struct CseRun {
+    bool ok = false;
+    size_t operations = 0;      /* instructions that aren't a MOVE */
+    float f[2] = {0.0f, 0.0f};  /* %AOUT0 and %AOUT1 */
+    bool b[2] = {false, false}; /* %Q0 and %Q1 */
+};
+
+static CseRun cse_run(const std::string& elements, const std::vector<std::string>& nets, int level,
+                      const std::vector<float>& ains, unsigned dins = 0)
+{
+    std::string json = "{\"name\":\"Cse\",\"elements\":[";
+    for (int i = 0; i < 4; i++) {
+        std::string n = std::to_string(i);
+        json += "{\"name\":\"X" + n + "\",\"type\":\"ANALOGINPUT\",\"channel\":" + n + ",\"mode\":\"raw\"},";
+        json += "{\"name\":\"D" + n + "\",\"type\":\"DIGITALINPUT\",\"address\":\"%I" + n + "\"},";
+    }
+    json += elements + "],\"nets\":[";
+    for (size_t i = 0; i < nets.size(); i++) json += (i ? "," : "") + nets[i];
+    json += "]}";
+
+    CseRun run;
+    le_compiler_options_t opt = le_compiler_options_init(static_cast<le_opt_level_t>(level));
+    le_compile_result_t res;
+    le_compile_json_ex(json.c_str(), nullptr, &opt, &res);
+    if (res.success == 1) {
+        le_vm_t vm;
+        le_vm_init(&vm);
+        if (le_loader_load(&vm, res.binary_data, res.binary_size) == LE_OK) {
+            for (size_t i = 0; i < ains.size(); i++)
+                le_process_image_set_float(&vm.image, (uint16_t)(LE_REGION_AIN | i), ains[i]);
+            for (int i = 0; i < 4; i++)
+                le_process_image_set_bool(&vm.image, LE_ADDR_MAKE_DIN(i), ((dins >> i) & 1U) != 0);
+            le_vm_step(&vm, 0);
+            for (int i = 0; i < 2; i++) {
+                run.f[i] = le_process_image_get_float(&vm.image, (uint16_t)(LE_REGION_AOUT | i));
+                run.b[i] = le_process_image_get_bool(&vm.image, LE_ADDR_MAKE_DOUT(i));
+            }
+            for (uint32_t i = 0; i < vm.instruction_count; i++) {
+                uint8_t op = vm.instructions[i].opcode;
+                if (op != LE_OP_MOVE && op != LE_OP_MOVE_F && op != LE_OP_MOVE_I) run.operations++;
+            }
+            run.ok = true;
+        }
+    }
+    le_compile_result_free(&res);
+    return run;
+}
+
+static const char* const CSE_AOUTS =
+    ",{\"name\":\"Y0\",\"type\":\"ANALOGOUTPUT\",\"channel\":0},{\"name\":\"Y1\",\"type\":\"ANALOGOUTPUT\",\"channel\":1}";
+static const char* const CSE_DOUTS =
+    ",{\"name\":\"Q0\",\"type\":\"DIGITALOUTPUT\",\"address\":\"%Q0\"},{\"name\":\"Q1\",\"type\":\"DIGITALOUTPUT\",\"address\":\"%Q1\"}";
+
+static std::string cse_pair(const std::string& type, const std::string& props0 = "", const std::string& props1 = "")
+{
+    return "{\"name\":\"E0\",\"type\":\"" + type + "\"" + props0 + "},{\"name\":\"E1\",\"type\":\"" + type + "\"" + props1 + "}";
+}
+
+static bool cse_near(const CseRun& r, float y0, float y1)
+{
+    return r.ok && fabsf(r.f[0] - y0) < 1e-3f && fabsf(r.f[1] - y1) < 1e-3f;
+}
+
+void test_cse_keeps_different_functions_on_x()
+{
+    for (const char* port : {"x", "in", "pv"}) {
+        std::vector<std::string> nets = {cse_wire("X0", "E0", port), cse_wire("X1", "E1", port),
+                                         cse_wire("E0", "Y0", "in"), cse_wire("E1", "Y1", "in")};
+        for (int level : {LE_OPT_NONE, LE_OPT_BASIC, LE_OPT_FULL})
+            TEST_ASSERT(cse_near(cse_run(cse_pair("SQRT") + CSE_AOUTS, nets, level, {4, 9}), 2, 3),
+                        "sqrt(4) and sqrt(9) must stay separate on port " << port << " at level " << level);
+    }
+}
+
+void test_cse_keeps_different_clamps()
+{
+    std::string el = cse_pair("CLAMP") + CSE_AOUTS;
+    std::vector<std::string> nets = {
+        cse_wire("X0", "E0", "in"), cse_wire("X1", "E0", "min"), cse_wire("X2", "E0", "max"),
+        cse_wire("X0", "E1", "in"), cse_wire("X1", "E1", "min"), cse_wire("X3", "E1", "max"),
+        cse_wire("E0", "Y0", "in"), cse_wire("E1", "Y1", "in")};
+    for (int level : {LE_OPT_NONE, LE_OPT_FULL})
+        TEST_ASSERT(cse_near(cse_run(el, nets, level, {30, 0, 10, 20}), 10, 20), "CLAMP elements with different max must stay separate");
+}
+
+void test_cse_keeps_different_phasors()
+{
+    /* The imaginary part differs, then the real part. */
+    std::string el = cse_pair("RECT2COMPLEX") + ",{\"name\":\"M0\",\"type\":\"COMPLEX2POLAR\"},{\"name\":\"M1\",\"type\":\"COMPLEX2POLAR\"}" + CSE_AOUTS;
+    for (int swap : {0, 1}) {
+        const char* differs = swap ? "real" : "imag";
+        const char* same = swap ? "imag" : "real";
+        std::vector<std::string> nets = {
+            cse_wire("X0", "E0", same), cse_wire("X1", "E0", differs), cse_wire("X0", "E1", same), cse_wire("X2", "E1", differs),
+            cse_wire("E0", "M0", "complex"), cse_wire("E1", "M1", "complex"), cse_wire("M0", "Y0", "in"), cse_wire("M1", "Y1", "in")};
+        for (int level : {LE_OPT_NONE, LE_OPT_FULL})
+            TEST_ASSERT(cse_near(cse_run(el, nets, level, {3, 4, 0}), 5, 3), "RECT2COMPLEX elements must stay separate on port " << differs);
+    }
+}
+
+void test_atan2_pow_ports_x_y()
+{
+    for (int level : {LE_OPT_NONE, LE_OPT_FULL}) {
+        /* atan2(y, x): same x, different y. */
+        std::vector<std::string> nets = {
+            cse_wire("X0", "E0", "x"), cse_wire("X1", "E0", "y"), cse_wire("X0", "E1", "x"), cse_wire("X2", "E1", "y"),
+            cse_wire("E0", "Y0", "in"), cse_wire("E1", "Y1", "in")};
+        TEST_ASSERT(cse_near(cse_run(cse_pair("ATAN2") + CSE_AOUTS, nets, level, {1, 2, -3}), atan2f(2, 1), atan2f(-3, 1)),
+                    "ATAN2 must use y as its first and x as its second operand, level " << level);
+        /* pow(x, y): same base, different exponent. */
+        TEST_ASSERT(cse_near(cse_run(cse_pair("POW") + CSE_AOUTS, nets, level, {2, 3, 5}), 8, 32),
+                    "POW must use x as the base and y as the exponent, level " << level);
+        for (auto& n : nets) {
+            size_t p;
+            if ((p = n.find("\"port\":\"x\"")) != std::string::npos) n.replace(p, 10, "\"port\":\"b\"");
+            else if ((p = n.find("\"port\":\"y\"")) != std::string::npos) n.replace(p, 10, "\"port\":\"a\"");
+        }
+        TEST_ASSERT(cse_near(cse_run(cse_pair("ATAN2") + CSE_AOUTS, nets, level, {1, 2, -3}), atan2f(2, 1), atan2f(-3, 1)),
+                    "ATAN2 on a (y) and b (x), level " << level);
+    }
+}
+
+void test_cse_keeps_different_wide_gates()
+{
+    std::string el = "{\"name\":\"E0\",\"type\":\"OR\"},{\"name\":\"E1\",\"type\":\"OR\"}";
+    std::vector<std::string> nets = {cse_wire("E0", "Q0", "in"), cse_wire("E1", "Q1", "in")};
+    for (const char* e : {"E0", "E1"}) {
+        nets.push_back(cse_wire("D0", e, "a"));
+        nets.push_back(cse_wire("D1", e, "b"));
+        nets.push_back(cse_wire("D1", e, "c"));
+    }
+    nets.push_back(cse_wire("D2", "E0", "d"));
+    nets.push_back(cse_wire("D3", "E1", "d"));
+    for (int level : {LE_OPT_NONE, LE_OPT_FULL}) {
+        CseRun r = cse_run(el + CSE_DOUTS, nets, level, {}, 1U << 3);
+        TEST_ASSERT(r.ok && !r.b[0] && r.b[1], "4-input gates that differ in port d must stay separate");
+    }
+}
+
+void test_cse_keeps_inverted_operand()
+{
+    /* E0 = !D0 AND D1, E1 = D0 AND !D1: the inverters fold into the gates. */
+    std::string el = cse_pair("AND") + ",{\"name\":\"N0\",\"type\":\"NOT\"},{\"name\":\"N1\",\"type\":\"NOT\"}" + CSE_DOUTS;
+    std::vector<std::string> nets = {
+        cse_wire("D0", "N0", "in"), cse_wire("D1", "N1", "in"),
+        cse_wire("N0", "E0", "a"), cse_wire("D1", "E0", "b"), cse_wire("N1", "E1", "a"), cse_wire("D0", "E1", "b"),
+        cse_wire("E0", "Q0", "in"), cse_wire("E1", "Q1", "in")};
+    for (int level : {LE_OPT_NONE, LE_OPT_FULL}) {
+        for (unsigned d = 0; d < 4; d++) {
+            CseRun r = cse_run(el, nets, level, {}, d);
+            TEST_ASSERT(r.ok && r.b[0] == (d == 2) && r.b[1] == (d == 1), "!D0 AND D1 must not merge with !D1 AND D0");
+        }
+    }
+
+    /* E1 = D1 AND !D0 is the same gate with swapped operands, so it must merge. */
+    nets[4] = cse_wire("D1", "E1", "a");
+    nets[5] = cse_wire("N0", "E1", "b");
+    CseRun r = cse_run(el, nets, LE_OPT_FULL, {}, 2);
+    TEST_ASSERT(r.ok && r.b[0] && r.b[1], "!D0 AND D1 and D1 AND !D0");
+    TEST_ASSERT(r.operations == 1, "swapped operands with an inversion must still merge, got " << r.operations);
+}
+
+void test_cse_compares_properties()
+{
+    /* 7 / 2 is 3.5 as a float and 3 as an integer. */
+    std::string el = "{\"name\":\"C7\",\"type\":\"CONSTANT\",\"dataType\":\"Int\",\"value\":7},{\"name\":\"C2\",\"type\":\"CONSTANT\",\"dataType\":\"Int\",\"value\":2},";
+    std::vector<std::string> nets = {cse_wire("C7", "E0", "a"), cse_wire("C2", "E0", "b"), cse_wire("C7", "E1", "a"), cse_wire("C2", "E1", "b"),
+                                     cse_wire("E0", "R0", "in"), cse_wire("E1", "R1", "in")};
+    std::string regs = ",{\"name\":\"R0\",\"type\":\"INTREGISTER\"},{\"name\":\"R1\",\"type\":\"FLOATREGISTER\"}";
+    CseRun mixed = cse_run(el + cse_pair("DIV", ",\"dataType\":\"Int\"", ",\"dataType\":\"Float\"") + regs, nets, LE_OPT_FULL, {});
+    CseRun same = cse_run(el + cse_pair("DIV", ",\"dataType\":\"Int\"", ",\"dataType\":\"Int\"") + regs, nets, LE_OPT_FULL, {});
+    TEST_ASSERT(mixed.ok && same.ok, "DIV compiles");
+    TEST_ASSERT(mixed.operations == 2 && same.operations == 1, "an integer and a float DIV must stay separate");
+
+    /* Drawing data doesn't change the result. */
+    nets = {cse_wire("X0", "E0", "x"), cse_wire("X0", "E1", "x"), cse_wire("E0", "Y0", "in"), cse_wire("E1", "Y1", "in")};
+    CseRun r = cse_run(cse_pair("SQRT", ",\"x\":10,\"y\":20,\"comment\":\"one\"", ",\"x\":90,\"y\":20") + CSE_AOUTS, nets, LE_OPT_FULL, {4});
+    TEST_ASSERT(cse_near(r, 2, 2) && r.operations == 1, "position and comment must not prevent a merge");
+}
+
+void test_cse_still_merges_duplicates()
+{
+    struct Case { const char* type; std::vector<std::vector<const char*>> wires; };
+    /* Each case wires E0 and E1 to the same inputs; commutative ones in swapped order or under an alias. */
+    const std::vector<Case> cases = {
+        {"SQRT", {{"X0", "E0", "x"}, {"X0", "E1", "x"}}},
+        {"CLAMP", {{"X0", "E0", "in"}, {"X1", "E0", "min"}, {"X2", "E0", "max"}, {"X0", "E1", "in"}, {"X1", "E1", "min"}, {"X2", "E1", "max"}}},
+        {"POW", {{"X0", "E0", "x"}, {"X1", "E0", "y"}, {"X0", "E1", "x"}, {"X1", "E1", "y"}}},
+        {"ADD", {{"X0", "E0", "a"}, {"X1", "E0", "b"}, {"X1", "E1", "a"}, {"X0", "E1", "b"}}},
+        {"MUL", {{"X0", "E0", "a"}, {"X1", "E0", "b"}, {"X1", "E1", "in_a"}, {"X0", "E1", "in_b"}}},
+        {"SUB", {{"X0", "E0", "a"}, {"X1", "E0", "b"}, {"X0", "E1", "input_0"}, {"X1", "E1", "input_1"}}},
+    };
+    for (const auto& c : cases) {
+        std::vector<std::string> nets = {cse_wire("E0", "Y0", "in"), cse_wire("E1", "Y1", "in")};
+        for (const auto& w : c.wires) nets.push_back(cse_wire(w[0], w[1], w[2]));
+        CseRun o0 = cse_run(cse_pair(c.type) + CSE_AOUTS, nets, LE_OPT_NONE, {4, 2, 3});
+        CseRun o2 = cse_run(cse_pair(c.type) + CSE_AOUTS, nets, LE_OPT_FULL, {4, 2, 3});
+        TEST_ASSERT(o0.ok && cse_near(o2, o0.f[0], o0.f[1]), c.type << " duplicates must give the same result at -O0 and -O2");
+        TEST_ASSERT(o0.operations == 2 && o2.operations == 1,
+                    c.type << " duplicates must still merge: " << o0.operations << " -> " << o2.operations);
+    }
+
+    /* Operands of a subtraction don't commute. */
+    std::vector<std::string> nets = {cse_wire("X0", "E0", "a"), cse_wire("X1", "E0", "b"), cse_wire("X1", "E1", "a"), cse_wire("X0", "E1", "b"),
+                                     cse_wire("E0", "Y0", "in"), cse_wire("E1", "Y1", "in")};
+    TEST_ASSERT(cse_near(cse_run(cse_pair("SUB") + CSE_AOUTS, nets, LE_OPT_FULL, {4, 1}), 3, -3), "a - b and b - a must stay separate");
+}
+
 void test_constant_folding()
 {
     const char* circuit_json = R"({
@@ -6090,6 +6305,14 @@ int main()
     RUN_TEST(test_inversion_folding);
     RUN_TEST(test_dead_code_elimination);
     RUN_TEST(test_common_subexpression_elimination);
+    RUN_TEST(test_cse_keeps_different_functions_on_x);
+    RUN_TEST(test_cse_keeps_different_clamps);
+    RUN_TEST(test_cse_keeps_different_phasors);
+    RUN_TEST(test_atan2_pow_ports_x_y);
+    RUN_TEST(test_cse_keeps_different_wide_gates);
+    RUN_TEST(test_cse_keeps_inverted_operand);
+    RUN_TEST(test_cse_compares_properties);
+    RUN_TEST(test_cse_still_merges_duplicates);
     RUN_TEST(test_constant_folding);
     RUN_TEST(test_double_negation);
     RUN_TEST(test_dsp_circuit_compilation);
