@@ -18,11 +18,11 @@ The following figure shows the steps of the compiler, in order.
 
 The steps do the following:
 
-1. **Read.** It parses the JSON, and replaces variables and formulas with numbers.
+1. **Read.** It parses the JSON, looks up [every name](04-circuits-and-elements.md#checks), and replaces variables and formulas with numbers. If a name doesn't exist, it stops here.
 2. **Expand.** It turns each [HDL block](05-hdl-blocks.md) into elements and nets.
 3. **Optimize.** It removes and combines elements. [The next chapter](07-optimizer.md) covers this step.
 4. **Order.** It sorts the elements so that each one comes after the elements that feed it.
-5. **Place.** It gives every signal an address, and lets signals share one when they aren't needed at the same time.
+5. **Place.** It gives every signal [an address](08-scan-cycle.md#regions), and lets signals share one when they aren't needed at the same time.
 6. **Emit.** It writes the instructions and the starting state.
 7. **Check.** If you pass a board profile, it compares the program with the limits of the board.
 8. **Pack.** It puts everything into [chunks with checksums](09-program-file.md).
@@ -82,7 +82,7 @@ The bytes are `60 00 01 80 00 80 02 40`, and numbers have their low byte first. 
 
 - Opcode `0x60` is `CMP_GT`, greater than.
 - Modifier `0x00` means that nothing is inverted.
-- The first input is `0x8001`. The upper four bits, `0x8000`, name the floating-point registers, so this is `%F1`.
+- The first input is `0x8001`. Floating-point registers [start at `0x8000`](08-scan-cycle.md#regions), so this is `%F1`.
 - The second input is `0x8000`, which is `%F0`.
 - The output is `0x4002`. `0x4000` is the region of Boolean registers, so this is `%B2`.
 

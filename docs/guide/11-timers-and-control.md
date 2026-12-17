@@ -24,7 +24,7 @@ Use a `TON` to ignore something short, such as the starting current of a motor. 
 
 Timers use the clock in milliseconds that your firmware passes to the virtual machine. They count from the scan in which they first see the input, and they can only change at a scan. So the real delay is between the preset and the preset plus one period, measured from the pin.
 
-Set the time with `preset`, which takes a number or a [formula](04-circuits-and-elements.md#variables). `preset_ms` takes only a number.
+Set the time with `preset`, which takes a number or a [formula](04-circuits-and-elements.md#variables). `preset_ms` is another name for it.
 
 ## Counters and edges
 
@@ -104,7 +104,9 @@ u = K_p\,e + K_i \int e\,dt + K_d\,\frac{de}{dt}, \qquad e = \text{setpoint} - \
 
 The properties are `kp`, `ki`, and `kd`, and the limits `out_min` and `out_max`. The integral stays within the same limits, so it doesn't run away while the output is at its end.
 
-> **Important:** Connect the setpoint to the port `a`, and the measured value to `b`. The names `sp` and `pv` from older documents don't work. The compiler doesn't know `sp`, and takes `pv` for the setpoint. The output then rises with the measured value instead of falling.
+Connect the setpoint to the port `sp`, and the measured value to `pv`. The other names of these ports are `a` and `b`.
+
+> **Caution:** Older compilers didn't know `sp`, and took `pv` for the setpoint. If you compile an older circuit again, check which signal it connects to `pv`.
 
 The script controls a simulated tank. Its level follows the output of the controller with a time constant of 2 s, and settles at 0.8 times the output. The setpoint is 50%, with $K_p = 2$ and $K_i = 1$:
 

@@ -29,12 +29,7 @@ The following problems were all seen in a run.
 
 | Problem | What to do | Details |
 | --- | --- | --- |
-| Misspelled names of elements, ports, and types, and unknown variables in properties, don't cause errors | Read the listing | [Chapter 4](04-circuits-and-elements.md#checks) |
-| A `CONSTANT` with `"dataType": "Boolean"` and the value `true` is false | Write `"dataType": "bool"` | |
-| A formula in the `value` of a `CONSTANT`, or in `preset_ms`, becomes 0 | Write a number, or use `preset` | [Chapter 4](04-circuits-and-elements.md#variables) |
-| `%IN3` in the `address` of a pin is ignored, and so is `%OUT3` | Write `%I3` and `%Q3` | [Chapter 4](04-circuits-and-elements.md#addresses) |
 | The property `alpha` of `LPF` and `DERIVATIVE` has no effect | Connect a constant to the port `alpha` | [Chapter 11](11-timers-and-control.md#filters) |
-| `PID` doesn't know the ports `sp` and `pv` in the way that older documents describe | Connect the setpoint to `a`, and the measured value to `b` | [Chapter 11](11-timers-and-control.md#pid) |
 | The port `out` of `PHASOR_3P` gives phase C | Use `phasor_a`, `phasor_b`, and `phasor_c` | [Elements](A-elements.md#phasors) |
 | A custom node with a number below 128 runs a built-in function. The profile for the STM32F401 has such numbers. | Use 128 to 255 | [Chapter 16](16-custom-nodes.md#describe) |
 | A register with `retentive` but without `id` isn't kept | Write the name as `name` and as `id` | [Chapter 14](14-storage-and-swaps.md#retained) |
@@ -106,7 +101,7 @@ The serial port has no password. Whoever reaches it controls the machine. [Chapt
 
 ## What to remember
 
-- Read the listing. This finds most of the problems of the compiler.
+- Read the listing. A missing net isn't an error, and shows up as `FALSE` or `0.0f`.
 - A swap finds timers and registers by their number. Keep them in order, or select the new program instead.
 - Nothing here was tested on a real board, so your own tests count.
 

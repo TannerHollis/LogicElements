@@ -8,7 +8,7 @@ board = {"device": {"name": "Simulator"},
                            "inputs": [{"name": n, "type": "bool"} for n in "ABC"], "outputs": [{"name": "Out", "type": "bool"}]}]}
 circuit = {"name": "Vote",
            "elements": [*({"name": f"S{i}", "type": "DIGITALINPUT", "address": f"%I{i}"} for i in range(3)),
-                        {"name": "VOTE", "type": "VOTE_2OO3"}, {"name": "TRIP", "type": "DIGITALOUTPUT", "address": "%Q0"}],
+                        {"name": "VOTE", "type": "VOTE_2OO3"}, {"name": "TRIP", "type": "DIGITALOUTPUT", "address": "%OUT0"}],
            "nets": [*({"output": {"name": f"S{i}", "port": "out"}, "inputs": [{"name": "VOTE", "port": "ABC"[i]}]} for i in range(3)),
                     {"output": {"name": "VOTE", "port": "Out"}, "inputs": [{"name": "TRIP", "port": "in"}]}]}
 

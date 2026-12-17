@@ -18,7 +18,7 @@
     },
     {
       "name": "SPEED_POT",
-      "type": "FLOAT_REGISTER",
+      "type": "FLOATREGISTER",
       "address": "%R0"
     },
     {

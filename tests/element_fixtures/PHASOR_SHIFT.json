@@ -3,8 +3,7 @@
   "elements": [
     {
       "name": "N1",
-      "type": "PHASOR_SHIFT",
-      "delta_deg": 45.0
+      "type": "PHASOR_SHIFT"
     }
   ],
   "nets": []

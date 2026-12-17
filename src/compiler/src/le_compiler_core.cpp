@@ -1,4 +1,5 @@
 #include "le_compiler_core.h"
+#include "le_formula.h"
 #include "le_disasm_core.h"
 #include "le_optimizer.h"
 #include "le_code_block.h"
@@ -208,223 +209,50 @@ std::string CompilerCore::export_c_header(const uint8_t* bin_data,
     return ss.str();
 }
 
-/* Recursive-descent expression parser/evaluator.
- *   expr  := term (('+'|'-') term)*
- *   term  := factor (('*'|'/') factor)*
- *   factor:= unary | call | number | VARNAME | '(' expr ')'
- *   call  := NAME '(' expr (',' expr)? ')'
- * Supported functions: sin cos tan asin acos atan atan2 sqrt cbrt pow exp ln/log
- * log10 log2 abs floor ceil round min max fmod.
- * Variables may be bare (Z_Line) or wrapped in %...% (stripped by the caller). */
-double CompilerCore::eval_expr(const std::string& expression, const std::map<std::string,double>& var_values)
-{
-    const std::string s = trim_str(expression);
-    std::size_t pos = 0;
-
-    struct Parser {
-        const std::string& s; std::size_t pos; const std::map<std::string,double>& vals;
-        std::string ident() {
-            std::size_t st = pos;
-            while (pos < s.size() && (std::isalnum((unsigned char)s[pos]) || s[pos]=='_' || s[pos]=='.')) pos++;
-            return s.substr(st, pos-st);
-        }
-        double primary() {
-            while (pos < s.size() && std::isspace((unsigned char)s[pos])) pos++;
-            if (pos >= s.size()) return 0.0;
-            char c = s[pos];
-            if (c == '(') { pos++; double v = expr(); while (pos<s.size()&&std::isspace((unsigned char)s[pos]))pos++; if (pos<s.size()&&s[pos]==')')pos++; return v; }
-            if (std::isdigit((unsigned char)c) || c=='.') {
-                std::size_t st = pos;
-                while (pos < s.size() && (std::isdigit((unsigned char)s[pos]) || s[pos]=='.')) pos++;
-                try { return std::stod(s.substr(st,pos-st)); } catch (...) { return 0.0; }
-            }
-            std::string n = ident();
-            /* function call? */
-            std::size_t save = pos;
-            while (pos < s.size() && std::isspace((unsigned char)s[pos])) pos++;
-            if (pos < s.size() && s[pos]=='(') {
-                std::size_t call_pos = pos;
-                std::string fn = n;
-                for (std::size_t k = 0; k < fn.size(); k++) fn[k] = static_cast<char>(std::tolower((unsigned char)fn[k]));
-                pos = call_pos + 1;
-                double a = expr();
-                /* optional second argument */
-                double b = a;
-                bool two = false;
-                while (pos < s.size() && std::isspace((unsigned char)s[pos])) pos++;
-                if (pos < s.size() && s[pos]==',') { pos++; b = expr(); two = true; }
-                while (pos < s.size() && std::isspace((unsigned char)s[pos])) pos++;
-                if (pos < s.size() && s[pos]==')') pos++;
-                if (fn == "sin")  return two ? 0.0 : std::sin(a);
-                if (fn == "cos")  return two ? 0.0 : std::cos(a);
-                if (fn == "tan")  return two ? 0.0 : std::tan(a);
-                if (fn == "asin") return two ? 0.0 : std::asin(a);
-                if (fn == "acos") return two ? 0.0 : std::acos(a);
-                if (fn == "atan") return two ? std::atan2(a, b) : std::atan(a);
-                if (fn == "atan2") return std::atan2(a, b);
-                if (fn == "sqrt") return two ? 0.0 : std::sqrt(a);
-                if (fn == "cbrt") return two ? 0.0 : std::cbrt(a);
-                if (fn == "pow")  return std::pow(a, b);
-                if (fn == "exp")  return two ? 0.0 : std::exp(a);
-                if (fn == "ln" || fn == "log") return two ? 0.0 : std::log(a);
-                if (fn == "log10") return two ? 0.0 : std::log10(a);
-                if (fn == "log2")  return two ? 0.0 : (std::log(a) / std::log(2.0));
-                if (fn == "abs")  return two ? 0.0 : std::fabs(a);
-                if (fn == "floor") return two ? 0.0 : std::floor(a);
-                if (fn == "ceil")  return two ? 0.0 : std::ceil(a);
-                if (fn == "round") return two ? 0.0 : std::round(a);
-                if (fn == "min")  return std::fmin(a, b);
-                if (fn == "max")  return std::fmax(a, b);
-                if (fn == "fmod") return std::fmod(a, b);
-                /* unknown function: fall back to evaluating the parenthesized expr */
-                return a;
-            }
-            pos = save;
-            auto it = vals.find(n);
-            return (it != vals.end()) ? it->second : 0.0;
-        }
-        double factor() {
-            while (pos < s.size() && std::isspace((unsigned char)s[pos])) pos++;
-            if (pos < s.size() && s[pos]=='-') { pos++; return -factor(); }
-            if (pos < s.size() && s[pos]=='+') { pos++; return factor(); }
-            return primary();
-        }
-        double term() {
-            double v = factor();
-            for (;;) {
-                while (pos<s.size()&&std::isspace((unsigned char)s[pos]))pos++;
-                if (pos>=s.size())break;
-                char o=s[pos]; if (o!='*'&&o!='/')break; pos++;
-                double r=factor();
-                v = (o=='*') ? v*r : ((r!=0.0) ? v/r : 0.0);
-            }
-            return v;
-        }
-        double expr() {
-            double v = term();
-            for (;;) {
-                while (pos<s.size()&&std::isspace((unsigned char)s[pos]))pos++;
-                if (pos>=s.size())break;
-                char o=s[pos]; if (o!='+'&&o!='-')break; pos++;
-                double r=term();
-                v = (o=='+') ? v+r : v-r;
-            }
-            return v;
-        }
-    };
-    Parser p{s, 0, var_values};
-    return p.expr();
-}
-/* Resolve a variable into a numeric value (memoized + cycle-detected).
- * Supports direct numbers and indirect definitions ("Z_Line * 1.20") that may
- * reference other %VAR% or bare-name variables. */
-static double resolve_var_value(std::string name,
+/* Resolve a variable into a numeric value (memoized + cycle-detected). Its definition may
+ * refer to other variables. An undefined name isn't memoized, so each use reports it. */
+static double resolve_var_value(const std::string& name,
                                 std::map<std::string,double>& resolved,
                                 std::map<std::string,std::string>& defs,
                                 std::map<std::string,int>& state,
                                 std::string& err)
 {
-    /* strip optional %...% wrappers */
-    if (name.size() >= 2 && name.front()=='%' && name.back()=='%') name = name.substr(1, name.size()-2);
-    int st = state[name];
+    int& st = state[name];
     if (st == 2) return resolved[name];
     if (st == 1) { if (err.empty()) err = "circular variable reference: " + name; return 0.0; }
-    state[name] = 1;
 
     auto it = defs.find(name);
-    double val = 0.0;
     if (it == defs.end()) {
-        /* direct numeric variable already in the resolved table */
         auto ri = resolved.find(name);
-        if (ri != resolved.end()) { val = ri->second; }
-        else {
-            /* treat as a literal numeric source */
-            try { val = std::stod(name); }
-            catch (...) { if (err.empty()) err = "undefined variable reference: " + name; val = 0.0; }
-        }
-    } else {
-        std::string def = trim_str(it->second);
-        /* First expand all %VAR% tokens to their resolved numeric literals. */
-        std::string inlined;
-        for (std::size_t i = 0; i < def.size();) {
-            if (def[i]=='%') {
-                std::size_t j = def.find('%', i+1);
-                if (j != std::string::npos) {
-                    std::string inner = def.substr(i+1, j-i-1);
-                    double iv = resolve_var_value(inner, resolved, defs, state, err);
-                    char buf[48]; std::snprintf(buf, sizeof(buf), "%.10g", iv);
-                    inlined += buf; i = j+1; continue;
-                }
-            }
-            inlined += def[i]; i++;
-        }
-        /* Then inline any bare variable names (Z_Line * 1.20) as numbers, but
-         * leave function names (sin( ... ), pow( ... ), ...) for eval_expr. */
-        std::string expanded;
-        for (std::size_t k = 0; k < inlined.size();) {
-            if (std::isalpha((unsigned char)inlined[k]) || inlined[k]=='_') {
-                std::size_t ks = k;
-                while (k < inlined.size() && (std::isalnum((unsigned char)inlined[k]) || inlined[k]=='_' || inlined[k]=='.')) k++;
-                std::string vn = inlined.substr(ks, k-ks);
-                /* skip whitespace; if next is '(' it's a math function call, keep it */
-                std::size_t t = k;
-                while (t < inlined.size() && std::isspace((unsigned char)inlined[t])) t++;
-                if (t < inlined.size() && inlined[t]=='(') {
-                    /* function call: leave as-is for eval_expr */
-                    expanded += vn;
-                    continue;
-                }
-                /* recognized variable: substitute its value */
-                if (resolved.find(vn) != resolved.end() || defs.find(vn) != defs.end()) {
-                    double vv = resolve_var_value(vn, resolved, defs, state, err);
-                    char buf[48]; std::snprintf(buf, sizeof(buf), "%.10g", vv);
-                    expanded += buf;
-                } else {
-                    /* unknown bare word: still a variable reference -> error */
-                    if (err.empty()) err = "undefined variable reference: " + vn;
-                    expanded += vn;
-                }
-            } else { expanded += inlined[k]; k++; }
-        }
-        val = CompilerCore::eval_expr(expanded, resolved);
+        if (ri != resolved.end()) return ri->second;
+        if (err.empty()) err = "undefined variable reference: " + name;
+        return 0.0;
     }
 
+    st = 1;
+    const double val = evaluate_formula(it->second, [&](const std::string& ref, std::string& e) {
+        return resolve_var_value(ref, resolved, defs, state, e);
+    }, err);
     state[name] = 2;
     resolved[name] = val;
     return val;
 }
-/* Numeric property read that supports direct numbers, "%VAR%", or expressions. */
+
+double CompilerCore::evaluate(const std::string& formula, std::string& error)
+{
+    return evaluate_formula(formula, [&](const std::string& ref, std::string& e) {
+        return resolve_var_value(ref, m_var_values, m_var_exprs, m_var_state, e);
+    }, error);
+}
+
+/* Numeric property read. check_circuit() has already replaced formulas by their values. */
 double CompilerCore::prop(const JsonValue& element, const std::string& key, double default_value)
 {
     if (!element.is_object() || !element.contains(key)) return default_value;
     const JsonValue& v = element.get(key);
     if (v.is_number()) return v.as_double(default_value);
-    if (v.is_string()) {
-        std::string s = trim_str(v.as_string());
-        if (s.empty()) return default_value;
-        /* single %VAR% -> resolve directly */
-        if (s.size() >= 2 && s.front()=='%' && s.back()=='%')
-            return resolve_var_value(s, m_var_values, m_var_exprs, m_var_state, m_var_error);
-        /* embedded %VAR% tokens mixed with arithmetic */
-        if (s.find('%') != std::string::npos) {
-            std::string inlined;
-            for (std::size_t i = 0; i < s.size();) {
-                if (s[i]=='%') {
-                    std::size_t j = s.find('%', i+1);
-                    if (j != std::string::npos) {
-                        std::string inner = s.substr(i+1, j-i-1);
-                        double iv = resolve_var_value("%"+inner+"%", m_var_values, m_var_exprs, m_var_state, m_var_error);
-                        char buf[48]; std::snprintf(buf, sizeof(buf), "%.10g", iv);
-                        inlined += buf; i = j+1; continue;
-                    }
-                }
-                inlined += s[i]; i++;
-            }
-            return eval_expr(inlined, m_var_values);
-        }
-        /* plain arithmetic over literals / bare variable names */
-        return eval_expr(s, m_var_values);
-    }
+    if (v.is_bool()) return v.as_bool() ? 1.0 : 0.0;
+    if (v.is_string() && !trim_str(v.as_string()).empty()) return evaluate(v.as_string(), m_var_error);
     return default_value;
 }
 
@@ -441,6 +269,8 @@ int CompilerCore::build_variables(const JsonValue& circuit_doc)
         if (var_val.is_number()) {
             /* direct scalar: value only (no expression stored) */
             m_var_values[var_name] = var_val.as_double(0.0);
+        } else if (var_val.is_bool()) {
+            m_var_values[var_name] = var_val.as_bool() ? 1.0 : 0.0;
         } else if (var_val.is_string()) {
             m_var_exprs[var_name] = var_val.as_string();
         }
@@ -476,7 +306,7 @@ int CompilerCore::build_variables(const JsonValue& circuit_doc)
  *         otherwise (unknown mnemonic, missing/invalid index, or the not-yet
  *         allocated analog-output region).
  */
-static bool parse_register_addr(const std::string& in, uint16_t* out)
+bool CompilerCore::parse_register_addr(const std::string& in, uint16_t* out)
 {
     std::string s = in;
     size_t i = 0;
@@ -511,7 +341,7 @@ static bool parse_register_addr(const std::string& in, uint16_t* out)
     else if (tok == "INT"  || tok == "N")                                    region = LE_REGION_INT_REG;
     else if (tok == "C"    || tok == "CMPLX")                                region = LE_REGION_CMPLX;
     else if (tok == "AIN"  || tok == "AI")                                   region = LE_REGION_AIN;
-    else if (tok == "AOUT" || tok == "AO")                                   region = LE_REGION_AOUT;
+    else if (tok == "AOUT" || tok == "AO" || tok == "AQ")                                   region = LE_REGION_AOUT;
     else return false;
 
     uint16_t mask = (region == LE_REGION_BOOL_REG || region == LE_REGION_INT_REG || region == LE_REGION_FLOAT)
@@ -1297,7 +1127,7 @@ bool CompilerCore::validate_board_limits(
         if (static_cast<int>(dout_count) > max_dout || (max_dout_idx >= max_dout)) {
             board_valid = false;
             out_errors.push_back("Board Validation Error: Circuit uses " + std::to_string(dout_count) +
-                " digital outputs (%Q), but target board '" + dev_name + "' only supports up to " + std::to_string(max_dout) + ".");
+                " digital outputs (%OUT), but target board '" + dev_name + "' only supports up to " + std::to_string(max_dout) + ".");
         }
 
         int max_ain = limits.get("analog_inputs").as_int(board.has_pinmap ? board.derived_ain : 16);
@@ -1648,6 +1478,15 @@ int CompilerCore::compile_ex(const std::string& circuit_json_str,
         }
     }
 
+    // Report unknown names, and replace formulas by their values
+    std::string check_error;
+    if (!check_circuit(circuit_doc, custom_nodes, alias_to_addr, check_error)) {
+        out_result->success = 0;
+        out_result->error_message = (char*)std::malloc(check_error.size() + 1);
+        std::strcpy(out_result->error_message, check_error.c_str());
+        return -1;
+    }
+
     // Expand any CODE_BLOCK elements before compiling
     CodeBlockResult cb_result = CodeBlockExpander::expand(circuit_doc, &resolved_board_props);
     if (!cb_result.success) {
@@ -1725,16 +1564,8 @@ int CompilerCore::compile_ex(const std::string& circuit_json_str,
             if (explicit_addr.empty() && alias_to_addr.find(name) != alias_to_addr.end()) {
                 explicit_addr = alias_to_addr[name];
             }
-            while (!explicit_addr.empty() && explicit_addr[0] == '%') explicit_addr.erase(0, 1);
-
-            uint16_t addr;
-            if (!explicit_addr.empty() && (explicit_addr[0] == 'I' || explicit_addr[0] == 'i') && explicit_addr.length() > 1 && std::isdigit(explicit_addr[1])) {
-                int idx = std::stoi(explicit_addr.substr(1));
-                addr = static_cast<uint16_t>(LE_REGION_DIN | (idx & 0x0FFF));
-            } else if (explicit_addr.rfind("DIN", 0) == 0) {
-                int idx = std::stoi(explicit_addr.substr(3));
-                addr = static_cast<uint16_t>(LE_REGION_DIN | (idx & 0x0FFF));
-            } else {
+            uint16_t addr = 0;
+            if (!parse_register_addr(explicit_addr, &addr) || !LE_ADDR_IS_DIN(addr)) {
                 addr = static_cast<uint16_t>(LE_REGION_DIN | (auto_din_idx++ & 0x0FFF));
             }
             din_map[name] = addr;
@@ -1743,16 +1574,8 @@ int CompilerCore::compile_ex(const std::string& circuit_json_str,
             if (explicit_addr.empty() && alias_to_addr.find(name) != alias_to_addr.end()) {
                 explicit_addr = alias_to_addr[name];
             }
-            while (!explicit_addr.empty() && explicit_addr[0] == '%') explicit_addr.erase(0, 1);
-
-            uint16_t addr;
-            if (!explicit_addr.empty() && (explicit_addr[0] == 'Q' || explicit_addr[0] == 'q') && explicit_addr.length() > 1 && std::isdigit(explicit_addr[1])) {
-                int idx = std::stoi(explicit_addr.substr(1));
-                addr = static_cast<uint16_t>(LE_REGION_DOUT | (idx & 0x0FFF));
-            } else if (explicit_addr.rfind("DOUT", 0) == 0) {
-                int idx = std::stoi(explicit_addr.substr(4));
-                addr = static_cast<uint16_t>(LE_REGION_DOUT | (idx & 0x0FFF));
-            } else {
+            uint16_t addr = 0;
+            if (!parse_register_addr(explicit_addr, &addr) || !LE_ADDR_IS_DOUT(addr)) {
                 addr = static_cast<uint16_t>(LE_REGION_DOUT | (auto_dout_idx++ & 0x0FFF));
             }
             dout_map[name] = addr;
@@ -1866,7 +1689,7 @@ int CompilerCore::compile_ex(const std::string& circuit_json_str,
     for (const auto& [addr, drivers] : output_drivers) {
         if (drivers.size() > 1) {
             std::ostringstream ss;
-            ss << "Duplicate Output Error: Multiple output blocks drive the same output channel %Q"
+            ss << "Duplicate Output Error: Multiple output blocks drive the same output channel %OUT"
                << (addr & 0x0FFF) << ".";
             std::string err = ss.str();
             out_result->success = 0;
@@ -3419,6 +3242,9 @@ if (type == "FREQ_EST" || type == "LE_FREQ_EST" || type == "FREQ_TRACKER" || typ
         } else if (is_timer_op) {
             in0_src = find_port_with_key({"in", "i", "input", "clk", "a", "input_0"}, in0_key);
             in1_src = find_port_with_key({"pt", "preset_ms", "preset", "time", "b", "input_1"}, in1_key);
+        } else if (opcode == LE_OP_PID) {
+            in0_src = find_port_with_key({"sp", "setpoint", "a", "in_a", "in", "input", "in_0", "input_0"}, in0_key);
+            in1_src = find_port_with_key({"pv", "measured", "b", "in_b", "in_1", "input_1"}, in1_key);
         } else if (opcode == LE_OP_ATAN2_F) {  /* atan2(y, x) */
             in0_src = find_port_with_key({"a", "in_a", "in", "input", "in_0", "input_0", "y", "pv"}, in0_key);
             in1_src = find_port_with_key({"b", "in_b", "in_1", "input_1", "x", "alpha"}, in1_key);

@@ -459,7 +459,7 @@ In circuit JSON files, custom nodes are declared with their corresponding `type`
   "elements": [
     {
       "name": "SPEED_POT",
-      "type": "FLOAT_REGISTER",
+      "type": "FLOATREGISTER",
       "address": "%R0"
     },
     {
