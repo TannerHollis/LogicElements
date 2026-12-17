@@ -8,8 +8,7 @@
     },
     {
       "name": "I1",
-      "type": "INTREGISTER",
-      "address": "%N0"
+      "type": "INTREGISTER"
     }
   ],
   "nets": [

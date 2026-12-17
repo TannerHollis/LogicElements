@@ -167,11 +167,11 @@ A physical digital output pin. Lowers to a `MOVE` from its source.
 ### `BOOLREGISTER`
 A named boolean register (`%B`). Lowers to a `MOVE`.
 
-- Properties: `address` (`%B0`, ...).
+- Properties: `value`, `alias`, `retentive`. The compiler chooses the place.
 - Input port: `in`. Output port: `out`.
 
 ```json
-{ "name": "B0", "type": "BOOLREGISTER", "address": "%B0" }
+{ "name": "B0", "type": "BOOLREGISTER" }
 ```
 ```
 [0000]  MOVE           %IN[0]       -            -> %B[0]
@@ -180,11 +180,11 @@ A named boolean register (`%B`). Lowers to a `MOVE`.
 ### `FLOATREGISTER`
 A named float register (`%F`). Lowers to a `MOVE_F`.
 
-- Properties: `address` (`%F0`, ...).
+- Properties: `value`, `alias`, `retentive`. The compiler chooses the place.
 - Input port: `in`. Output port: `out`.
 
 ```json
-{ "name": "R0", "type": "FLOATREGISTER", "address": "%F0" }
+{ "name": "R0", "type": "FLOATREGISTER" }
 ```
 ```
 [0000]  MOVE_F         1.0f         -            -> %F[0]
@@ -193,11 +193,11 @@ A named float register (`%F`). Lowers to a `MOVE_F`.
 ### `INTREGISTER`
 A named integer register (`%N`). Lowers to a `MOVE`.
 
-- Properties: `address`.
+- Properties: `value`, `alias`, `retentive`. The compiler chooses the place.
 - Input port: `in`. Output port: `out`.
 
 ```json
-{ "name": "N0", "type": "INTREGISTER", "address": "%N0" }
+{ "name": "N0", "type": "INTREGISTER" }
 ```
 ```
 [0000]  MOVE           %IN[0]       -            -> %N[0]
@@ -563,7 +563,8 @@ denominator sign flip for a disabled element sitting above pickup).
     `EXTREME` (A=28.2, B=0.1217, p=2), `SHORT-TIME` (A=0.00342, B=0.00262, p=0.02),
     `LONG-TIME` (A=26.13, B=0.349, p=2)
 - **Custom curve**: provide `curve_a` / `curve_b` / `curve_p` (or `a_coeff`/`b_coeff`/
-  `p_coeff`) — the element is marked `LE_CURVE_CUSTOM` and the coefficients are
+  `p_coeff`). `curve_a` is required; `curve_b` defaults to 0 and `curve_p` to 1.
+  The element is marked `LE_CURVE_CUSTOM` and the coefficients are
   baked verbatim.
 - Properties: `pickup`, `time_dial`, `curve_type`, `curve_a/curve_b/curve_p` —
   **baked into the `.lebin`** and resolved to coefficients the target runtime uses

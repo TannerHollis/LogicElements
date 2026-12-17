@@ -8,8 +8,7 @@
     },
     {
       "name": "M1",
-      "type": "BOOLREGISTER",
-      "address": "%B0"
+      "type": "BOOLREGISTER"
     }
   ],
   "nets": [

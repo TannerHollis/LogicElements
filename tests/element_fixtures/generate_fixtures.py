@@ -49,11 +49,11 @@ add("DIGITALOUTPUT", lambda: ([din("IN1"), dout("OUT1")], [net("IN1", "out", "OU
 add("ANALOGINPUT_plain", lambda: ([e("AI1", "ANALOGINPUT", channel=0, mode="raw")], []))
 add("ANALOGINPUT_scaled", lambda: ([e("AI1", "ANALOGINPUT", channel=0, mode="float",
     raw_min=0.0, raw_max=4095.0, scale_min=0.0, scale_max=100.0)], []))
-add("BOOLREGISTER", lambda: ([din("IN1"), e("M1", "BOOLREGISTER", address="%B0")],
+add("BOOLREGISTER", lambda: ([din("IN1"), e("M1", "BOOLREGISTER")],
     [net("IN1", "out", "M1", "in")]))
 add("FLOATREGISTER", lambda: ([e("C1", "CONSTANT", dataType="Float", value=1.0),
-    e("R1", "FLOATREGISTER", address="%F0")], [net("C1", "out", "R1", "in")]))
-add("INTREGISTER", lambda: ([din("IN1"), e("I1", "INTREGISTER", address="%N0")],
+    e("R1", "FLOATREGISTER")], [net("C1", "out", "R1", "in")]))
+add("INTREGISTER", lambda: ([din("IN1"), e("I1", "INTREGISTER")],
     [net("IN1", "out", "I1", "in")]))
 add("CONSTANT", lambda: ([e("C1", "CONSTANT", dataType="Boolean", value=True)], []))
 
@@ -107,7 +107,7 @@ add("CLAMP", lambda: standalone("CLAMP"))
 # --- Complex math (T_CMPLX operands/out) ---
 for _t in ["CADD", "CSUB", "CMUL", "CDIV"]:
     add(_t, lambda t=_t: standalone(t))
-add("COMPLEXREGISTER", lambda: ([e("C1", "COMPLEXREGISTER", address="%C0")], []))
+add("COMPLEXREGISTER", lambda: ([e("C1", "COMPLEXREGISTER")], []))
 add("COMPLEX2POLAR", lambda: standalone("COMPLEX2POLAR"))
 add("COMPLEX2RECT", lambda: standalone("COMPLEX2RECT"))
 add("RECT2COMPLEX", lambda: standalone("RECT2COMPLEX"))

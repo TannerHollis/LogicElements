@@ -18,8 +18,7 @@
     },
     {
       "name": "SPEED_POT",
-      "type": "FLOATREGISTER",
-      "address": "%F0"
+      "type": "FLOATREGISTER"
     },
     {
       "name": "MOTOR_LATCH",

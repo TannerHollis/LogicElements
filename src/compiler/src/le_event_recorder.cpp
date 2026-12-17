@@ -165,9 +165,7 @@ bool EventRecorderPlan::match(JsonValue& circuit, const std::map<std::string, st
     int same_name_count = 0;
     for (const auto& el : circuit.get("elements").as_array()) {
         if (!el.is_object()) continue;
-        uint16_t own = 0;
-        if (el.get("alias").as_string() == label ||
-            (is_address && CompilerCore::parse_register_addr(el.get("address").as_string(), &own) && own == address)) {
+        if (el.get("alias").as_string() == label) {
             return match_element(circuit, el, "", out);
         }
         if (lower(el.get("name").as_string()) == lower(label)) {
@@ -184,7 +182,7 @@ bool EventRecorderPlan::match(JsonValue& circuit, const std::map<std::string, st
     if (same_name_count == 1) return match_element(circuit, *same_name, "", out);
 
     if (is_address) {
-        return fail("can't tell which register '" + out.label + "' is, because the compiler numbers registers itself. "
+        return fail("can't tell which register '" + out.label + "' is, because the compiler chooses the places of registers. "
                     "Use the name of the element instead.");
     }
     return fail("there is no signal named '" + out.label + "' in the circuit." + CompilerCore::old_address_hint(out.label));

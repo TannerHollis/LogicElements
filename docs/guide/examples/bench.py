@@ -104,7 +104,7 @@ class Bench:
 
     def address(self, name: str) -> int:
         """The 16-bit address of %IN0, %F3 and so on, or of an alias such as %PUMP."""
-        match = re.fullmatch(r"%(AIN|AOUT|IN|OUT|B|I|F|C)(\d+)", name)
+        match = re.fullmatch(r"%(AIN|AOUT|IN|OUT|B|N|F|C)(\d+)", name)
         if match:
             return REGIONS[match[1]] + int(match[2])
         found = self.lib.bench_lookup(name.lstrip("%").encode())

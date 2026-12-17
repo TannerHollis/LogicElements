@@ -16,7 +16,7 @@ The [element reference](../ELEMENTS.md) in the repository has more text on each 
 | `DIGITALOUTPUT` | `in` | `address`, such as `%OUT0`; `safe_state`: 0 or 1 |
 | `ANALOGINPUT` | `out` | `channel`, or `address`, such as `%AIN0`; `mode`: `raw` or `scaled`; with `scaled`: `raw_min`, `raw_max`, `scale_min`, `scale_max`, `clamp` |
 | `ANALOGOUTPUT` | `in` | `channel`, or `address`, such as `%AOUT0`; `safe_value` |
-| `BOOLREGISTER`, `INTREGISTER`, `FLOATREGISTER`, `COMPLEXREGISTER` | `in`, `out` | `retentive` with `id`. [Chapter 14](14-storage-and-swaps.md#retained) explains both. |
+| `BOOLREGISTER`, `INTREGISTER`, `FLOATREGISTER`, `COMPLEXREGISTER` | `in`, `out` | `value` at the start, [`alias`](04-circuits-and-elements.md#aliases), [`retentive`](14-storage-and-swaps.md#retained). The compiler chooses the place. |
 | `CONSTANT` | `out` | `dataType`: `bool`, `Int`, or `Float`; `value`: a number, a formula, `true`, or `false` |
 | `TAG` | `in` or `out` | `direction`: `send` or `receive`; `tag_name`. Tags with the same name are a wire without a line. |
 
@@ -67,9 +67,9 @@ All of these take one signal at `in`, unless the table says otherwise.
 
 | Type | What it does | Properties |
 | --- | --- | --- |
-| `LPF` | Low-pass filter. Connect a constant to the port `alpha`. | |
+| `LPF` | Low-pass filter | `alpha`, also a port |
 | `WASHOUT` | High-pass filter | `alpha` |
-| `DERIVATIVE` | Rate of change. Connect a constant to the port `alpha`. | `gain` |
+| `DERIVATIVE` | Rate of change | `alpha`, also a port; `gain` |
 | `BIQUAD` | Filter of second order | `b0`, `b1`, `b2`, `a1`, `a2` |
 | `MOVING_AVG` | Average | `window_size`, up to 32 |
 | `RMS` | Effective value | `window_size`, up to 32 |
@@ -108,7 +108,7 @@ The output of a relay is the trip. Angles in the properties are in degrees. [Cha
 
 | Type | Inputs | Properties |
 | --- | --- | --- |
-| `OVERCURRENT_51` | `a`: current, `enable`: on if not connected | `pickup`, `time_dial`, `curve_type`, or your own curve with `curve_a`, `curve_b`, `curve_p` |
+| `OVERCURRENT_51` | `a`: current, `enable`: on if not connected | `pickup`, `time_dial`, `curve_type`, or your own curve with `curve_a`, and optionally `curve_b` and `curve_p` |
 | `DIFF_87` | `input_0`, `input_1`, and so on, up to 30 | `input_count`, `o87p`, `slp1`, `irs1`, `slp2` |
 | `PHASE_COMP` | `a`, `b`, `c`. The outputs have the same names. | `compensation`: 1 to 12 |
 | `DIST_21` | `v`, `i`, `offset_on` | `reach`, `line_angle`, `offset`, `offset_angle`, `prefault_v_threshold`, `prefault_v_duration` |

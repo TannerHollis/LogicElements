@@ -129,23 +129,29 @@ If a formula has no result, such as a division by zero or an unknown function, t
 Names of elements stay on your computer. If the board or a connected program needs to find a signal by name, list it under `aliases`, as the feeder relay does:
 
 ```json
-"aliases": { "TRIP": "%OUT0", "AMPS": "%F0", "RESET": "%IN0" }
+"aliases": { "TRIP": "%OUT0", "AMPS": "AMPS", "RESET": "%IN0" }
 ```
 
-An alias can have up to seven characters, and a program can have up to 32. The target can also be the name of an element. That is how you find a register whose address the compiler chose. For the pump, the script makes the aliases `PUMP` and `AMPS` this way, and the
+An alias can have up to seven characters, and a program can have up to 32. The target is a pin, such as `%OUT0`, or the name of an element, such as the register `AMPS`. You can't write the number of a register, such as `%F0`, because the compiler chooses it. In the pump, the script gives the aliases `PUMP` and `AMPS` to two pins, and the
 board finds them here:
 
 ```output
 PUMP is at 0x1000, AMPS is at 0x2000
 ```
 
-> **Note:** `AMPS` leads to `%AIN0`, the raw reading, and not to the scaled value, which has no fixed place. To give a calculated value an alias, send it to a `FLOATREGISTER` first.
+For a single element, you can also write the alias where the element is. The following line does the same as the entry `"AMPS": "AMPS"`:
+
+```json
+{ "name": "AMPS", "type": "FLOATREGISTER", "alias": "AMPS" }
+```
+
+> **Note:** In the pump, `AMPS` leads to `%AIN0`, the raw reading. The scaled value has no fixed place, because results of gates and calculations [share their registers](06-compiler.md#sharing). To give such a value an alias, send it to a register first. If you forget this, the compiler tells you.
 
 <a id="checks"></a>
 
 ## What the compiler checks
 
-A circuit is tied together by names, and a typing error in one of them breaks a connection. So the compiler looks up every name before it does anything else. The script `ch04_variables.py` makes one mistake at a time in the pump circuit. The following table shows the answers, without the words `Circuit Error` in front.
+A circuit is tied together by names, and a typing error in one of them breaks a connection. So the compiler looks up every name before it does anything else, and checks that each setting has a value that the element can use. The script `ch04_variables.py` makes one mistake at a time in the pump circuit. The following table shows the answers, without the words `Circuit Error` in front.
 
 | Mistake | Message |
 | --- | --- |
@@ -153,6 +159,9 @@ A circuit is tied together by names, and a typing error in one of them breaks a 
 | A port that doesn't exist | `Element 'HIGH' (CMP_GT) has no input 'q'; its inputs are: a, b.` |
 | An unknown type | `Element 'HIGH': unknown type 'CMP_GREATER'. A custom node needs the board profile that describes it.` |
 | A property that doesn't exist | `Element 'OVERLOAD' (TON) has no property 'presett'; did you mean 'preset'?` |
+| A word that doesn't exist | `Element 'OVERLOAD', property 'rate': unknown word 'sllow'; use 'fast', 'medium', or 'slow'.` |
+| A number out of range | `Element 'OVERLOAD', property 'preset': -5 isn't possible. Use a number from 0 to 4294967295.` |
+| A place for a register | `Element 'LIMIT': a register has no 'address', because the compiler chooses its place. To find it from outside, give it an 'alias'.` |
 | An unknown variable | `Element 'OVERLOAD', property 'preset': undefined variable reference: NOWHERE.` |
 | Two nets into one input | `The input 'a' of the element 'HIGH' has two sources, 'AMPS' and 'STOP'.` |
 | An output pin for an input | `Element 'START': '%OUT0' isn't the address of a digital input. Write it like '%IN0'.` |

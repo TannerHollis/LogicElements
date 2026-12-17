@@ -9,8 +9,7 @@
     },
     {
       "name": "R1",
-      "type": "FLOATREGISTER",
-      "address": "%F0"
+      "type": "FLOATREGISTER"
     }
   ],
   "nets": [

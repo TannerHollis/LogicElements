@@ -58,19 +58,15 @@ The script `ch11_signals.py` gets the same from the runtime:
 LPF alpha 0.1: after 10 scans 0.6513, by hand 0.6513
 ```
 
-### Connect alpha
+### Set alpha
 
-> **Important:** Connect the input `alpha` of an `LPF` to a `CONSTANT`. The property `"alpha"` alone isn't enough in this version. An input that isn't connected reads 0, the runtime takes that 0 for $\alpha$, and the output stays at its first value forever. `DERIVATIVE` has the
-> same problem with its `alpha`.
-
-The following excerpt shows a filter that works:
+Most filters have a fixed $\alpha$. Write it as a property:
 
 ```json
-{ "name": "SMOOTH", "type": "LPF" },
-{ "name": "ALPHA",  "type": "CONSTANT", "dataType": "Float", "value": 0.1 }
+{ "name": "SMOOTH", "type": "LPF", "alpha": 0.1 }
 ```
 
-It also needs a net from `ALPHA` to the port `alpha` of `SMOOTH`.
+If $\alpha$ has to change while the circuit runs, connect a signal to the port `alpha`. The port then counts, and the property doesn't. `DERIVATIVE` works the same way. `WASHOUT` has only the property.
 
 ## Other filters
 
@@ -127,7 +123,7 @@ PID after 10.00 s: level  49.98, output  62.51
 ## What to remember
 
 - `TON` waits, `TOF` lingers, and `TP` gives a pulse of fixed length.
-- Connect `alpha` of a filter to a constant. On a `PID`, connect the setpoint to `a` and the measured value to `b`.
+- A filter takes `alpha` from its property, or from its port if a net goes there. On a `PID`, connect the setpoint to `a` and the measured value to `b`.
 - The window of an `RMS` has to hold whole periods. 60 Hz at 1000 scans per second doesn't work.
 
 Next, [Phasors and protection](12-protection.md) uses samples of an alternating current to decide when to trip a breaker.

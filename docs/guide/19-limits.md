@@ -30,10 +30,8 @@ The following problems were all seen in a run.
 
 | Problem | What to do | Details |
 | --- | --- | --- |
-| The property `alpha` of `LPF` and `DERIVATIVE` has no effect | Connect a constant to the port `alpha` | [Chapter 11](11-timers-and-control.md#filters) |
 | The port `out` of `PHASOR_3P` gives phase C | Use `phasor_a`, `phasor_b`, and `phasor_c` | [Elements](A-elements.md#phasors) |
 | A custom node with a number below 128 runs a built-in function. The profile for the STM32F401 has such numbers. | Use 128 to 255 | [Chapter 16](16-custom-nodes.md#describe) |
-| A register with `retentive` but without `id` isn't kept | Write the name as `name` and as `id` | [Chapter 14](14-storage-and-swaps.md#retained) |
 
 <a id="runtime"></a>
 

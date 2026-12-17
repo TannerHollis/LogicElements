@@ -46,8 +46,8 @@ The six suites cover the following:
 
 | Suite | Checks | What it covers |
 | --- | ---: | --- |
-| `CRuntimeTests` |  | Every instruction, loading, storage, packets, and the virtual machine |
-| `CompilerTests` | 119 | Compiling circuits, the optimizer, HDL blocks, and error messages |
+| `CRuntimeTests` | 1223 | Every instruction, loading, storage, packets, and the virtual machine |
+| `CompilerTests` | 124 | Compiling circuits, the optimizer, HDL blocks, and error messages |
 | `HostCommsTests` | 5 | Packets on the side of the computer |
 | `EventRecorderTests` | 2424 | Recording signals, from the circuit to the rows that the computer reads |
 | `SafeOutputsTests` | 82 | The safe values of outputs, after a stop, a failed scan, a load, and a swap |

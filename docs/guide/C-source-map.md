@@ -35,14 +35,14 @@ The following table counts all lines, with comments and blank lines. Documents a
 | Folder | What it is | Files | Lines |
 | --- | --- | ---: | ---: |
 | `src/runtime` | The runtime, in C | 43 | 15,900 |
-| `src/compiler` | The compiler, in C++ | 26 | 13,501 |
+| `src/compiler` | The compiler, in C++ | 26 | 13,653 |
 | `src/cli` | The command-line tool | 15 | 2,461 |
 | `src/hal`, `tools/sim` | The simulated board, and a small simulator | 2 | 567 |
 | `tools/compiler`, `tools/regen` | The Python interface, and helpers | 4 | 1,054 |
 | `ports` | Ports, and board profiles | 16 | 2,315 |
-| `examples` | An example with custom nodes | 5 | 495 |
-| `tests` | Tests and their circuits | 90 | 13,396 |
-| **All** | | **201** | **49,689** |
+| `examples` | An example with custom nodes | 5 | 494 |
+| `tests` | Tests and their circuits | 90 | 13,569 |
+| **All** | | **201** | **50,013** |
 
 <a id="runtime"></a>
 
@@ -73,10 +73,10 @@ The following headers are in `src/runtime/include`.
 | `le_opcodes.h` | 65 | Interface of the instructions |
 | `le_process_image.h` | 680 | Access to signals |
 | `le_ringbuf.h` | 169 | A ring buffer for received bytes |
-| `le_rt.h` | 114 | The workspace, and the time between two scans |
+| `le_rt.h` | 115 | The workspace, and the time between two scans |
 | `le_ser.h` | 152 | Numbers to bytes and back |
 | `le_storage.h` | 238 | Interface of the program slots |
-| `le_types.h` | 94 | Basic types, and the status codes |
+| `le_types.h` | 95 | Basic types, and the status codes |
 | `le_vm.h` | 436 | The virtual machine and its functions |
 
 The following files are in `src/runtime/src`.
@@ -93,10 +93,10 @@ The following files are in `src/runtime/src`.
 | `le_event_rec.c` | 459 | Records signals around a trigger |
 | `le_loader.c` | 1,370 | Checks a program, and loads it |
 | `le_nvram.c` | 928 | Retained values, with a journal for flash |
-| `le_opcodes.c` | 1,398 | Runs the instructions of one scan |
+| `le_opcodes.c` | 1,399 | Runs the instructions of one scan |
 | `le_process_image.c` | 646 | Cuts the workspace into regions |
 | `le_ringbuf.c` | 157 | The ring buffer |
-| `le_rt.c` | 113 | The shared workspace for states |
+| `le_rt.c` | 114 | The shared workspace for states |
 | `le_ser.c` | 161 | Numbers to bytes and back |
 | `le_storage.c` | 430 | Slots, uploads, selecting, and swapping |
 | `le_vm.c` | 608 | Scans, rates, aliases, and pulses |
@@ -112,17 +112,17 @@ The following files are in `src/compiler/src`.
 | `le_cb_ast.h` | 251 | The syntax tree of an HDL block |
 | `le_cb_lexer.h` | 283 | Splits the code of an HDL block into words |
 | `le_cb_parser.h` | 613 | Reads the code of an HDL block |
-| `le_circuit_check.cpp` | 517 | Looks up all names in a circuit, and reports the ones that don't exist |
+| `le_circuit_check.cpp` | 653 | Looks up all names in a circuit, and reports the ones that don't exist |
 | `le_code_block.cpp` | 1,622 | Turns an HDL block into elements |
 | `le_code_block.h` | 121 | Interface of the HDL compiler |
 | `le_compiler_c_api.cpp` | 228 | The C interface |
-| `le_compiler_core.cpp` | 4,249 | Most steps: variables, order, places, instructions, states, checks, and chunks |
+| `le_compiler_core.cpp` | 4,267 | Most steps: variables, order, places, instructions, states, checks, and chunks |
 | `le_compiler_core.h` | 364 | Interface of the compiler core |
 | `le_disasm_core.cpp` | 874 | Makes the listing |
 | `le_disasm_core.h` | 89 | Interface of the disassembler |
 | `le_element_registry.cpp` | 259 | The table of all element types |
 | `le_element_registry.h` | 140 | What the table says about each type |
-| `le_event_recorder.cpp` | 436 | Finds the signals to record, and writes the settings into the program |
+| `le_event_recorder.cpp` | 434 | Finds the signals to record, and writes the settings into the program |
 | `le_event_recorder.h` | 97 | Interface of it |
 | `le_formula.cpp` | 183 | Works out formulas |
 | `le_formula.h` | 33 | Interface of the formulas |
