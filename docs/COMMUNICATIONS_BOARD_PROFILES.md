@@ -37,6 +37,10 @@ LogicElements provides a low-overhead binary framing protocol:
 | `0xD1` | `LE_CMD_EVENT_DATA` | The same 9 bytes, followed by up to 119 bytes of the record |
 | `0x52` | `LE_CMD_ARM_EVENT` | Drop a completed record and wait for the next trigger — payload `[index:u8]`, `0xFF` for all levels |
 
+### Safe values of outputs
+
+Firmware that gives outputs their safe values when the program stops sets `LE_CAP_SAFE_OUTPUTS` (bit 9) in its feature flags. Other firmware accepts a program with safe values, but ignores them.
+
 ### Reading an event record
 
 A board that can record sets `LE_CAP_EVENT_REC` in its feature flags. Other firmware answers these commands with NACK `0xFF`.

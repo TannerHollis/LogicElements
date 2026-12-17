@@ -1617,6 +1617,24 @@ int CompilerCore::compile_ex(const std::string& circuit_json_str,
     std::map<uint16_t, int32_t> init_int_regs;
     std::map<uint16_t, std::pair<float, float>> init_cmplx_regs;
 
+    std::vector<le_safe_output_t> safe_outputs;
+    std::string safe_error;
+    auto add_safe_output = [&](const JsonValue& el, const char* key, const std::string& name, uint16_t addr) {
+        if (!el.contains(key)) return;
+        const double value = prop(el, key, 0.0);
+        le_safe_output_t e{};
+        e.address = addr;
+        if (LE_ADDR_IS_DOUT(addr)) {
+            if (value != 0.0 && value != 1.0) safe_error = "Output '" + name + "': 'safe_state' has to be 0 or 1.";
+            e.value = value != 0.0 ? 1u : 0u;
+        } else {
+            const float number = static_cast<float>(value);
+            if (!std::isfinite(number)) safe_error = "Output '" + name + "': 'safe_value' is not a number that fits.";
+            std::memcpy(&e.value, &number, sizeof(number));
+        }
+        safe_outputs.push_back(e);
+    };
+
     // Step 1: Discover inputs, outputs, user registers, constants
     for (const auto& el : elements) {
         if (!el.is_object()) continue;
@@ -1643,6 +1661,7 @@ int CompilerCore::compile_ex(const std::string& circuit_json_str,
                 addr = static_cast<uint16_t>(LE_REGION_DOUT | (auto_dout_idx++ & 0x0FFF));
             }
             dout_map[name] = addr;
+            add_safe_output(el, "safe_state", name, addr);
             element_outputs[name] = addr;
             output_drivers[addr].push_back(name);
         } else if (type == "BOOLREGISTER") {
@@ -1702,6 +1721,7 @@ int CompilerCore::compile_ex(const std::string& circuit_json_str,
             }
             uint16_t addr = static_cast<uint16_t>(LE_REGION_AOUT | (ch & 0x0FFF));
             aout_map[name] = addr;
+            add_safe_output(el, "safe_value", name, addr);
             element_outputs[name] = addr;
             output_drivers[addr].push_back(name);
         } else if (type == "CONSTANT") {
@@ -1747,6 +1767,13 @@ int CompilerCore::compile_ex(const std::string& circuit_json_str,
                 element_outputs[name] = b ? LE_CONST_TRUE : LE_CONST_FALSE;
             }
         }
+    }
+
+    if (!safe_error.empty()) {
+        out_result->success = 0;
+        out_result->error_message = (char*)std::malloc(safe_error.size() + 1);
+        std::strcpy(out_result->error_message, safe_error.c_str());
+        return -1;
     }
 
     // Check for duplicate drivers on same DOUT
@@ -4041,7 +4068,9 @@ if (type == "FREQ_EST") {
         size_t pbprp_size = bprp_chunk.size();
         std::vector<uint8_t> evrc_chunk;
         if (recorder.active()) evrc_chunk = recorder.serialize();
-        size_t max_chunked = total_bin_size + primg_size + pbprp_size + evrc_chunk.size() + 4096;
+        std::vector<uint8_t> safe_chunk(safe_outputs.size() * sizeof(le_safe_output_t));
+        if (!safe_outputs.empty()) std::memcpy(safe_chunk.data(), safe_outputs.data(), safe_chunk.size());
+        size_t max_chunked = total_bin_size + primg_size + pbprp_size + evrc_chunk.size() + safe_chunk.size() + 4096;
         std::vector<uint8_t> chunked_bin(max_chunked);
         size_t chunked_size = 0;
         le_rate_desc_t rate_desc;
@@ -4059,6 +4088,10 @@ if (type == "FREQ_EST") {
         if (cst == LE_OK && !evrc_chunk.empty()) {
             cst = le_loader_append_chunk(chunked_bin.data(), &chunked_size, max_chunked,
                                          LE_CHUNK_TAG_EVRC, evrc_chunk.data(), evrc_chunk.size());
+        }
+        if (cst == LE_OK && !safe_chunk.empty()) {
+            cst = le_loader_append_chunk(chunked_bin.data(), &chunked_size, max_chunked,
+                                         LE_CHUNK_TAG_SAFE, safe_chunk.data(), safe_chunk.size());
         }
         if (cst == LE_OK) {
             le_container_header_t* cont = reinterpret_cast<le_container_header_t*>(chunked_bin.data());

@@ -1071,6 +1071,7 @@ void test_board_capabilities_query(void)
     TEST_ASSERT(caps.firmware_major == 1 && caps.firmware_minor == 0, "Reported firmware version is v1.0");
     TEST_ASSERT(strcmp(caps.platform_name, "Simulator / Desktop") == 0, "Reported platform name matches HAL");
     TEST_ASSERT(caps.max_digital_in == LE_MAX_DIGITAL_IN, "Max DIN matches configuration");
+    TEST_ASSERT((caps.feature_flags & LE_CAP_SAFE_OUTPUTS) != 0, "Says that outputs have safe values");
     TEST_ASSERT(caps.max_digital_out == LE_MAX_DIGITAL_OUT, "Max DOUT matches configuration");
     TEST_ASSERT(caps.max_analog_in == LE_MAX_ANALOG_IN, "Max AIN matches configuration");
     TEST_ASSERT(caps.max_bool_regs == 0, "Max Bool Regs reports 0 (dynamic workspace allocation)");

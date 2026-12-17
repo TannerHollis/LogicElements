@@ -642,6 +642,8 @@ std::string disassemble_binary(const uint8_t* bin_data, size_t bin_len, int user
     const uint8_t* p_sign = nullptr;
     uint32_t sign_len = 0;
     le_event_rec_cfg_t recorder{};
+    const uint8_t* p_safe = nullptr;
+    size_t safe_len = 0;
 
     if (magic == LE_BIN_MAGIC) {
         le_chunked_view_t view;
@@ -670,6 +672,8 @@ std::string disassemble_binary(const uint8_t* bin_data, size_t bin_len, int user
         p_rate = view.rate;
         p_sign = view.sign;
         sign_len = view.sign_len;
+        p_safe = view.safe;
+        safe_len = view.safe_len;
         if (view.evrc) le_event_rec_parse_chunk(view.evrc, (size_t)view.evrc_len, &recorder);
         if (view.blck && view.blck_bytes > 0) {
             size_t boff = 0;
@@ -759,6 +763,20 @@ std::string disassemble_binary(const uint8_t* bin_data, size_t bin_len, int user
             << "  Signals:";
         for (int c = 0; c < lvl.channel_count; c++) out << " " << address(lvl.channels[c]);
         out << "\n";
+    }
+
+    for (size_t off = 0; off + sizeof(le_safe_output_t) <= safe_len; off += sizeof(le_safe_output_t)) {
+        le_safe_output_t e;
+        std::memcpy(&e, p_safe + off, sizeof(e));
+        out << (off == 0 ? "Safe Outputs:        " : "                     ")
+            << format_address(e.address, user_bool_count, user_float_count, user_int_count) << " = ";
+        if (LE_ADDR_IS_AOUT(e.address)) {
+            float value;
+            std::memcpy(&value, &e.value, sizeof(value));
+            out << value << "\n";
+        } else {
+            out << (e.value ? "on" : "off") << "\n";
+        }
     }
 
     if (p_sign && sign_len >= 64) {

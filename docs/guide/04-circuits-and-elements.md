@@ -63,6 +63,20 @@ If the [profile of your board](06-compiler.md#profile) gives its pins names, you
 
 Pins are the only signals that you place yourself. The compiler finds a place in memory for all others, and [chapter 8](08-scan-cycle.md#image) shows where they go.
 
+<a id="safe"></a>
+
+### Choose a safe value for an output
+
+An output can also say which value it takes when the program isn't in control. Use `safe_state` for a digital output, and `safe_value` for an analog one:
+
+```json
+{ "name": "BRAKE", "type": "DIGITALOUTPUT", "address": "%OUT1", "safe_state": 1 }
+```
+
+The brake engages when somebody stops the program, and after a scan that failed. The next good scan gives control back to the circuit. An output without a safe value keeps its last value.
+
+> **Important:** A safe value needs a board that still works. If the board loses power, hangs, or restarts, only your hardware decides what the pin does. Read [Before you trust a program](19-limits.md#checklist).
+
 ## Nets
 
 A net connects one output to one or more inputs. Both ends name an element and a port. Most elements have one output, `out`, and inputs called `in`, or `a` and `b`.

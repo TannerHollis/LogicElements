@@ -300,7 +300,7 @@ The compiler ingests standard circuit JSON containing `name`, optional `board_pr
 | Type Name | Category | Inputs | Outputs | Required properties |
 | :--- | :--- | :--- | :--- | :--- |
 | `DIGITALINPUT` | I/O | None | `out` | `address` (`%IN0..%INn`) or a pin name of the board profile |
-| `DIGITALOUTPUT` | I/O | `in` | None | `address` (`%OUT0..%OUTn`) or a pin name of the board profile |
+| `DIGITALOUTPUT` | I/O | `in` | None | `address` (`%OUT0..%OUTn`) or a pin name of the board profile, optional `safe_state` (0 or 1) |
 | `ANALOGINPUT` | I/O | None | `val` / `out` | `channel`, optional `raw_min`, `raw_max`, `scale_min`, `scale_max` |
 | `BOOLREGISTER` | Storage | `in` | `out` | `address` (`%B0..%Bn`) or mapped alias |
 | `FLOATREGISTER` | Storage | `in` | `out` | `address` (`%F0..%Fn`) or mapped alias, optional `units` |
@@ -874,6 +874,18 @@ Each level record is followed directly by its `channel_count` process image addr
 | `0x0A` | `channel_count` | `uint16_t` | Number of channel addresses (up to 16). |
 
 The loader puts the samples at the end of the RAM workspace, and returns `LE_ERR_CAPACITY` if they don't fit next to the program.
+
+### Safe values of outputs (`SAFE` Chunk Payload)
+
+Circuits with a `safe_state` or `safe_value` on an output carry these values in a `'SAFE'` chunk, as a list of 8-byte records:
+
+| Offset | Field | Type | Description |
+| :--- | :--- | :--- | :--- |
+| `0x00` | `address` | `uint16_t` | Address of a digital or analog output. |
+| `0x02` | `reserved` | `uint16_t` | Reserved (`0`). |
+| `0x04` | `value` | `uint32_t` | `0` or `1` for a digital output, the bits of a float for an analog one. |
+
+The loader copies the values into the virtual machine, and refuses a chunk with an address that isn't an output of the program. Firmware from before this chunk skips it, so check `LE_CAP_SAFE_OUTPUTS` in the feature flags of the board.
 
 ### Cryptographic authentication descriptor (`SIGN` Chunk Payload, 64 Bytes)
 
