@@ -76,6 +76,18 @@ typedef struct {
     uint32_t                  init_state_len;    /**< Bytes at init_state. */
     uint32_t                  regs_len;          /**< Bytes of the register arena (0 = no program loaded by the loader). */
 
+    /* Safe values of the outputs, copied from the SAFE chunk. They have to be there even
+     * while the .lebin in flash is being replaced. */
+    uint8_t                   safe_dout_set[(LE_MAX_DIGITAL_OUT + 7) / 8];  /**< Digital outputs with a safe value. */
+    uint8_t                   safe_dout[(LE_MAX_DIGITAL_OUT + 7) / 8];      /**< Their safe values. */
+    uint8_t                   held_dout[(LE_MAX_DIGITAL_OUT + 7) / 8];      /**< What the program had written. */
+#if LE_ENABLE_ANALOG
+    uint8_t                   safe_aout_set[(LE_MAX_ANALOG_OUT + 7) / 8];   /**< Analog outputs with a safe value. */
+    float                     safe_aout[LE_MAX_ANALOG_OUT];                 /**< Their safe values. */
+    float                     held_aout[LE_MAX_ANALOG_OUT];                 /**< What the program had written. */
+#endif
+    bool                      safe_active;       /**< Outputs have their safe values now. */
+
 #if LE_ENABLE_EVENT_REC
     le_event_rec_t            event_rec;         /**< Waveform recorder. Its samples live at the end of ram_workspace. */
 #endif
@@ -162,15 +174,42 @@ void le_vm_start(le_vm_t* vm);
 /**
  * @brief Pauses instruction execution in the virtual machine.
  *
+ * Outputs with a safe value take it, see @ref le_vm_apply_safe_outputs. All others keep their last value.
+ *
  * @param vm Pointer to the virtual machine instance.
  */
 void le_vm_stop(le_vm_t* vm);
 
 /**
+ * @brief Gives all outputs with a safe value that value, in the process image.
+ *
+ * The runtime calls this when the program stops, after each failed scan, and after a load or a reset
+ * while the program is stopped. Call it yourself before you stop calling @ref le_vm_step. The port
+ * still has to write the outputs to the pins.
+ *
+ * The next scan first gets back the values that the program had written, so a circuit that reads its
+ * own outputs doesn't mistake a safe value for one of them.
+ *
+ * @param vm Pointer to the virtual machine instance.
+ */
+void le_vm_apply_safe_outputs(le_vm_t* vm);
+
+/**
+ * @brief Sets the safe values of the outputs. The loader calls this with the SAFE chunk.
+ *
+ * @param vm Pointer to the virtual machine instance, with its process image bound.
+ * @param entries List of @ref le_safe_output_t. It is copied, and needs no alignment.
+ * @param bytes Length of the list in bytes. 0 removes all safe values.
+ * @return LE_OK, LE_ERR_INVALID_HEADER if the length is wrong, or LE_ERR_OUT_OF_BOUNDS for an address that isn't an output.
+ */
+le_status_t le_vm_set_safe_outputs(le_vm_t* vm, const uint8_t* entries, uint32_t bytes);
+
+/**
  * @brief Starts the loaded program over from its initial values.
  *
  * Copies the initial register and state images of the program back, so that
- * constants, presets, and gains are there for the next scan. Outputs go off,
+ * constants, presets, and gains are there for the next scan. Outputs go off, or to their
+ * safe values if the program is stopped,
  * timers and counters start over, and pending pulses end. The event recorder drops its
  * records and waits for the next trigger. The scan rate and the
  * running flag stay as they are. Retained registers get their initial values too.

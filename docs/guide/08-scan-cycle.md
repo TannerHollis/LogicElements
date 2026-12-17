@@ -116,7 +116,9 @@ while (1) {
 
 `le_vm_scan_due` says whether the next period has begun. It counts from the time when the last scan was *due* and not from when it ran, so small delays don't add up.
 
-The result of `le_vm_step_us` matters. If it isn't `LE_OK`, the scan stopped halfway, and the outputs are a mix of old and new values.
+The result of `le_vm_step_us` matters. If it isn't `LE_OK`, the scan stopped halfway. Outputs with a [safe value](04-circuits-and-elements.md#safe) have taken it. The others are a mix of old and new values.
+
+The loop also writes the outputs while the program is stopped. Keep it that way, because that's how the safe values reach the pins.
 
 > **Caution:** The loop in this example, like the ones in the older documents, ignores the result of `le_vm_step_us`. In firmware that controls something real, check it, and call `le_port_deenergize_outputs` if the scan failed.
 

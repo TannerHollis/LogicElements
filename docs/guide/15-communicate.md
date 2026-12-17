@@ -179,6 +179,8 @@ status of the next scan: 0
 
 > **Caution:** Reset doesn't stop the program. If it was running, the next scan works with the inputs again, and may turn outputs on. To keep the outputs off, stop the program first.
 
+After a stop, outputs with a [safe value](04-circuits-and-elements.md#safe) take it, and all others keep their last value. Boards that can do this set bit 9 of the feature flags in the answer to `GET_CAPS`. Older firmware ignores safe values.
+
 <a id="terminal"></a>
 
 ## The terminal

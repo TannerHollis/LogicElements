@@ -48,10 +48,10 @@ const char* const REMARKS = "description comment comments label notes note title
 
 const ElementNames NAMES[] = {
     {"DIGITALINPUT", "", "in"},
-    {"DIGITALOUTPUT", "", "", "", "", true, Inputs::Any},
+    {"DIGITALOUTPUT", "", "", "safe_state", "", true, Inputs::Any},
     {"BOOLREGISTER LE_NODE_DIGITAL", "", "", "", "value", true, Inputs::Any},
     {"ANALOGINPUT", "", "in raw scaled", "channel raw_min raw_max scale_min scale_max", "mode clamp units"},
-    {"ANALOGOUTPUT", "", "", "channel", "", true, Inputs::Any},
+    {"ANALOGOUTPUT", "", "", "channel safe_value", "", true, Inputs::Any},
     {"INTREGISTER FLOATREGISTER", "", "", "value", "", true, Inputs::Any},
     {"COMPLEXREGISTER", "", "", "value real imag", "", true, Inputs::Any},
     {"CONSTANT", "", "", "", "value"},

@@ -161,6 +161,10 @@ le_status_t le_loader_parse_chunks(const uint8_t* buffer, size_t size, le_chunke
                 out_view->evrc = payload;
                 out_view->evrc_len = chk->length;
                 break;
+            case LE_CHUNK_TAG_SAFE:
+                out_view->safe = payload;
+                out_view->safe_len = chk->length;
+                break;
 #if LE_ENABLE_CRYPTO
             case LE_CHUNK_TAG_SIGN:
                 out_view->sign = payload;
@@ -225,6 +229,18 @@ le_status_t le_loader_validate_signed(const uint8_t* buffer, size_t size,
             (view.rimg && view.rimg_len > (uint32_t)le_process_image_regs_len(header)))
         {
             return LE_ERR_CAPACITY;
+        }
+
+        if (view.safe_len % sizeof(le_safe_output_t) != 0) return LE_ERR_INVALID_HEADER;
+        for (uint32_t off = 0; off < view.safe_len; off += sizeof(le_safe_output_t)) {
+            le_safe_output_t e;
+            memcpy(&e, view.safe + off, sizeof(e));
+            uint16_t idx = e.address & LE_ADDR_INDEX_MASK;
+            bool known = LE_ADDR_IS_DOUT(e.address) && idx < header->digital_out_count;
+#if LE_ENABLE_ANALOG
+            known = known || (LE_ADDR_IS_AOUT(e.address) && idx < header->analog_out_count);
+#endif
+            if (!known) return LE_ERR_OUT_OF_BOUNDS;
         }
 
 #if LE_ENABLE_EVENT_REC
@@ -297,6 +313,7 @@ le_status_t le_loader_load_signed(le_vm_t* vm, const uint8_t* buffer, size_t siz
     status = le_process_image_bind(&vm->image, (uint8_t*)vm->ram_workspace,
                                    LE_RAM_WORKSPACE_BYTES, header, &regs_len);
     if (status != LE_OK) return status;
+    memset(vm->ram_workspace, 0, regs_len); /* nothing of the previous program may stay */
 
     if (view.rimg && view.rimg_len > 0) {
         size_t copy_len = (view.rimg_len < regs_len) ? (size_t)view.rimg_len : (size_t)regs_len;
@@ -304,6 +321,9 @@ le_status_t le_loader_load_signed(le_vm_t* vm, const uint8_t* buffer, size_t siz
         vm->init_regs = view.rimg;
         vm->init_regs_len = (uint32_t)copy_len;
     }
+
+    status = le_vm_set_safe_outputs(vm, view.safe, view.safe_len);
+    if (status != LE_OK) return status;
 
     uint32_t record_bytes = 0;
 #if LE_ENABLE_EVENT_REC
@@ -417,6 +437,7 @@ le_status_t le_loader_load_signed(le_vm_t* vm, const uint8_t* buffer, size_t siz
     if (view.container->flags & LE_FLAG_AUTOSTART) {
         le_vm_start(vm);
     }
+    if (!vm->running) le_vm_apply_safe_outputs(vm);
     return LE_OK;
 }
 
@@ -435,6 +456,8 @@ le_status_t le_loader_load_micro(le_vm_t* vm, const uint8_t* buffer, size_t size
     uint32_t rimg_len = 0;
     const uint8_t* bprp = NULL;
     uint32_t bprp_len = 0;
+    const uint8_t* safe = NULL;
+    uint32_t safe_len = 0;
 
     size_t off = sizeof(le_container_header_t);
     while (off + sizeof(le_chunk_header_t) <= size && off + sizeof(le_chunk_header_t) <= (size_t)cont->total_size) {
@@ -452,6 +475,9 @@ le_status_t le_loader_load_micro(le_vm_t* vm, const uint8_t* buffer, size_t size
         } else if (chk->tag == LE_CHUNK_TAG_BPRP) {
             bprp = (const uint8_t*)(buffer + off);
             bprp_len = chk->length;
+        } else if (chk->tag == LE_CHUNK_TAG_SAFE) {
+            safe = (const uint8_t*)(buffer + off);
+            safe_len = chk->length;
         }
         off += chk->length;
     }
@@ -469,6 +495,7 @@ le_status_t le_loader_load_micro(le_vm_t* vm, const uint8_t* buffer, size_t size
     status = le_process_image_bind(&vm->image, (uint8_t*)vm->ram_workspace,
                                    LE_RAM_WORKSPACE_BYTES, head, &regs_len);
     if (status != LE_OK) return status;
+    memset(vm->ram_workspace, 0, regs_len); /* nothing of the previous program may stay */
 
     if (rimg && rimg_len > 0) {
         size_t copy_len = (rimg_len < regs_len) ? (size_t)rimg_len : (size_t)regs_len;
@@ -477,6 +504,9 @@ le_status_t le_loader_load_micro(le_vm_t* vm, const uint8_t* buffer, size_t size
         vm->init_regs_len = (uint32_t)copy_len;
     }
     vm->regs_len = regs_len;
+
+    status = le_vm_set_safe_outputs(vm, safe, safe_len);
+    if (status != LE_OK) return status;
 
     if (bprp && bprp_len > 0) {
         le_board_prop_set_active_chunk(bprp, bprp_len);
@@ -487,6 +517,7 @@ le_status_t le_loader_load_micro(le_vm_t* vm, const uint8_t* buffer, size_t size
     if (cont->flags & LE_FLAG_AUTOSTART) {
         le_vm_start(vm);
     }
+    if (!vm->running) le_vm_apply_safe_outputs(vm);
     return LE_OK;
 }
 
@@ -1333,6 +1364,7 @@ le_status_t le_loader_swap_online(le_vm_t* vm, const uint8_t* buffer, size_t siz
     if (was_running) {
         le_vm_start(vm);
     }
+    if (!vm->running) le_vm_apply_safe_outputs(vm); /* step 4 brought the outputs of the old program back */
 
     return LE_OK;
 }

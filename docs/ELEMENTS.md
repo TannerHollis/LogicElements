@@ -154,7 +154,7 @@ address that consumer elements reference.
 ### `DIGITALOUTPUT`
 A physical digital output pin. Lowers to a `MOVE` from its source.
 
-- Properties: `address` (`%Q0`, `%Q1`, ...).
+- Properties: `address` (`%Q0`, `%Q1`, ...), and optionally `safe_state` (0 or 1): the value that the output takes when the program stops or a scan fails. Without it, the output keeps its last value.
 - Input port: `in`.
 
 ```json
@@ -225,7 +225,7 @@ An analog input channel (`AIN`). In **raw** mode produces no instruction. In
 ### `ANALOGOUTPUT`
 An analog output channel (`%AOUT`). Directs an internal float signal to a physical DAC output channel.
 
-- Properties: `channel` (DAC channel index, e.g. `0`).
+- Properties: `channel` (DAC channel index, e.g. `0`), and optionally `safe_value`: the value that the output takes when the program stops or a scan fails. Without it, the output keeps its last value.
 - Input: `in` (float signal).
 - Lowers to a `MOVE_F` instruction (or is coalesced by the optimizer) writing directly to `%AOUT[channel]`.
 

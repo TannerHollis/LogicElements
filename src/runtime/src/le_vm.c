@@ -4,6 +4,7 @@
  */
 
 #include "le_vm.h"
+#include "le_binary.h"
 #include "le_opcodes.h"
 #include "le_rt.h"
 #include "le_hal.h"
@@ -25,6 +26,15 @@ le_status_t le_vm_init(le_vm_t* vm)
     return LE_OK;
 }
 
+static void le_vm_clear_safe_outputs(le_vm_t* vm)
+{
+    memset(vm->safe_dout_set, 0, sizeof(vm->safe_dout_set));
+#if LE_ENABLE_ANALOG
+    memset(vm->safe_aout_set, 0, sizeof(vm->safe_aout_set));
+#endif
+    vm->safe_active = false;
+}
+
 le_status_t le_vm_load_program(le_vm_t* vm, const le_instruction_t* instructions, uint16_t count)
 {
     if (!vm) return LE_ERR_NULL_PTR;
@@ -37,6 +47,7 @@ le_status_t le_vm_load_program(le_vm_t* vm, const le_instruction_t* instructions
     vm->init_state = NULL;
     vm->init_state_len = 0;
     vm->regs_len = 0;
+    le_vm_clear_safe_outputs(vm);
     return LE_OK;
 }
 
@@ -66,6 +77,92 @@ static le_status_t le_vm_run_group(le_vm_t* vm, uint16_t first, uint16_t end, ui
     if (div > 1) le_rt_set_scan_dt(dt);
     if (first > 0) g_last_exec_pc = (uint16_t)(g_last_exec_pc + first); /* diagnostics count from the program start */
     return status;
+}
+
+/* ========================================================================== */
+/* Safe values of outputs                                                     */
+/* ========================================================================== */
+
+le_status_t le_vm_set_safe_outputs(le_vm_t* vm, const uint8_t* entries, uint32_t bytes)
+{
+    if (!vm || (!entries && bytes > 0)) return LE_ERR_NULL_PTR;
+    le_vm_clear_safe_outputs(vm);
+    if (bytes % sizeof(le_safe_output_t) != 0) return LE_ERR_INVALID_HEADER;
+
+    for (uint32_t off = 0; off < bytes; off += sizeof(le_safe_output_t)) {
+        le_safe_output_t e;
+        memcpy(&e, entries + off, sizeof(e));
+        uint16_t idx = e.address & LE_ADDR_INDEX_MASK;
+        uint8_t mask = (uint8_t)(1U << (idx % 8));
+        if (LE_ADDR_IS_DOUT(e.address) && idx < vm->image.dout_count && idx < LE_MAX_DIGITAL_OUT) {
+            vm->safe_dout_set[idx / 8] |= mask;
+            if (e.value) vm->safe_dout[idx / 8] |= mask;
+            else vm->safe_dout[idx / 8] &= (uint8_t)~mask;
+#if LE_ENABLE_ANALOG
+        } else if (LE_ADDR_IS_AOUT(e.address) && idx < vm->image.aout_count && idx < LE_MAX_ANALOG_OUT) {
+            vm->safe_aout_set[idx / 8] |= mask;
+            memcpy(&vm->safe_aout[idx], &e.value, sizeof(float));
+#endif
+        } else {
+            le_vm_clear_safe_outputs(vm);
+            return LE_ERR_OUT_OF_BOUNDS;
+        }
+    }
+    return LE_OK;
+}
+
+void le_vm_apply_safe_outputs(le_vm_t* vm)
+{
+    if (!vm || !vm->image.regs) return;
+
+    /* The end of a pulse would switch an output off that has to stay on. */
+    for (uint8_t i = 0; i < LE_MAX_PULSES; i++) {
+        uint16_t idx = vm->pulses[i].addr & LE_ADDR_INDEX_MASK;
+        if (!vm->pulses[i].active || !LE_ADDR_IS_DOUT(vm->pulses[i].addr) || idx >= LE_MAX_DIGITAL_OUT) continue;
+        if (!(vm->safe_dout_set[idx / 8] & (1U << (idx % 8)))) continue;
+        vm->pulses[i].active = false;
+        vm->pulses[i].clear_after_ms = 0;
+        if (vm->pulse_count > 0) vm->pulse_count--;
+    }
+
+    for (uint16_t i = 0; i < vm->image.dout_count && i < LE_MAX_DIGITAL_OUT; i++) {
+        uint8_t mask = (uint8_t)(1U << (i % 8));
+        if (!(vm->safe_dout_set[i / 8] & mask)) continue;
+        if (!vm->safe_active) {
+            if (le_process_image_get_bool(&vm->image, LE_ADDR_MAKE_DOUT(i))) vm->held_dout[i / 8] |= mask;
+            else vm->held_dout[i / 8] &= (uint8_t)~mask;
+        }
+        le_process_image_set_bool(&vm->image, LE_ADDR_MAKE_DOUT(i), (vm->safe_dout[i / 8] & mask) != 0);
+    }
+#if LE_ENABLE_ANALOG
+    for (uint16_t i = 0; i < vm->image.aout_count && i < LE_MAX_ANALOG_OUT; i++) {
+        if (!(vm->safe_aout_set[i / 8] & (1U << (i % 8)))) continue;
+        if (!vm->safe_active) vm->held_aout[i] = le_pi_get_aout(&vm->image, i);
+        le_pi_set_aout(&vm->image, i, vm->safe_aout[i]);
+    }
+#endif
+    vm->safe_active = true;
+}
+
+/** @brief Gives the program back what it had written, except where someone forced another value since. */
+static void le_vm_release_safe_outputs(le_vm_t* vm)
+{
+    if (!vm->safe_active) return;
+    vm->safe_active = false;
+    for (uint16_t i = 0; i < vm->image.dout_count && i < LE_MAX_DIGITAL_OUT; i++) {
+        uint8_t mask = (uint8_t)(1U << (i % 8));
+        if (!(vm->safe_dout_set[i / 8] & mask)) continue;
+        bool safe = (vm->safe_dout[i / 8] & mask) != 0;
+        if (le_process_image_get_bool(&vm->image, LE_ADDR_MAKE_DOUT(i)) == safe) {
+            le_process_image_set_bool(&vm->image, LE_ADDR_MAKE_DOUT(i), (vm->held_dout[i / 8] & mask) != 0);
+        }
+    }
+#if LE_ENABLE_ANALOG
+    for (uint16_t i = 0; i < vm->image.aout_count && i < LE_MAX_ANALOG_OUT; i++) {
+        if (!(vm->safe_aout_set[i / 8] & (1U << (i % 8)))) continue;
+        if (le_pi_get_aout(&vm->image, i) == vm->safe_aout[i]) le_pi_set_aout(&vm->image, i, vm->held_aout[i]);
+    }
+#endif
 }
 
 le_status_t le_vm_step_us(le_vm_t* vm, uint32_t now_us)
@@ -117,6 +214,7 @@ le_status_t le_vm_step_us(le_vm_t* vm, uint32_t now_us)
     if (!vm->running || !vm->instructions || vm->instruction_count == 0) {
         return LE_OK;
     }
+    le_vm_release_safe_outputs(vm);
 
     /* Multi-rate domain prescaling (Phase 4.2): each group has its own divisor. */
     le_status_t status;
@@ -133,6 +231,8 @@ le_status_t le_vm_step_us(le_vm_t* vm, uint32_t now_us)
     }
     vm->last_step_status = status;
     if (status != LE_OK) {
+        /* The scan ended halfway. Don't leave a mix of old and new values on the pins. */
+        le_vm_apply_safe_outputs(vm);
         return status;
     }
 
@@ -241,7 +341,9 @@ void le_vm_start(le_vm_t* vm)
 
 void le_vm_stop(le_vm_t* vm)
 {
-    if (vm) vm->running = false;
+    if (!vm) return;
+    vm->running = false;
+    le_vm_apply_safe_outputs(vm);
 }
 
 void le_vm_reset(le_vm_t* vm)
@@ -272,6 +374,8 @@ void le_vm_reset(le_vm_t* vm)
     vm->scan_granted = 0;
     vm->observed_worst_us = 0;
     vm->scan_overruns = 0;
+    vm->safe_active = false; /* the program starts over, so what it had written is gone */
+    if (!vm->running) le_vm_apply_safe_outputs(vm);
 }
 
 /* ========================================================================== */

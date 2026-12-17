@@ -61,7 +61,7 @@ static const le_hal_t s_hal = {
 };
 ```
 
-Besides the table, the main loop needs `le_port_read_inputs` and `le_port_write_outputs`, which copy all pins at once. `le_port_deenergize_outputs` turns everything off, for use after a fault.
+Besides the table, the main loop needs `le_port_read_inputs` and `le_port_write_outputs`, which copy all pins at once. `le_port_deenergize_outputs` turns everything off, for use after a fault. Keep writing the outputs while the program is stopped, so that the [safe values](04-circuits-and-elements.md#safe) reach the pins.
 
 <a id="order"></a>
 
