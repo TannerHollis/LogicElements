@@ -1,0 +1,32 @@
+{
+  "name": "Pump",
+  "scan_rate_hz": 100,
+  "variables": { "TRIP_DELAY_S": 2.0 },
+  "elements": [
+    { "name": "START",    "type": "DIGITALINPUT", "address": "%I0" },
+    { "name": "STOP",     "type": "DIGITALINPUT", "address": "%I1" },
+    { "name": "AMPS",     "type": "ANALOGINPUT", "channel": 0, "mode": "scaled",
+      "raw_min": 0, "raw_max": 4095, "scale_min": 0.0, "scale_max": 200.0 },
+    { "name": "MAX_AMPS", "type": "CONSTANT", "dataType": "Float", "value": 120.0 },
+    { "name": "HIGH",     "type": "CMP_GT" },
+    { "name": "OVERLOAD", "type": "TON", "preset": "%TRIP_DELAY_S% * 1000" },
+    { "name": "HALT",     "type": "OR" },
+    { "name": "RUN",      "type": "RS" },
+    { "name": "ALARM",    "type": "SR" },
+    { "name": "PUMP",     "type": "DIGITALOUTPUT", "address": "%Q0" },
+    { "name": "LAMP",     "type": "DIGITALOUTPUT", "address": "%Q1" }
+  ],
+  "nets": [
+    { "output": { "name": "AMPS", "port": "out" },     "inputs": [ { "name": "HIGH", "port": "a" } ] },
+    { "output": { "name": "MAX_AMPS", "port": "out" }, "inputs": [ { "name": "HIGH", "port": "b" } ] },
+    { "output": { "name": "HIGH", "port": "out" },     "inputs": [ { "name": "OVERLOAD", "port": "in" } ] },
+    { "output": { "name": "STOP", "port": "out" },     "inputs": [ { "name": "HALT", "port": "a" } ] },
+    { "output": { "name": "OVERLOAD", "port": "out" }, "inputs": [ { "name": "HALT", "port": "b" },
+                                                                   { "name": "ALARM", "port": "set" } ] },
+    { "output": { "name": "START", "port": "out" },    "inputs": [ { "name": "RUN", "port": "set" },
+                                                                   { "name": "ALARM", "port": "reset" } ] },
+    { "output": { "name": "HALT", "port": "out" },     "inputs": [ { "name": "RUN", "port": "reset" } ] },
+    { "output": { "name": "RUN", "port": "out" },      "inputs": [ { "name": "PUMP", "port": "in" } ] },
+    { "output": { "name": "ALARM", "port": "out" },    "inputs": [ { "name": "LAMP", "port": "in" } ] }
+  ]
+}

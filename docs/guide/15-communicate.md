@@ -1,0 +1,155 @@
+# Communicate with a board
+
+A board without a screen needs a way to talk. LogicElements offers two over the same serial port: packets for programs, and a text terminal for people. This chapter describes both, and what they don't protect.
+
+> **In this chapter:** You learn the following:
+>
+> - How a packet is built.
+> - How an upload works, and why it fails.
+> - What anyone with access to the port can do.
+
+## Use the command-line tool
+
+For daily work, you don't need to know the packets. The following commands upload a program and start it, show the inputs and outputs as they change, and open the terminal:
+
+```powershell
+build/guide/tools/le.exe upload build/pump.lebin -p COM3 -s 1 -r
+```
+
+```powershell
+build/guide/tools/le.exe monitor -p COM3
+```
+
+```powershell
+build/guide/tools/le.exe term -p COM3
+```
+
+[Commands](B-commands.md) lists all options.
+
+> **Note:** `le monitor` expects a program that was compiled with the profile of the connected board. Without one, a program reserves only the pins that it uses, and the monitor then shows the outputs in the wrong place.
+
+<a id="packet"></a>
+
+## A packet
+
+Both directions use the same form. The following figure shows the shortest packet, a `PING`.
+
+![A packet: start byte AA, command, sequence number, length in two bytes, payload, and CRC-16 in two bytes.](figures/15-frame.svg "A packet, and the bytes of a PING")
+
+The *sequence* is a number that you choose, and that the answer repeats. The CRC covers everything from the command to the end of the payload. It starts with `0xFFFF` and uses the polynomial `0x1021`. All numbers have their low byte first.
+
+The following function builds any packet:
+
+```python
+def packet(command: int, payload: bytes = b"", sequence: int = 1) -> bytes:
+    body = struct.pack("<BBH", command, sequence, len(payload)) + payload
+    return b"\xAA" + body + struct.pack("<H", crc16(body))
+```
+
+It comes from `ch15_packets.py`, which talks to a simulated board. The board runs the real C code, and only its serial port is a buffer.
+
+## Commands
+
+The following table lists the commands. The board answers with data, with `ACK` (`0x80`), or with `NACK` (`0x8F`) and an error number.
+
+| Code | Name | Payload | Answer |
+| --- | --- | --- | --- |
+| `0x01` | `PING` | | `0x81`, a short status |
+| `0x02` | `GET_CAPS` | | `0x82`, limits and name of the board |
+| `0x03` | `GET_CUSTOM_NODES` | | `0x83`, JSON |
+| `0x10` | `PROG_BEGIN` | Size (4 bytes), slot (1) | `ACK` |
+| `0x11` | `PROG_CHUNK` | Offset (2), data | `ACK` |
+| `0x12` | `PROG_END` | | `ACK` with the slot |
+| `0x15` | `SELECT_SLOT` | Slot (1) | `ACK` with the slot |
+| `0x20` | `GET_IMAGE` | | `0xA0`, the process image |
+| `0x30` | `CONTROL` | 1 to start, 2 to stop, 3 to reset | `ACK` |
+| `0x40` | `FORCE_IO` | Address (2), value (1) | `ACK` |
+| `0x41` | `PULSE` | Address (2), milliseconds (4) | `ACK` |
+| `0x42` | `GET_TIMING` | | `0xA0`, the period and the estimated time of a scan |
+
+<a id="upload"></a>
+
+## An upload
+
+The following figure shows the packets of an upload.
+
+![The computer sends begin, chunks, end, and select, and the board acknowledges each one.](figures/15-upload.svg "The packets of an upload")
+
+The script first tries two uploads that have to fail, and then one that works. It prints the name and the payload of each answer:
+
+```output
+PING                               PONG  00 0d 40 40 00 00 00 00
+CAPS: Simulator / Desktop, 2048 bytes of workspace, 3 slots of 2048 bytes, active slot 0
+Upload to the active slot 0        NACK  06
+Upload a damaged file to slot 1    NACK  05 04
+Upload the pump to slot 1          ACK   01
+Select slot 1                      ACK   01
+Start                              ACK   00
+Force START on                     ACK   00
+Read the image                     IMAGE 15
+inputs [1, 0], outputs [1, 0]
+```
+
+The first byte after `NACK` is the reason. The following table lists them.
+
+| Code | Reason |
+| --- | --- |
+| 1 | Too large, or the packet is malformed |
+| 2 | The chunk is outside the program |
+| 3 | No upload has begun |
+| 4 | Data is missing |
+| 5 | The [loader](09-program-file.md#checks) refused the program. The next byte is its status without the sign, here 4 for a wrong checksum. |
+| 6 | The slot is active |
+| 7 | There is no such slot |
+| `0xFF` | Unknown command |
+
+### Worked example: read the process image
+
+The answer to `GET_IMAGE` starts with one bit per input, followed by one bit per output. The pump has two of each, so one byte holds them all. The byte is `0x15`, or `00010101` in binary. Read from the right:
+
+- Bits 0 and 1 are the inputs: START is 1, and STOP is 0.
+- Bits 2 and 3 are the outputs: PUMP is 1, and LAMP is 0.
+- Bit 4 is `%B0`, the latch `RUN`, which is 1.
+
+The script prints the same: `inputs [1, 0], outputs [1, 0]`.
+
+## Reset
+
+> **Caution:** Don't use *reset* to start a program over. It clears the memory, but doesn't load the program again. Every scan after it fails with status -6. This applies to the packet, to `le control reset`, and to `reset` in the terminal.
+
+The end of the script shows it:
+
+```output
+Reset                              ACK   00
+Start                              ACK   00
+status of the next scan: -6
+```
+
+To start over, select the active slot again.
+
+<a id="terminal"></a>
+
+## The terminal
+
+The terminal understands words instead of packets. Type `help` for a list. The most useful commands are `info`, `slots`, `select 1`, `run`, `stop`, `io`, and `pulse START 0.5`. To try it without a board, use the simulator:
+
+```powershell
+build/guide/tools/le.exe sim -i
+```
+
+Packets and the terminal can share one port. `le_comms_cli_pump` recognizes a packet by its first byte, `0xAA`, which isn't a letter.
+
+## Security
+
+> **Important:** The serial port has no password, no encryption, and no user names. Anyone who can send bytes to it can start, stop, and force. A [signature](09-program-file.md#sign) protects only against foreign *programs*, and only if your firmware sets a key.
+
+Treat the port like the inside of the cabinet. Don't connect it to a network or a radio module without something in front that checks who is talking.
+
+## What to remember
+
+- A packet has a start byte, a command, a sequence number, a length, a payload, and a CRC-16.
+- An upload goes to a slot that isn't active, and runs after you select the slot.
+- Don't use reset. Select the slot again instead.
+- Whoever reaches the serial port controls the machine.
+
+Next, [Custom nodes](16-custom-nodes.md) adds your own C code to the elements.

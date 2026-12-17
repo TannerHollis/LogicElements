@@ -1,108 +1,99 @@
+<div align="center">
+
+<img src="docs/images/logo.svg" alt="" width="120">
+
 # LogicElements
 
-**A zero-heap, deterministic runtime and compiler for turning microcontrollers
-into industrial programmable logic controllers (PLCs).**
+**Draw the logic. Compile it. Change what a microcontroller does without touching its firmware.**
 
-LogicElements compiles graphical/JSON circuit schematics into a compact
-`.lebin` bytecode format that an ANSI C runtime executes on-field, with a
-variable-arity block mechanism for multi-input/multi-output elements. It is
-written for flash-constrained MCUs: **no malloc at boot**, a static
-zero-heap state workspace, and UART/telemetry support.
+A compiler and a small C runtime for control logic, from pump interlocks to protective relays.
 
-| | |
-| :--- | :--- |
-| **Language** | ANSI C99 runtime · C++17 compiler |
-| **Runtime core** | [~6.5 KB – 42 KB Flash (modularly scalable)](docs/ARCHITECTURE.md#runtime-vm-size-and-feature-breakdown), zero-heap, execute-in-place (XIP) |
-| **Binary format** | `.lebin` v13 — `LEB2` chunked container, IEEE 802.3 CRC32 |
-| **License** | MIT |
+[Guided tour](docs/guide/03-guided-tour.md) &nbsp;·&nbsp; [Get started](#get-started) &nbsp;·&nbsp; [Guide](docs/guide/README.md) &nbsp;·&nbsp; [Element reference](docs/guide/A-elements.md)
 
-## Quick start
+<br>
 
-```bash
-# Compile a circuit into bytecode (with board validation):
-le compile my_circuit.json -b ports/stm32/stm32f401.leconfig -o my_circuit.lebin
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/circuit-dark.svg">
+  <img src="docs/images/circuit-light.svg" alt="The circuit of a pump with a start button, a stop button, and an overload timer. Next to it are the eight instructions that it compiles to, and a run in which the overload stops the pump.">
+</picture>
 
-# Inspect a compiled program:
-le disasm my_circuit.lebin
+</div>
 
-# Flash program to hardware and start PLC execution:
-le upload my_circuit.lebin --port COM3 --run
+## The circuit is data
 
-# Stream live process image telemetry:
-le monitor --port COM3
+Describe gates, timers, and relays in a JSON file. The compiler turns them into a program of a few hundred bytes, and the runtime on the microcontroller runs it at a fixed rate. To change the logic, upload a new program. The firmware stays as it is.
 
-# Run local desktop simulation:
-le sim my_circuit.lebin
+## From interlocks to relays
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/images/curve-dark.svg">
+        <img src="docs/images/curve-light.svg" alt="Trip times of the runtime on the curve of an inverse-time overcurrent relay.">
+      </picture>
+      <br><b>Time overcurrent</b><br>
+      IEC and IEEE curves. Each dot is a trip time of the real runtime.
+    </td>
+    <td width="50%" valign="top">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/images/zone-dark.svg">
+        <img src="docs/images/zone-light.svg" alt="Decisions of a distance element inside and outside its circular zone.">
+      </picture>
+      <br><b>Distance zones</b><br>
+      A mho circle on the impedance plane, tested point by point.
+    </td>
+  </tr>
+</table>
+
+There are also filters, counters, PID control, phasors, and differential protection.
+
+## Write logic as code
+
+Some logic is clearer in text. This block turns heating on below 19 degrees and off above 21, and remembers its state in between:
+
+```c
+reg bool heat = false;
+if (t < 19.0) { heat = true; }
+if (t > 21.0) { heat = false; }
+on = heat;
 ```
 
----
+It compiles to six instructions, next to the elements that you draw. [HDL blocks](docs/guide/05-hdl-blocks.md) explains how.
 
-## Documentation
+## Built for small controllers
 
-All documentation lives in `docs/`.
+- **No dynamic memory.** A program fits into a workspace of fixed size, or the board refuses it.
+- **A time budget for every scan.** The compiler estimates how long a scan takes on your board, and stops if that's longer than its period.
+- **Checks before it runs.** Each part of a program has a checksum, and you can sign programs with Ed25519.
 
-### Landing / overview
+## Get started
 
-- **[Architecture](docs/ARCHITECTURE.md)** — end-to-end design: the runtime,
-  the compiler pipeline, the `.lebin` binary format, the variable-arity block
-  mechanism, the zero-heap state workspace, the HAL, and the tooling.
-- **[Runtime VM Size & Feature Breakdown](docs/ARCHITECTURE.md#runtime-vm-size-and-feature-breakdown)** — granular
-  Flash ROM and static RAM cost per subsystem feature and deployment tier.
-- **[Elements Reference](docs/ELEMENTS.md)** — every element: description,
-  usage (ports & properties), and an example disassembly.
+You need CMake 3.15 or later, and a compiler for C99 and C++17. In the folder of the repository, run the following commands in PowerShell:
 
-### Guides
-
-- **[Platform / HAL integration](docs/PLATFORM_GUIDE.md)** — porting a board,
-  the hardware abstraction layer, flash partitioning, and UART program upload.
-- **[Compiler & optimizer](docs/COMPILER_GUIDE.md)** — compilation pipeline,
-  optimization passes, liveness/register allocation, and CLI/API usage.
-- **[Custom nodes](docs/CUSTOM_NODES_GUIDE.md)** — adding board-specific
-  hardware blocks (`LE_OP_BLOCK` / `LE_FUNC_CUSTOM_BASE`, `ext_call`).
-- **[Custom Board Implementer's Guide](docs/PORTS.md)** — porting to custom
-  microcontrollers, hardware HAL, NVRAM, flash wear leveling, and board profiles.
-- **[Custom-nodes example](docs/CUSTOM_NODES_EXAMPLE.md)** — working PWM /
-  encoder / filter example.
-- **[Element test fixtures](docs/ELEMENT_FIXTURES.md)** — the per-element
-  assembly test suite.
-
-### Reference
-
-- **Elements** — [all elements and their disassembly](docs/ELEMENTS.md)
-- **Board profiles & UART protocol** — [communications & profiles](docs/COMMUNICATIONS_BOARD_PROFILES.md)
-- **Board profiles** — `ports/*.leconfig` schemas (see [ports](docs/PORTS.md))
-- **Binary format** — [`.lebin` v13 (LEB2)](docs/COMPILER_GUIDE.md#binary-bytecode-specification-lebin)
-- **Generation & tooling** — `tools/compiler/le_compiler.py`,
-  `le_board.py`, `le_disasm.py`; `tools/sim/main.c`
-
----
-
-## Repository layout
-
-```
-CMakeLists.txt               # C/C++ build, library + CLI + tests
-build_element_assembly.bat   # Windows per-element assembly test build
-docs/                        # all documentation
-examples/custom_nodes/       # custom node example (circuit, board, HAL, runner)
-ports/                       # board profiles + reference HAL ports (template, avr, rp2040, stm32)
-src/cli/                     # Unified host CLI toolsuite (`le`) & portable comms engine (`le_host_comms`)
-src/compiler/                # C++17 compiler engine + C API
-src/hal/                     # simulator HAL
-src/runtime/                 # ANSI C runtime (VM, process image, opcodes, loader, storage, comms, cli, ringbuf, le_rt)
-tests/                       # C runtime tests, host comms tests, compiler tests, per-element assembly tests
-tools/                       # Python compiler/board/disasm SDK + simulator main
+```powershell
+cmake -S . -B build
+cmake --build build --config Release
+.\build\Release\le.exe compile docs/guide/examples/pump.json -o build/pump.lebin
+.\build\Release\le.exe disasm build/pump.lebin
 ```
 
-## Dataflow at a glance
+You now have the program from the picture at the top. To see it run, follow the [guided tour](docs/guide/03-guided-tour.md).
 
-```
-Circuit JSON + board profile
-   │  le_compile / le_compiler.py
-   ▼
-.lebin  ──UART/upload──►  loader  ──►  VM step loop  ──►  process image  ──►  HAL  ──►  physical I/O
-                          (state blocks baked into a preconfigured state image, copied into the zero-heap workspace at load)
-```
+To bring the runtime to your own hardware, start with [Port a board](docs/guide/13-port-a-board.md).
 
-## License
+## Learn more
 
-MIT — see the headers of the core modules.
+| If you want to | Read |
+| --- | --- |
+| Understand how LogicElements works, from the circuit to the bytes | [The guide](docs/guide/README.md), or its [PDF](docs/guide/LogicElements-Guide.pdf) |
+| Follow one complete project | [Full walkthrough](docs/guide/18-full-walkthrough.md) |
+| Look up an element, a command, or a status code | [Elements](docs/guide/A-elements.md), [commands](docs/guide/B-commands.md), [status codes](docs/guide/D-instructions.md#status) |
+| Build, test, or extend LogicElements | [Build, test, and extend](docs/guide/17-build-test-extend.md) |
+| Go deeper into one topic | [Documents in this repository](docs/guide/F-sources.md#documents-in-this-repository) |
+| Know what doesn't work | [Limits and known problems](docs/guide/19-limits.md) |
+
+LogicElements is available under the MIT license.
+
+> [!IMPORTANT]
+> LogicElements isn't a certified safety controller or protective relay, and the numbers in the guide come from a computer and not from a microcontroller. In this version, compile with `--no-cse`, because the optimizer can otherwise merge two different elements. Before a circuit controls something real, read [Limits and known problems](docs/guide/19-limits.md).

@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 670 92" width="670" font-family="Segoe UI, sans-serif">
+<rect width="100%" height="100%" fill="#fff"/>
+<rect x="12" y="24" width="52" height="38" fill="#e0f2f1" stroke="#00796b" stroke-width="1.2"/>
+<text x="38" y="47.2" font-size="12" fill="#202124" text-anchor="middle" font-weight="600">IN</text>
+<text x="38" y="76.33" font-size="9.5" fill="#5f6368" text-anchor="middle">bits</text>
+<rect x="64" y="24" width="52" height="38" fill="#e6f4ea" stroke="#188038" stroke-width="1.2"/>
+<text x="90" y="47.2" font-size="12" fill="#202124" text-anchor="middle" font-weight="600">OUT</text>
+<text x="90" y="76.33" font-size="9.5" fill="#5f6368" text-anchor="middle">bits</text>
+<rect x="116" y="24" width="72" height="38" fill="#e8f0fe" stroke="#1a73e8" stroke-width="1.2"/>
+<text x="152" y="47.2" font-size="12" fill="#202124" text-anchor="middle" font-weight="600">B</text>
+<text x="152" y="76.33" font-size="9.5" fill="#5f6368" text-anchor="middle">bits</text>
+<rect x="188" y="24" width="104" height="38" fill="#e8f0fe" stroke="#1a73e8" stroke-width="1.2"/>
+<text x="240" y="47.2" font-size="12" fill="#202124" text-anchor="middle" font-weight="600">F</text>
+<text x="240" y="76.33" font-size="9.5" fill="#5f6368" text-anchor="middle">32-bit float</text>
+<rect x="292" y="24" width="88" height="38" fill="#e8f0fe" stroke="#1a73e8" stroke-width="1.2"/>
+<text x="336" y="47.2" font-size="12" fill="#202124" text-anchor="middle" font-weight="600">I</text>
+<text x="336" y="76.33" font-size="9.5" fill="#5f6368" text-anchor="middle">32-bit integer</text>
+<rect x="380" y="24" width="88" height="38" fill="#e8f0fe" stroke="#1a73e8" stroke-width="1.2"/>
+<text x="424" y="47.2" font-size="12" fill="#202124" text-anchor="middle" font-weight="600">C</text>
+<text x="424" y="76.33" font-size="9.5" fill="#5f6368" text-anchor="middle">two floats</text>
+<rect x="468" y="24" width="104" height="38" fill="#e0f2f1" stroke="#00796b" stroke-width="1.2"/>
+<text x="520" y="47.2" font-size="12" fill="#202124" text-anchor="middle" font-weight="600">AIN</text>
+<text x="520" y="76.33" font-size="9.5" fill="#5f6368" text-anchor="middle">raw and scaled</text>
+<rect x="572" y="24" width="84" height="38" fill="#e6f4ea" stroke="#188038" stroke-width="1.2"/>
+<text x="614" y="47.2" font-size="12" fill="#202124" text-anchor="middle" font-weight="600">AOUT</text>
+<text x="614" y="76.33" font-size="9.5" fill="#5f6368" text-anchor="middle">float</text>
+<text x="12" y="15.68" font-size="10.5" fill="#5f6368" text-anchor="start">One block of static memory, cut to the sizes that the program asks for</text>
+</svg>

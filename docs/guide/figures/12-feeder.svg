@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 670 206" width="670" font-family="Segoe UI, sans-serif">
+<rect width="100%" height="100%" fill="#fff"/>
+<rect x="14" y="8" width="84" height="51" rx="5" fill="#fff" stroke="#00796b" stroke-width="1.3"/>
+<path d="M14 38 V13 q0 -5 5 -5 H93 q5 0 5 5 V38 Z" fill="#e0f2f1" stroke="#00796b" stroke-width="1.3"/>
+<text x="56" y="21.18" font-size="10.5" fill="#202124" text-anchor="middle" font-weight="600">SAMPLE</text>
+<text x="56" y="32.98" font-size="8.5" fill="#5f6368" text-anchor="middle" style="font-family:Consolas,monospace">ANALOGINPUT</text>
+<circle cx="98" cy="49" r="2.6" fill="#00796b"/>
+<text x="92" y="52.15" font-size="9" fill="#5f6368" text-anchor="end">out</text>
+<rect x="126" y="8" width="100" height="51" rx="5" fill="#fff" stroke="#1a73e8" stroke-width="1.3"/>
+<path d="M126 38 V13 q0 -5 5 -5 H221 q5 0 5 5 V38 Z" fill="#e8f0fe" stroke="#1a73e8" stroke-width="1.3"/>
+<text x="176" y="21.18" font-size="10.5" fill="#202124" text-anchor="middle" font-weight="600">CURRENT</text>
+<text x="176" y="32.98" font-size="8.5" fill="#5f6368" text-anchor="middle" style="font-family:Consolas,monospace">PHASOR_1P</text>
+<circle cx="126" cy="49" r="2.6" fill="#1a73e8"/>
+<text x="132" y="52.15" font-size="9" fill="#5f6368" text-anchor="start">sample</text>
+<circle cx="226" cy="49" r="2.6" fill="#1a73e8"/>
+<text x="220" y="52.15" font-size="9" fill="#5f6368" text-anchor="end">phasor</text>
+<rect x="266" y="8" width="104" height="51" rx="5" fill="#fff" stroke="#1a73e8" stroke-width="1.3"/>
+<path d="M266 38 V13 q0 -5 5 -5 H365 q5 0 5 5 V38 Z" fill="#e8f0fe" stroke="#1a73e8" stroke-width="1.3"/>
+<text x="318" y="21.18" font-size="10.5" fill="#202124" text-anchor="middle" font-weight="600">OC51</text>
+<text x="318" y="32.98" font-size="8.5" fill="#5f6368" text-anchor="middle" style="font-family:Consolas,monospace">OVERCURRENT_51</text>
+<circle cx="266" cy="49" r="2.6" fill="#1a73e8"/>
+<text x="272" y="52.15" font-size="9" fill="#5f6368" text-anchor="start">a</text>
+<circle cx="370" cy="49" r="2.6" fill="#1a73e8"/>
+<text x="364" y="52.15" font-size="9" fill="#5f6368" text-anchor="end">out</text>
+<rect x="266" y="72" width="104" height="51" rx="5" fill="#fff" stroke="#00796b" stroke-width="1.3"/>
+<path d="M266 102 V77 q0 -5 5 -5 H365 q5 0 5 5 V102 Z" fill="#e0f2f1" stroke="#00796b" stroke-width="1.3"/>
+<text x="318" y="85.17" font-size="10.5" fill="#202124" text-anchor="middle" font-weight="600">RESET</text>
+<text x="318" y="96.97" font-size="8.5" fill="#5f6368" text-anchor="middle" style="font-family:Consolas,monospace">DIGITALINPUT</text>
+<circle cx="370" cy="113" r="2.6" fill="#00796b"/>
+<text x="364" y="116.15" font-size="9" fill="#5f6368" text-anchor="end">out</text>
+<rect x="418" y="8" width="84" height="68" rx="5" fill="#fff" stroke="#1a73e8" stroke-width="1.3"/>
+<path d="M418 38 V13 q0 -5 5 -5 H497 q5 0 5 5 V38 Z" fill="#e8f0fe" stroke="#1a73e8" stroke-width="1.3"/>
+<text x="460" y="21.18" font-size="10.5" fill="#202124" text-anchor="middle" font-weight="600">SEAL</text>
+<text x="460" y="32.98" font-size="8.5" fill="#5f6368" text-anchor="middle" style="font-family:Consolas,monospace">SR</text>
+<circle cx="418" cy="49" r="2.6" fill="#1a73e8"/>
+<text x="424" y="52.15" font-size="9" fill="#5f6368" text-anchor="start">set</text>
+<circle cx="418" cy="66" r="2.6" fill="#1a73e8"/>
+<text x="424" y="69.15" font-size="9" fill="#5f6368" text-anchor="start">reset</text>
+<circle cx="502" cy="49" r="2.6" fill="#1a73e8"/>
+<text x="496" y="52.15" font-size="9" fill="#5f6368" text-anchor="end">out</text>
+<rect x="554" y="8" width="100" height="51" rx="5" fill="#fff" stroke="#188038" stroke-width="1.3"/>
+<path d="M554 38 V13 q0 -5 5 -5 H649 q5 0 5 5 V38 Z" fill="#e6f4ea" stroke="#188038" stroke-width="1.3"/>
+<text x="604" y="21.18" font-size="10.5" fill="#202124" text-anchor="middle" font-weight="600">TRIP</text>
+<text x="604" y="32.98" font-size="8.5" fill="#5f6368" text-anchor="middle" style="font-family:Consolas,monospace">DIGITALOUTPUT</text>
+<circle cx="554" cy="49" r="2.6" fill="#188038"/>
+<text x="560" y="52.15" font-size="9" fill="#5f6368" text-anchor="start">in</text>
+<rect x="266" y="138" width="104" height="51" rx="5" fill="#fff" stroke="#1a73e8" stroke-width="1.3"/>
+<path d="M266 168 V143 q0 -5 5 -5 H365 q5 0 5 5 V168 Z" fill="#e8f0fe" stroke="#1a73e8" stroke-width="1.3"/>
+<text x="318" y="151.18" font-size="10.5" fill="#202124" text-anchor="middle" font-weight="600">POLAR</text>
+<text x="318" y="162.97" font-size="8.5" fill="#5f6368" text-anchor="middle" style="font-family:Consolas,monospace">COMPLEX2POLAR</text>
+<circle cx="266" cy="179" r="2.6" fill="#1a73e8"/>
+<text x="272" y="182.15" font-size="9" fill="#5f6368" text-anchor="start">in</text>
+<circle cx="370" cy="179" r="2.6" fill="#1a73e8"/>
+<text x="364" y="182.15" font-size="9" fill="#5f6368" text-anchor="end">mag</text>
+<rect x="418" y="138" width="100" height="51" rx="5" fill="#fff" stroke="#1a73e8" stroke-width="1.3"/>
+<path d="M418 168 V143 q0 -5 5 -5 H513 q5 0 5 5 V168 Z" fill="#e8f0fe" stroke="#1a73e8" stroke-width="1.3"/>
+<text x="468" y="151.18" font-size="10.5" fill="#202124" text-anchor="middle" font-weight="600">AMPS</text>
+<text x="468" y="162.97" font-size="8.5" fill="#5f6368" text-anchor="middle" style="font-family:Consolas,monospace">FLOATREGISTER</text>
+<circle cx="418" cy="179" r="2.6" fill="#1a73e8"/>
+<text x="424" y="182.15" font-size="9" fill="#5f6368" text-anchor="start">in</text>
+<path d="M98 49 L126 49" fill="none" stroke="#5f6368" stroke-width="1.4" stroke-linejoin="round"/>
+<path d="M226 49 L266 49" fill="none" stroke="#5f6368" stroke-width="1.4" stroke-linejoin="round"/>
+<circle cx="246" cy="49" r="2.6" fill="#5f6368"/>
+<path d="M246 49 L246 179 L266 179" fill="none" stroke="#5f6368" stroke-width="1.4" stroke-linejoin="round"/>
+<path d="M370 179 L418 179" fill="none" stroke="#5f6368" stroke-width="1.4" stroke-linejoin="round"/>
+<path d="M370 49 L418 49" fill="none" stroke="#5f6368" stroke-width="1.4" stroke-linejoin="round"/>
+<path d="M370 113 L394 113 L394 66 L418 66" fill="none" stroke="#5f6368" stroke-width="1.4" stroke-linejoin="round"/>
+<path d="M502 49 L554 49" fill="none" stroke="#5f6368" stroke-width="1.4" stroke-linejoin="round"/>
+</svg>

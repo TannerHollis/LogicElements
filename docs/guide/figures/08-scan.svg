@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 670 172" width="670" font-family="Segoe UI, sans-serif">
+<rect width="100%" height="100%" fill="#fff"/>
+<rect x="30" y="44" width="44" height="42" fill="#e0f2f1" stroke="#00796b" stroke-width="1.2"/>
+<text x="52" y="68.85" font-size="11" fill="#202124" text-anchor="middle" font-weight="600">Read</text>
+<rect x="74" y="44" width="130" height="42" fill="#e8f0fe" stroke="#1a73e8" stroke-width="1.2"/>
+<text x="139" y="68.85" font-size="11" fill="#202124" text-anchor="middle" font-weight="600">Run the instructions</text>
+<rect x="204" y="44" width="46" height="42" fill="#e6f4ea" stroke="#188038" stroke-width="1.2"/>
+<text x="227" y="68.85" font-size="11" fill="#202124" text-anchor="middle" font-weight="600">Write</text>
+<rect x="250" y="44" width="80" height="42" fill="none" stroke="#5f6368" stroke-dasharray="4 3"/>
+<text x="290" y="68.67" font-size="10.5" fill="#5f6368" text-anchor="middle">free time</text>
+<rect x="330" y="44" width="44" height="42" fill="#e0f2f1" stroke="#00796b" stroke-width="1.2"/>
+<text x="352" y="68.85" font-size="11" fill="#202124" text-anchor="middle" font-weight="600">Read</text>
+<rect x="374" y="44" width="130" height="42" fill="#e8f0fe" stroke="#1a73e8" stroke-width="1.2"/>
+<text x="439" y="68.85" font-size="11" fill="#202124" text-anchor="middle" font-weight="600">Run the instructions</text>
+<rect x="504" y="44" width="46" height="42" fill="#e6f4ea" stroke="#188038" stroke-width="1.2"/>
+<text x="527" y="68.85" font-size="11" fill="#202124" text-anchor="middle" font-weight="600">Write</text>
+<rect x="550" y="44" width="80" height="42" fill="none" stroke="#5f6368" stroke-dasharray="4 3"/>
+<text x="590" y="68.67" font-size="10.5" fill="#5f6368" text-anchor="middle">free time</text>
+<path d="M35 26 L325 26" fill="none" stroke="#5f6368" stroke-width="1.5" stroke-linejoin="round"/>
+<path d="M330 26 L322.7 29.26 L322.7 22.74 Z" fill="#5f6368"/>
+<path d="M30 26 L37.3 22.74 L37.3 29.26 Z" fill="#5f6368"/>
+<text x="180" y="20.68" font-size="10.5" fill="#5f6368" text-anchor="middle">one period, such as 10 ms</text>
+<text x="30" y="109.5" font-size="10" fill="#5f6368" text-anchor="start">pins to image</text>
+<text x="250" y="109.5" font-size="10" fill="#5f6368" text-anchor="end">image to pins</text>
+<path d="M238 150 L250 150 L250 132 L284 132 L284 150 L296 150" fill="none" stroke="#e37400" stroke-width="2" stroke-linejoin="round"/>
+<text x="267" y="167.5" font-size="10" fill="#e37400" text-anchor="middle">missed</text>
+<path d="M294 150 L306 150 L306 132 L396 132 L396 150 L408 150" fill="none" stroke="#e37400" stroke-width="2" stroke-linejoin="round"/>
+<text x="351" y="167.5" font-size="10" fill="#e37400" text-anchor="middle">seen by the second scan</text>
+<text x="30" y="144.68" font-size="10.5" fill="#5f6368" text-anchor="start">a signal on an input pin</text>
+</svg>

@@ -1,0 +1,159 @@
+# Source map
+
+This appendix says what each source file holds. Use it in two ways. To change something, start with the first table, which goes from a task to a file. To find out what a file is for, look it up by folder.
+
+<a id="start-here"></a>
+
+## If you want to change something, start here
+
+The following table names the files to open for common changes, the most important one first, and the chapter that explains them.
+
+| To change this | Open these files | Chapter |
+| --- | --- | --- |
+| What an instruction does | `src/runtime/src/le_opcodes.c` | [8](08-scan-cycle.md) |
+| A filter or the `PID` | `src/runtime/src/le_eval_dsp.h`, then `le_elements.h` | [11](11-timers-and-control.md) |
+| A phasor or a relay | `src/runtime/src/le_eval_relay.h`, then `le_elements.h` | [12](12-protection.md) |
+| A new element | `le_opcode_defs.h`, then the other files in [chapter 17](17-build-test-extend.md#add-an-element) | [17](17-build-test-extend.md#add-an-element) |
+| Which names of ports an element knows | `src/compiler/src/le_compiler_core.cpp` | [4](04-circuits-and-elements.md) |
+| What counts as a duplicate | `pass_common_subexpression_elimination` in `src/compiler/src/le_optimizer.cpp` | [7](07-optimizer.md#wrong-merges) |
+| The language of HDL blocks | `src/compiler/src/le_cb_parser.h`, then `le_code_block.cpp` | [5](05-hdl-blocks.md) |
+| The estimated cost of an instruction | `cost_of_instruction` in `src/compiler/src/le_compiler_core.cpp` | [10](10-timing.md#budget) |
+| The program file | `src/runtime/include/le_binary.h`, then `le_loader.c` and `le_compiler_core.cpp` | [9](09-program-file.md) |
+| What a swap takes over | `src/runtime/src/le_storage.c`, then `le_loader.c` | [14](14-storage-and-swaps.md#takes-over) |
+| How retained values are saved | `src/runtime/src/le_nvram.c` | [14](14-storage-and-swaps.md#retained) |
+| A packet | `src/runtime/src/le_comms.c`, then `src/cli/comms/src/le_host_comms.c` | [15](15-communicate.md) |
+| A command of the terminal | `src/runtime/src/le_cli.c` | [15](15-communicate.md#terminal) |
+| A limit, or a feature to leave out | `src/runtime/include/le_config.h`, or your `le_board_config.h` | [13](13-port-a-board.md#agree) |
+| A subcommand of `le` | `src/cli/commands`, one file for each | [B](B-commands.md) |
+
+<a id="size"></a>
+
+## How much code there is
+
+The following table counts all lines, with comments and blank lines. Documents aren't counted.
+
+| Folder | What it is | Files | Lines |
+| --- | --- | ---: | ---: |
+| `src/runtime` | The runtime, in C | 43 | 14,955 |
+| `src/compiler` | The compiler, in C++ | 21 | 12,215 |
+| `src/cli` | The command-line tool | 15 | 2,292 |
+| `src/hal`, `tools/sim` | The simulated board, and a small simulator | 2 | 567 |
+| `tools/compiler`, `tools/regen` | The Python interface, and helpers | 4 | 1,054 |
+| `ports` | Ports, and board profiles | 16 | 2,314 |
+| `examples` | An example with custom nodes | 5 | 495 |
+| `tests` | Tests and their circuits | 89 | 11,908 |
+| **All** | | **195** | **45,800** |
+
+<a id="runtime"></a>
+
+## The runtime
+
+The following headers are in `src/runtime/include`.
+
+| File | Lines | What it holds |
+| --- | ---: | --- |
+| `le_addr.h` | 104 | Regions and addresses of signals |
+| `le_binary.h` | 258 | Layout of the program file: headers, chunks, aliases |
+| `le_blocks.def` | 43 | The list of all kinds of state, such as timers and filters |
+| `le_board_prop.h` | 139 | Reads board properties from a program |
+| `le_cli.h` | 84 | Interface of the terminal |
+| `le_comms.h` | 206 | Codes and interface of the packet protocol |
+| `le_complex.h` | 162 | Complex numbers |
+| `le_config.h` | 410 | All settings with their defaults |
+| `le_crypto.h` | 84 | Ed25519 signatures |
+| `le_custom_node.h` | 249 | How firmware describes custom nodes |
+| `le_elements.h` | 416 | The state structures of all elements |
+| `le_endian.h` | 100 | Numbers with the low byte first, on any processor |
+| `le_event_rec.h` | 167 | A recorder for events |
+| `le_hal.h` | 125 | The table of functions that a port fills in |
+| `le_loader.h` | 240 | Interface of the loader |
+| `le_math.h` | 277 | Fast sine and other mathematical helpers |
+| `le_nvram.h` | 345 | Interface for retained values |
+| `le_opcode_defs.h` | 447 | Numbers of instructions and block functions |
+| `le_opcodes.h` | 65 | Interface of the instructions |
+| `le_process_image.h` | 680 | Access to signals |
+| `le_ringbuf.h` | 169 | A ring buffer for received bytes |
+| `le_rt.h` | 114 | The workspace, and the time between two scans |
+| `le_ser.h` | 152 | Numbers to bytes and back |
+| `le_storage.h` | 238 | Interface of the program slots |
+| `le_types.h` | 94 | Basic types, and the status codes |
+| `le_vm.h` | 372 | The virtual machine and its functions |
+
+The following files are in `src/runtime/src`.
+
+| File | Lines | What it holds |
+| --- | ---: | --- |
+| `le_cli.c` | 758 | Commands of the terminal |
+| `le_comms.c` | 489 | Receives packets, and answers them |
+| `le_config.c` | 585 | Limits of the board as JSON, and the custom nodes of the simulator |
+| `le_crypto.c` | 595 | Checks and makes signatures |
+| `le_eval_block.h` | 188 | Runs block calls, such as multiplexers |
+| `le_eval_dsp.h` | 406 | Runs filters |
+| `le_eval_relay.h` | 750 | Runs phasors, relays, and bus transfers |
+| `le_event_rec.c` | 257 | The recorder for events |
+| `le_loader.c` | 902 | Checks a program, and loads it |
+| `le_nvram.c` | 928 | Retained values, with a journal for flash |
+| `le_opcodes.c` | 1,398 | Runs the instructions of one scan |
+| `le_process_image.c` | 646 | Cuts the workspace into regions |
+| `le_ringbuf.c` | 157 | The ring buffer |
+| `le_rt.c` | 113 | The shared workspace for states |
+| `le_ser.c` | 161 | Numbers to bytes and back |
+| `le_storage.c` | 430 | Slots, uploads, selecting, and swapping |
+| `le_vm.c` | 452 | Scans, rates, aliases, and pulses |
+
+<a id="compiler"></a>
+
+## The compiler
+
+The following files are in `src/compiler/src`.
+
+| File | Lines | What it holds |
+| --- | ---: | --- |
+| `le_cb_ast.h` | 251 | The syntax tree of an HDL block |
+| `le_cb_lexer.h` | 283 | Splits the code of an HDL block into words |
+| `le_cb_parser.h` | 613 | Reads the code of an HDL block |
+| `le_code_block.cpp` | 1,623 | Turns an HDL block into elements |
+| `le_code_block.h` | 121 | Interface of the HDL compiler |
+| `le_compiler_c_api.cpp` | 228 | The C interface |
+| `le_compiler_core.cpp` | 4,206 | Most steps: variables, order, places, instructions, states, checks, and chunks |
+| `le_compiler_core.h` | 325 | Interface of the compiler core |
+| `le_disasm_core.cpp` | 840 | Makes the listing |
+| `le_disasm_core.h` | 89 | Interface of the disassembler |
+| `le_element_registry.cpp` | 257 | The table of all element types |
+| `le_element_registry.h` | 138 | What the table says about each type |
+| `le_json.h` | 656 | Reads and writes JSON |
+| `le_optimizer.cpp` | 1,333 | The passes of the optimizer |
+| `le_optimizer.h` | 183 | Interface of the optimizer |
+| `le_register_allocator.h` | 232 | Shares places for intermediate results |
+
+The following files are in `src/compiler/include`. The folder `src/compiler/tools` has the small program around them.
+
+| File | Lines | What it holds |
+| --- | ---: | --- |
+| `le_compile_driver.h` | 317 | Options of `le compile` |
+| `le_compiler.h` | 270 | The C interface of the compiler |
+| `le_compiler_options.h` | 121 | Options for optimization and format |
+| `le_compiler_types.h` | 119 | Results of a compilation |
+
+<a id="cli"></a>
+
+## The command-line tool
+
+`src/cli/commands` has one file for each [subcommand](B-commands.md), such as `cmd_upload.cpp`. `src/cli/comms` has the other end of the serial port: `le_host_comms.c` builds and reads packets, and `le_serial_win.c` and `le_serial_posix.c` open the port.
+
+<a id="rest"></a>
+
+## Everything else
+
+| Folder | What it holds |
+| --- | --- |
+| `src/hal` | `le_hal_sim.c`, the simulated board. The tests and `le sim` use it. |
+| `ports/stm32`, `ports/avr`, `ports/rp2040` | A port and a profile for each family |
+| `ports/template` | A port to start from |
+| `tools/compiler` | The Python interface to the compiler, the disassembler, and board profiles |
+| `tools/sim` | The program `le_sim` |
+| `examples/custom_nodes` | A board with its own nodes, and a circuit that uses them |
+| `tests` | [The four suites](17-build-test-extend.md#test) |
+| `tests/element_fixtures` | One circuit for each element |
+| `docs` | Documents for single topics |
+| `docs/guide` | This guide |
