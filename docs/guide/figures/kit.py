@@ -1,6 +1,6 @@
 """Shapes for the diagrams of the guide. Each make_NN.py in this folder draws the figures of one chapter:
 
-    from kit import Figure, BLUE, SOFT
+    from kit import Figure
     f = Figure(640, 200)
     f.box(20, 20, 140, 50, "Compiler", "writes a .lebin")
     f.arrow((160, 45), (220, 45), label="upload")
@@ -19,9 +19,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "examples"))  # so that a figure can run the bench
 
-INK, SOFT, LINE, PAPER = "#202124", "#5f6368", "#dadce0", "#f8f9fa"
-BLUE, GREEN, AMBER, RED, VIOLET, TEAL = "#1a73e8", "#188038", "#e37400", "#d93025", "#7627bb", "#00796b"
-TINT = {BLUE: "#e8f0fe", GREEN: "#e6f4ea", AMBER: "#fef3e0", RED: "#fce8e6", VIOLET: "#f3e8fd", TEAL: "#e0f2f1", SOFT: "#f1f3f4", INK: "#ffffff"}
+INK, SOFT, LINE, SHADE = "#1f2328", "#59636e", "#c4cad0", "#ececea"
+RED = "#b3261e"  # for the one thing to look at, such as a trip or a limit
 Point = tuple[float, float]
 
 
@@ -67,23 +66,23 @@ class Figure:
             self.add(f'<text x="{n(x)}" y="{n(y + i * size * 1.32 + size * 0.35)}" font-size="{n(size)}" fill="{color}" '
                      f'text-anchor="{anchor}"{style}{family}{turned}>{rich(line)}</text>')
 
-    def line(self, *points: Point, color: str = INK, width: float = 1.5, dash: str = "") -> None:
+    def line(self, *points: Point, color: str = INK, width: float = 1.1, dash: str = "") -> None:
         d = "M" + " L".join(f"{n(x)} {n(y)}" for x, y in points)
         self.path(d, color, width, dash)
 
-    def path(self, d: str, color: str = INK, width: float = 1.5, dash: str = "", fill: str = "none", opacity: float = 1) -> None:
+    def path(self, d: str, color: str = INK, width: float = 1.1, dash: str = "", fill: str = "none", opacity: float = 1) -> None:
         dashed = f' stroke-dasharray="{dash}"' if dash else ""
         shade = f' fill-opacity="{n(opacity)}"' if opacity < 1 else ""
         self.add(f'<path d="{d}" fill="{fill}"{shade} stroke="{color}" stroke-width="{n(width)}" stroke-linejoin="round"{dashed}/>')
 
-    def head(self, at: Point, toward: float, color: str = INK, size: float = 8) -> None:
+    def head(self, at: Point, toward: float, color: str = INK, size: float = 7.5) -> None:
         """An arrowhead with its tip at a point; toward is an angle in radians."""
         x, y = at
         left, right = toward + math.pi - 0.42, toward + math.pi + 0.42
         self.add(f'<path d="M{n(x)} {n(y)} L{n(x + size * math.cos(left))} {n(y + size * math.sin(left))} '
                  f'L{n(x + size * math.cos(right))} {n(y + size * math.sin(right))} Z" fill="{color}"/>')
 
-    def arrow(self, *points: Point, label: str = "", color: str = SOFT, width: float = 1.5, dash: str = "", both: bool = False,
+    def arrow(self, *points: Point, label: str = "", color: str = INK, width: float = 1.1, dash: str = "", both: bool = False,
               above: float = 10, size: float = 10.5) -> None:
         """A line with an arrowhead at its last point. The label goes above the middle of the longest part."""
         def angle(a: Point, b: Point) -> float:
@@ -104,32 +103,26 @@ class Figure:
             a, b = max(zip(points, points[1:]), key=lambda s: math.dist(*s))
             x, y = (a[0] + b[0]) / 2, (a[1] + b[1]) / 2
             if abs(b[0] - a[0]) < abs(b[1] - a[1]):
-                self.text(x + 7, y - (label.count("\n") * size * 0.66), label, size, SOFT, "start")
+                self.text(x + 7, y - (label.count("\n") * size * 0.66), label, size, INK, "start")
             else:
-                self.text(x, y - above - label.count("\n") * size * 1.32, label, size, SOFT)
+                self.text(x, y - above - label.count("\n") * size * 1.32, label, size, INK)
 
-    def box(self, x: float, y: float, w: float, h: float, title: str = "", detail: str = "", color: str = BLUE, fill: str | None = None,
-            size: float = 12.5, dash: str = "", mono: bool = False) -> None:
-        """A rounded box with a title and, under it, smaller lines."""
-        dashed = f' stroke-dasharray="{dash}"' if dash else ""
-        self.add(f'<rect x="{n(x)}" y="{n(y)}" width="{n(w)}" height="{n(h)}" rx="6" fill="{fill or TINT.get(color, "#fff")}" '
-                 f'stroke="{color}" stroke-width="1.3"{dashed}/>')
+    def box(self, x: float, y: float, w: float, h: float, title: str = "", detail: str = "", size: float = 12) -> None:
+        """A plain box with a title and, under it, smaller lines."""
+        self.add(f'<rect x="{n(x)}" y="{n(y)}" width="{n(w)}" height="{n(h)}" fill="#fff" stroke="{INK}" stroke-width="1.1"/>')
         lines = detail.split("\n") if detail else []
-        titles = title.split("\n") if title else []
-        small = size - 2.2
-        total = len(titles) * size * 1.32 + len(lines) * small * 1.35
+        small = size - 1.8
+        total = size * 1.32 * bool(title) + len(lines) * small * 1.35
         top = y + h / 2 - total / 2 + size * 0.66
-        if titles:
-            self.text(x + w / 2, top, title, size, INK, bold=True, mono=mono)
-        if lines:
-            at = top + len(titles) * size * 1.32 - (size - small) * 0.6
-            for i, line in enumerate(lines):
-                self.text(x + w / 2, at + i * small * 1.35, line, small, SOFT)
+        if title:
+            self.text(x + w / 2, top, title, size, INK, bold=True)
+        for i, line in enumerate(lines):
+            self.text(x + w / 2, top + size * 1.32 - (size - small) * 0.6 + i * small * 1.35, line, small, INK)
 
-    def group(self, x: float, y: float, w: float, h: float, title: str, color: str = SOFT) -> None:
-        """A dashed frame around other shapes, with its title at the top left."""
-        self.add(f'<rect x="{n(x)}" y="{n(y)}" width="{n(w)}" height="{n(h)}" rx="9" fill="none" stroke="{color}" stroke-width="1.1" stroke-dasharray="5 4"/>')
-        self.text(x + 11, y + 14, title, 10.5, color, "start", bold=True)
+    def group(self, x: float, y: float, w: float, h: float, title: str) -> None:
+        """A light frame around other shapes, with its title at the top left."""
+        self.add(f'<rect x="{n(x)}" y="{n(y)}" width="{n(w)}" height="{n(h)}" fill="none" stroke="{LINE}" stroke-width="1"/>')
+        self.text(x + 9, y + 14, title, 10.5, SOFT, "start")
 
     def dot(self, x: float, y: float, color: str = INK, r: float = 3) -> None:
         self.add(f'<circle cx="{n(x)}" cy="{n(y)}" r="{n(r)}" fill="{color}"/>')
@@ -138,68 +131,35 @@ class Figure:
         dashed = f' stroke-dasharray="{dash}"' if dash else ""
         self.add(f'<circle cx="{n(x)}" cy="{n(y)}" r="{n(r)}" fill="{fill}" fill-opacity="{n(opacity)}" stroke="{color}" stroke-width="{n(width)}"{dashed}/>')
 
-    # --- Power system symbols
-
-    def bus(self, x: float, y: float, length: float = 60, label: str = "", color: str = INK, flat: bool = False) -> None:
-        """A bar centered on a point; upright unless flat."""
-        half = length / 2
-        ends = ((x - half, y), (x + half, y)) if flat else ((x, y - half), (x, y + half))
-        self.line(*ends, color=color, width=4.5)
-        if label:
-            self.text(*((x, y - 14) if flat else (x, y - half - 11 - label.count("\n") * 14)), label, 11, INK)
-
-    def source(self, x: float, y: float, label: str = "", color: str = INK, r: float = 13) -> None:
-        self.circle(x, y, r, color, fill="#fff")
-        s = r * 0.55
-        self.path(f"M{n(x - s)} {n(y)} q{n(s / 2)} {n(-s)} {n(s)} 0 q{n(s / 2)} {n(s)} {n(s)} 0", color, 1.4)
-        if label:
-            self.text(x, y + r + 12, label, 11, INK)
-
-    def ground(self, x: float, y: float, color: str = INK) -> None:
-        for i, half in enumerate((9, 6, 3)):
-            self.line((x - half, y + i * 4), (x + half, y + i * 4), color=color, width=1.5)
-
-    def fault(self, x: float, y: float, label: str = "", color: str = RED) -> None:
-        """A bolt with its tip at a point."""
-        self.path(f"M{n(x)} {n(y)} l4 -13 l-5 1 l6 -14 l5 0 l-4 9 l5 -1 l-11 18 z", color, 0.5, fill=color)
-        if label:
-            self.text(x + 14, y - 20, label, 11, color, "start", bold=True)
-
-    def breaker(self, x: float, y: float, color: str = BLUE, size: float = 9, closed: bool = True) -> None:
-        self.add(f'<rect x="{n(x - size / 2)}" y="{n(y - size / 2)}" width="{n(size)}" height="{n(size)}" fill="{color if closed else "#fff"}" stroke="{color}" stroke-width="1.5"/>')
-
     # --- Circuits and memory
 
-    def element(self, x: float, y: float, name: str, kind: str, left: str = "", right: str = "out", color: str = BLUE, w: float = 92) -> dict[str, Point]:
-        """An element with its ports, named in strings such as "a b". Returns where each port is."""
+    def element(self, x: float, y: float, name: str, kind: str, left: str = "", right: str = "out", w: float = 92) -> dict[str, Point]:
+        """A function block with its name above it, and its ports, named in strings such as "a b". Returns where each port is."""
         ins, outs = left.split(), right.split()
         rows = max(len(ins), len(outs), 1)
-        h = 34 + rows * 17
-        self.add(f'<rect x="{n(x)}" y="{n(y)}" width="{n(w)}" height="{n(h)}" rx="5" fill="#fff" stroke="{color}" stroke-width="1.3"/>')
-        self.add(f'<path d="M{n(x)} {n(y + 30)} V{n(y + 5)} q0 -5 5 -5 H{n(x + w - 5)} q5 0 5 5 V{n(y + 30)} Z" fill="{TINT.get(color, "#fff")}" stroke="{color}" stroke-width="1.3"/>')
-        self.text(x + w / 2, y + 9.5, name, 10.5, INK, bold=True)
-        self.text(x + w / 2, y + 22, kind, 8.5, SOFT, mono=True)
+        self.add(f'<rect x="{n(x)}" y="{n(y + 14)}" width="{n(w)}" height="{n(20 + rows * 17)}" fill="#fff" stroke="{INK}" stroke-width="1.1"/>')
+        self.text(x + w / 2, y + 6, name, 10.5, INK)
+        self.text(x + w / 2, y + 25, kind, 9.4, INK, bold=True)
         ports = {}
-        for names, px, anchor, dx in ((ins, x, "start", 6), (outs, x + w, "end", -6)):
+        for names, px, anchor, dx in ((ins, x, "start", 5), (outs, x + w, "end", -5)):
             for i, port in enumerate(names):
                 py = y + 41 + i * 17
-                self.dot(px, py, color, 2.6)
-                self.text(px + dx, py, port, 9, SOFT, anchor)
+                self.text(px + dx, py, port, 9.5, INK, anchor)
                 ports[port if px == x else f"{port}>"] = (px, py)
         return ports
 
-    def wire(self, a: Point, b: Point, bend: float = 0.5, color: str = SOFT, width: float = 1.4) -> None:
+    def wire(self, a: Point, b: Point, bend: float = 0.5, color: str = INK, width: float = 1.1) -> None:
         """A wire with right angles that turns at a fraction of the way, or at an x position if bend is more than 1."""
         x = bend if bend > 1 else a[0] + (b[0] - a[0]) * bend
         self.line(a, *([(x, a[1]), (x, b[1])] if abs(a[1] - b[1]) > 0.5 else []), b, color=color, width=width)
 
-    def cells(self, x: float, y: float, h: float, parts: list[tuple[str, str, float, str]], size: float = 10.5) -> None:
-        """Fields side by side: text, text below, width, color."""
-        for title, below, w, color in parts:
-            self.add(f'<rect x="{n(x)}" y="{n(y)}" width="{n(w)}" height="{n(h)}" fill="{TINT.get(color, "#fff")}" stroke="{color}" stroke-width="1.2"/>')
-            self.text(x + w / 2, y + h / 2 - title.count("\n") * size * 0.66, title, size, INK, bold=True)
+    def cells(self, x: float, y: float, h: float, parts: list[tuple[str, str, float]], size: float = 10.5) -> None:
+        """Fields side by side: text, text below, width."""
+        for title, below, w in parts:
+            self.add(f'<rect x="{n(x)}" y="{n(y)}" width="{n(w)}" height="{n(h)}" fill="#fff" stroke="{INK}" stroke-width="1.1"/>')
+            self.text(x + w / 2, y + h / 2 - title.count("\n") * size * 0.66, title, size, INK)
             if below:
-                self.text(x + w / 2, y + h + 11, below, 9.5, SOFT)
+                self.text(x + w / 2, y + h + 11, below, 10, INK)
             x += w
 
     # --- Plots
@@ -210,7 +170,7 @@ class Figure:
 
     def save(self, name: str) -> None:
         body = "\n".join(self.parts)
-        svg = f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {n(self.width)} {n(self.height)}" width="{n(self.width)}" font-family="Segoe UI, sans-serif">\n{self.back}{body}\n</svg>\n'
+        svg = f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {n(self.width)} {n(self.height)}" width="{n(self.width)}" font-family="Arial, Helvetica, sans-serif">\n{self.back}{body}\n</svg>\n'
         (Path(__file__).parent / f"{name}.svg").write_text(svg, encoding="utf-8")
 
 
@@ -220,19 +180,19 @@ class Axes:
     def __init__(self, f: Figure, x: float, y: float, w: float, h: float, xs: tuple[float, float], ys: tuple[float, float], xlabel: str, ylabel: str,
                  xticks: list[float], yticks: list[float], logx: bool, logy: bool) -> None:
         self.f, self.x, self.y, self.w, self.h, self.xs, self.ys, self.logx, self.logy = f, x, y, w, h, xs, ys, logx, logy
-        f.add(f'<rect x="{n(x)}" y="{n(y)}" width="{n(w)}" height="{n(h)}" fill="#fff" stroke="{LINE}"/>')
+        f.line((x, y), (x, y + h), (x + w, y + h), width=1)
         for v in xticks:
             px = self.at(v, ys[0])[0]
-            f.line((px, y), (px, y + h), color="#eceff1", width=1)
-            f.text(px, y + h + 11, f"{v:g}", 10, SOFT)
+            f.line((px, y + h), (px, y + h + 4), width=1)
+            f.text(px, y + h + 13, f"{v:g}".replace("-", "−"), 10)
         for v in yticks:
             py = self.at(xs[0], v)[1]
-            f.line((x, py), (x + w, py), color="#eceff1", width=1)
-            f.text(x - 6, py, f"{v:g}", 10, SOFT, "end")
+            f.line((x - 4, py), (x, py), width=1)
+            f.text(x - 8, py, f"{v:g}".replace("-", "−"), 10, anchor="end")
         if xlabel:
-            f.text(x + w / 2, y + h + 28, xlabel, 11, SOFT)
+            f.text(x + w / 2, y + h + 30, xlabel, 11)
         if ylabel:
-            f.text(x - 36, y + h / 2, ylabel, 11, SOFT, turn=-90)
+            f.text(x - 38, y + h / 2, ylabel, 11, turn=-90)
 
     def at(self, vx: float, vy: float) -> Point:
         def place(v: float, lo: float, hi: float, log: bool) -> float:
@@ -240,7 +200,7 @@ class Axes:
 
         return self.x + self.w * place(vx, *self.xs, self.logx), self.y + self.h * (1 - place(vy, *self.ys, self.logy))
 
-    def plot(self, points: list[Point], color: str = BLUE, width: float = 2, dash: str = "") -> None:
+    def plot(self, points: list[Point], color: str = INK, width: float = 1.4, dash: str = "") -> None:
         """A curve, cut at the edges of the area."""
         def inside(p: Point) -> bool:
             return min(self.xs) <= p[0] <= max(self.xs) and min(self.ys) <= p[1] <= max(self.ys)

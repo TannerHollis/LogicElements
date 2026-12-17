@@ -1,9 +1,9 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 670 130" width="670" font-family="Segoe UI, sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 670 130" width="670" font-family="Arial, Helvetica, sans-serif">
 <rect width="100%" height="100%" fill="#fff"/>
-<text x="14" y="18.02" font-size="11.5" fill="#202124" text-anchor="start" font-weight="600">Feeder relay on the STM32F401 profile: 47.7 µs of 1,041.7 µs</text>
-<rect x="14" y="28" width="640" height="28" fill="#fff" stroke="#5f6368"/><rect x="14" y="28" width="29.3" height="28" fill="#1a73e8"/>
-<text x="54" y="45.85" font-size="11" fill="#1a73e8" text-anchor="start" font-weight="600">4.6%</text>
-<text x="14" y="84.03" font-size="11.5" fill="#202124" text-anchor="start" font-weight="600">The same scan at 25,000 Hz: 47.7 µs of 40 µs, so the compiler refuses</text>
-<rect x="14" y="94" width="636.7" height="28" fill="#d93025" fill-opacity=".8"/><rect x="14" y="94" width="534" height="28" fill="#1a73e8"/>
-<path d="M548 88 L548 128" fill="none" stroke="#202124" stroke-width="2" stroke-linejoin="round"/>
+<text x="14" y="18.02" font-size="11.5" fill="#1f2328" text-anchor="start">Feeder relay on the STM32F401 profile: 47.7 µs of 1,041.7 µs</text>
+<rect x="14" y="28" width="640" height="28" fill="#fff" stroke="#1f2328"/><rect x="14" y="28" width="29.3" height="28" fill="#1f2328"/>
+<text x="54" y="45.85" font-size="11" fill="#1f2328" text-anchor="start">4.6%</text>
+<text x="14" y="84.03" font-size="11.5" fill="#1f2328" text-anchor="start">The same scan at 25,000 Hz: 47.7 µs of 40 µs, so the compiler refuses</text>
+<rect x="14" y="94" width="636.7" height="28" fill="#b3261e" /><rect x="14" y="94" width="534" height="28" fill="#1f2328"/>
+<path d="M548 88 L548 128" fill="none" stroke="#1f2328" stroke-width="2" stroke-linejoin="round"/>
 </svg>

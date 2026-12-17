@@ -1,19 +1,19 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 670 96" width="670" font-family="Segoe UI, sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 670 96" width="670" font-family="Arial, Helvetica, sans-serif">
 <rect width="100%" height="100%" fill="#fff"/>
-<rect x="15" y="22" width="106" height="36" fill="#e8f0fe" stroke="#1a73e8" stroke-width="1.2"/>
-<text x="68" y="44.2" font-size="12" fill="#202124" text-anchor="middle" font-weight="600">60</text>
-<text x="68" y="72.33" font-size="9.5" fill="#5f6368" text-anchor="middle">opcode: CMP_GT</text>
-<rect x="121" y="22" width="86" height="36" fill="#f3e8fd" stroke="#7627bb" stroke-width="1.2"/>
-<text x="164" y="44.2" font-size="12" fill="#202124" text-anchor="middle" font-weight="600">00</text>
-<text x="164" y="72.33" font-size="9.5" fill="#5f6368" text-anchor="middle">modifier</text>
-<rect x="207" y="22" width="148" height="36" fill="#e0f2f1" stroke="#00796b" stroke-width="1.2"/>
-<text x="281" y="44.2" font-size="12" fill="#202124" text-anchor="middle" font-weight="600">01 80</text>
-<text x="281" y="72.33" font-size="9.5" fill="#5f6368" text-anchor="middle">input a: %F1</text>
-<rect x="355" y="22" width="148" height="36" fill="#e0f2f1" stroke="#00796b" stroke-width="1.2"/>
-<text x="429" y="44.2" font-size="12" fill="#202124" text-anchor="middle" font-weight="600">00 80</text>
-<text x="429" y="72.33" font-size="9.5" fill="#5f6368" text-anchor="middle">input b: %F0</text>
-<rect x="503" y="22" width="152" height="36" fill="#e6f4ea" stroke="#188038" stroke-width="1.2"/>
-<text x="579" y="44.2" font-size="12" fill="#202124" text-anchor="middle" font-weight="600">02 40</text>
-<text x="579" y="72.33" font-size="9.5" fill="#5f6368" text-anchor="middle">output: %B2</text>
-<text x="15" y="14.5" font-size="10" fill="#5f6368" text-anchor="start">8 bytes, low byte first</text>
+<rect x="15" y="22" width="106" height="36" fill="#fff" stroke="#1f2328" stroke-width="1.1"/>
+<text x="68" y="44.2" font-size="12" fill="#1f2328" text-anchor="middle">60</text>
+<text x="68" y="72.5" font-size="10" fill="#1f2328" text-anchor="middle">opcode: CMP_GT</text>
+<rect x="121" y="22" width="86" height="36" fill="#fff" stroke="#1f2328" stroke-width="1.1"/>
+<text x="164" y="44.2" font-size="12" fill="#1f2328" text-anchor="middle">00</text>
+<text x="164" y="72.5" font-size="10" fill="#1f2328" text-anchor="middle">modifier</text>
+<rect x="207" y="22" width="148" height="36" fill="#fff" stroke="#1f2328" stroke-width="1.1"/>
+<text x="281" y="44.2" font-size="12" fill="#1f2328" text-anchor="middle">01 80</text>
+<text x="281" y="72.5" font-size="10" fill="#1f2328" text-anchor="middle">input a: %F1</text>
+<rect x="355" y="22" width="148" height="36" fill="#fff" stroke="#1f2328" stroke-width="1.1"/>
+<text x="429" y="44.2" font-size="12" fill="#1f2328" text-anchor="middle">00 80</text>
+<text x="429" y="72.5" font-size="10" fill="#1f2328" text-anchor="middle">input b: %F0</text>
+<rect x="503" y="22" width="152" height="36" fill="#fff" stroke="#1f2328" stroke-width="1.1"/>
+<text x="579" y="44.2" font-size="12" fill="#1f2328" text-anchor="middle">02 40</text>
+<text x="579" y="72.5" font-size="10" fill="#1f2328" text-anchor="middle">output: %B2</text>
+<text x="15" y="14.5" font-size="10" fill="#59636e" text-anchor="start">8 bytes, low byte first</text>
 </svg>

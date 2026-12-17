@@ -57,7 +57,7 @@ The guide uses the following styles:
 | *Italic* | A term where it's defined | One pass over all instructions is a *scan*. |
 | `0x` | A hexadecimal number | `0x1000` |
 
-Colored boxes mark text with a special role. The following ones appear most:
+Some paragraphs stand apart and begin with their role. The following ones appear most:
 
 > **Key idea:** One thought that the rest of a chapter depends on.
 
@@ -65,7 +65,7 @@ Colored boxes mark text with a special role. The following ones appear most:
 
 > **Limitation:** Something that LogicElements doesn't do, or does differently from what you might expect.
 
-Green frames hold worked examples, each with a calculation by hand and the value that the runtime gives.
+Sections that are called *Worked example* have a calculation by hand, and the value that the runtime gives.
 
 ## Run the examples
 
