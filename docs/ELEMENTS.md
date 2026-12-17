@@ -697,11 +697,13 @@ Rotates a phasor CCW by a wired angle. **3-in / 2-out** block:
 ```
 
 ### `SYM_COMP`
-Three-phase symmetrical (Fortescue) components from phasor state. Reads
-phase phasors by base index; writes `seq_0/1/2`.
+Three-phase symmetrical (Fortescue) components. Takes the three phase phasors on
+`a`, `b`, and `c`, and writes three complex phasors: `seq_0` (zero), `seq_1`
+(positive, also the default output `out`), and `seq_2` (negative sequence).
+Each is scaled by 1/3, so a balanced set of 10 gives `seq_1` = 10.
 
 ```
-[0000]  SYM_COMP       BLK[0]       -> 3->3 [FLOAT[0] FLOAT[1] FLOAT[2] | T_FLOAT[0] T_FLOAT[1] T_FLOAT[2]]
+[0002]  SYM_COMP       fn:0x15   BLK[2]       -            -> 3->3 [%C[0] %C[1] %C[2] | %C[3] %C[4] %C[5]]
 ```
 
 ### `DIFF` / `DIFF_87` (variable-arity block, dynamic N-input, dual-slope)

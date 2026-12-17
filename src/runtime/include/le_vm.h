@@ -44,10 +44,12 @@ typedef struct {
     /* Fixed-rate scan clock (deterministic execution). Set with
      * le_vm_set_scan_period_us(); when le_vm_step_us is called and
      * enforce_fixed_rate is set, now_us must advance by exactly scan_period_us
-     * each scan or LE_ERR_SCAN_JITTER is returned. */
+     * each scan, or fall into the period that le_vm_scan_due announced.
+     * Otherwise LE_ERR_SCAN_JITTER is returned. */
     uint32_t                  scan_period_us;    /**< Fixed scan period in microseconds (0 = host-driven). */
     uint32_t                  last_scan_us;      /**< Timestamp of the previous scan (0 = never stepped). */
     uint8_t                   enforce_fixed_rate;/**< 1 = reject off-cadence scans. */
+    uint8_t                   scan_granted;      /**< 1 = le_vm_scan_due announced a scan that hasn't run yet. */
     uint32_t                  observed_worst_us; /**< Largest measured scan duration (needs HAL time). */
     uint32_t                  scan_overruns;     /**< Scans whose measured duration exceeded the period. */
 
@@ -63,6 +65,15 @@ typedef struct {
     uint16_t                  rate_med_div;      /**< Scan divisor for Medium domain (e.g. 48 for 100 Hz at 4800 Hz). */
     uint16_t                  rate_slow_div;     /**< Scan divisor for Slow domain (e.g. 480 for 10 Hz at 4800 Hz). */
     le_status_t               last_step_status;  /**< Status of the most recent scan step. */
+
+    /* Initial values of the loaded program, inside its .lebin (NULL = none).
+     * le_vm_reset copies them back, and an online swap tells settings from
+     * running values with them. */
+    const uint8_t*            init_regs;         /**< Initial register image (RIMG chunk). */
+    uint32_t                  init_regs_len;     /**< Bytes at init_regs. */
+    const uint8_t*            init_state;        /**< Initial state image (SIMG chunk). */
+    uint32_t                  init_state_len;    /**< Bytes at init_state. */
+    uint32_t                  regs_len;          /**< Bytes of the register arena (0 = no program loaded by the loader). */
 } le_vm_t;
 
 /**
@@ -151,10 +162,14 @@ void le_vm_start(le_vm_t* vm);
 void le_vm_stop(le_vm_t* vm);
 
 /**
- * @brief Clears the process image and resets internal state machines.
+ * @brief Starts the loaded program over from its initial values.
  *
- * Sets all digital inputs, outputs, boolean registers, floats, and stateful blocks
- * (timers, counters, PID, protection) back to their default initialized states.
+ * Copies the initial register and state images of the program back, so that
+ * constants, presets, and gains are there for the next scan. Outputs go off,
+ * timers and counters start over, and pending pulses end. The scan rate and the
+ * running flag stay as they are. Retained registers get their initial values too.
+ *
+ * Without a program from the loader, all registers and states are unbound.
  *
  * @param vm Pointer to the virtual machine instance to reset.
  */
@@ -319,6 +334,8 @@ le_status_t le_vm_set_scan_rate_hz(le_vm_t* vm, uint32_t rate_hz);
  *
  * If @p now_us has reached or exceeded the scheduled scan boundary (last_scan_us + scan_period_us),
  * advances the internal scheduled boundary deterministically and returns true.
+ * Call le_vm_step_us after each true result: with an enforced rate, that scan is
+ * accepted if it starts less than one period after its boundary.
  *
  * @param vm Pointer to the virtual machine instance.
  * @param now_us Monotonic microsecond timestamp (from HAL get_time_us).
@@ -330,7 +347,8 @@ bool le_vm_scan_due(le_vm_t* vm, uint32_t now_us);
  * @brief Enables or disables strict fixed-rate cadence enforcement.
  *
  * When enabled, @ref le_vm_step_us rejects timestamps that do not advance by
- * exactly scan_period_us with @ref LE_ERR_SCAN_JITTER.
+ * exactly scan_period_us with @ref LE_ERR_SCAN_JITTER. A scan that
+ * @ref le_vm_scan_due announced only has to start within its period.
  *
  * @param vm Pointer to the virtual machine instance.
  * @param enable True to enforce, false for host-driven (legacy) stepping.
@@ -341,7 +359,8 @@ void le_vm_set_enforce_fixed_rate(le_vm_t* vm, bool enable);
  * @brief Executes one scan at the given microsecond timestamp.
  *
  * The deterministic entry point for fixed-rate operation: when enforcement is
- * enabled, @p now_us must equal last_scan_us + scan_period_us. Also measures
+ * enabled, @p now_us must equal last_scan_us + scan_period_us, or the scan must
+ * have been announced by @ref le_vm_scan_due. Also measures
  * the actual scan duration (when the HAL provides a microsecond clock) and
  * accrues observed_worst_us / scan_overruns.
  *

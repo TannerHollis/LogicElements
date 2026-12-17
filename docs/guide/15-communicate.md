@@ -115,17 +115,17 @@ The script prints the same: `inputs [1, 0], outputs [1, 0]`.
 
 ## Reset
 
-> **Caution:** Don't use *reset* to start a program over. It clears the memory, but doesn't load the program again. Every scan after it fails with status -6. This applies to the packet, to `le control reset`, and to `reset` in the terminal.
+*Reset* starts the loaded program over. Outputs go off, timers and counters begin again, and registers get their starting values, also the [retained](14-storage-and-swaps.md#retained) ones. Presets, constants, and the scan rate stay. This applies to the packet, to `le control reset`, and to `reset` in the terminal.
 
 The end of the script shows it:
 
 ```output
 Reset                              ACK   00
 Start                              ACK   00
-status of the next scan: -6
+status of the next scan: 0
 ```
 
-To start over, select the active slot again.
+> **Caution:** Reset doesn't stop the program. If it was running, the next scan works with the inputs again, and may turn outputs on. To keep the outputs off, stop the program first.
 
 <a id="terminal"></a>
 
@@ -149,7 +149,7 @@ Treat the port like the inside of the cabinet. Don't connect it to a network or 
 
 - A packet has a start byte, a command, a sequence number, a length, a payload, and a CRC-16.
 - An upload goes to a slot that isn't active, and runs after you select the slot.
-- Don't use reset. Select the slot again instead.
+- Reset starts the loaded program over, with its own settings.
 - Whoever reaches the serial port controls the machine.
 
 Next, [Custom nodes](16-custom-nodes.md) adds your own C code to the elements.

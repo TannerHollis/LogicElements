@@ -281,6 +281,8 @@ le_status_t le_loader_load_signed(le_vm_t* vm, const uint8_t* buffer, size_t siz
     if (view.rimg && view.rimg_len > 0) {
         size_t copy_len = (view.rimg_len < regs_len) ? (size_t)view.rimg_len : (size_t)regs_len;
         memcpy(vm->image.regs, view.rimg, copy_len);
+        vm->init_regs = view.rimg;
+        vm->init_regs_len = (uint32_t)copy_len;
     }
 
     le_rt_bind((uint8_t*)vm->ram_workspace + regs_len, LE_RAM_WORKSPACE_BYTES - regs_len);
@@ -290,6 +292,8 @@ le_status_t le_loader_load_signed(le_vm_t* vm, const uint8_t* buffer, size_t siz
             return LE_ERR_CAPACITY;
         }
         memcpy(le_rt_workspace(), view.simg, header->state_img_len);
+        vm->init_state = view.simg;
+        vm->init_state_len = header->state_img_len;
     }
     if (header->state_desc_count > 0 && view.stat) {
         uint32_t base = 0;
@@ -301,6 +305,7 @@ le_status_t le_loader_load_signed(le_vm_t* vm, const uint8_t* buffer, size_t siz
             base += (uint32_t)sd->size * (uint32_t)sd->count;
         }
     }
+    vm->regs_len = regs_len; /* from here on, le_vm_reset can start the program over */
 
 #if LE_ENABLE_ALIASES
     le_vm_load_aliases(vm, NULL, 0);
@@ -427,7 +432,10 @@ le_status_t le_loader_load_micro(le_vm_t* vm, const uint8_t* buffer, size_t size
     if (rimg && rimg_len > 0) {
         size_t copy_len = (rimg_len < regs_len) ? (size_t)rimg_len : (size_t)regs_len;
         memcpy(vm->image.regs, rimg, copy_len);
+        vm->init_regs = rimg;
+        vm->init_regs_len = (uint32_t)copy_len;
     }
+    vm->regs_len = regs_len;
 
     if (bprp && bprp_len > 0) {
         le_board_prop_set_active_chunk(bprp, bprp_len);
@@ -654,6 +662,341 @@ le_status_t le_loader_timing(const le_vm_t* vm, le_timing_t* out)
 }
 #endif
 
+/* ========================================================================== */
+/* Online swap: telling settings from running values                          */
+/* ========================================================================== */
+
+#define LE_SWAP_MAX_BOOL_REGS 256
+#define LE_SWAP_MAX_FLOATS 128
+#define LE_SWAP_MAX_INTS 128
+#define LE_SWAP_MAX_CMPLX 64
+
+/** @brief One bit per register that a program writes. All others hold constants or values from outside. */
+typedef struct {
+    uint8_t bools[(LE_SWAP_MAX_BOOL_REGS + 7) / 8];
+    uint8_t floats[(LE_SWAP_MAX_FLOATS + 7) / 8];
+    uint8_t ints[(LE_SWAP_MAX_INTS + 7) / 8];
+    uint8_t cmplx[(LE_SWAP_MAX_CMPLX + 7) / 8];
+} le_swap_writes_t;
+
+/** @brief Finds the bit of a register in the write map; NULL for other addresses. */
+static uint8_t* le_swap_bit(le_swap_writes_t* w, uint16_t addr, uint8_t* mask)
+{
+    uint16_t idx = addr & 0x1FFF;
+    uint8_t* map = NULL;
+    if (LE_ADDR_IS_BOOL(addr)) {
+        if (idx < LE_SWAP_MAX_BOOL_REGS) map = w->bools;
+    } else if (LE_ADDR_IS_FLOAT(addr)) {
+        if (idx < LE_SWAP_MAX_FLOATS) map = w->floats;
+    } else if (LE_ADDR_IS_INT(addr)) {
+        if (idx < LE_SWAP_MAX_INTS) map = w->ints;
+    } else if (LE_ADDR_IS_CMPLX(addr)) {
+        idx = addr & LE_ADDR_INDEX_MASK;
+        if (idx < LE_SWAP_MAX_CMPLX) map = w->cmplx;
+    }
+    if (!map) return NULL;
+    *mask = (uint8_t)(1U << (idx % 8));
+    return &map[idx / 8];
+}
+
+static void le_swap_mark(le_swap_writes_t* w, uint16_t addr)
+{
+    uint8_t mask = 0;
+    uint8_t* p = le_swap_bit(w, addr, &mask);
+    if (p) *p |= mask;
+}
+
+static bool le_swap_is_written(le_swap_writes_t* w, uint16_t addr)
+{
+    uint8_t mask = 0;
+    const uint8_t* p = le_swap_bit(w, addr, &mask);
+    return p && (*p & mask) != 0;
+}
+
+/** @brief Collects all registers that the loaded program writes. */
+static void le_swap_find_writes(const le_vm_t* vm, le_swap_writes_t* w)
+{
+    memset(w, 0, sizeof(*w));
+    for (uint16_t i = 0; vm->instructions && i < vm->instruction_count; i++) {
+        const le_instruction_t* in = &vm->instructions[i];
+        if (in->opcode == LE_OP_NOP || in->opcode == LE_OP_BLOCK) continue;
+        le_swap_mark(w, in->out);
+        /* Edge triggers store the previous input in their second operand. */
+        if (in->opcode == LE_OP_RTRIG || in->opcode == LE_OP_FTRIG) le_swap_mark(w, in->in_b);
+        /* Word operations write 32 Boolean registers in a row. */
+        if (LE_ADDR_IS_BOOL(in->out) && (in->opcode == LE_OP_WORD_AND || in->opcode == LE_OP_WORD_OR ||
+                                         in->opcode == LE_OP_WORD_XOR || in->opcode == LE_OP_WORD_NOT)) {
+            for (uint16_t b = 1; b < 32 && LE_ADDR_IS_BOOL(in->out + b); b++) le_swap_mark(w, (uint16_t)(in->out + b));
+        }
+    }
+    const le_block_desc_t* d = vm->blocks;
+    for (uint16_t i = 0; d && i < vm->block_count; i++) {
+        const uint16_t* args = (const uint16_t*)(d + 1);
+        for (uint16_t o = 0; o < d->out_count; o++) le_swap_mark(w, args[d->in_count + o]);
+        d = (const le_block_desc_t*)(args + d->in_count + d->out_count);
+    }
+#if LE_ENABLE_SERIAL_BUS
+    for (uint16_t i = 0; i < le_rt_kind_count(LE_BLK_I2C); i++) {
+        const le_i2c_device_state_t* s = (const le_i2c_device_state_t*)le_rt_state(LE_BLK_I2C, i);
+        if (s) le_swap_mark(w, s->data_dest_addr);
+    }
+    for (uint16_t i = 0; i < le_rt_kind_count(LE_BLK_SPI); i++) {
+        const le_spi_device_state_t* s = (const le_spi_device_state_t*)le_rt_state(LE_BLK_SPI, i);
+        if (s) le_swap_mark(w, s->data_dest_addr);
+    }
+#endif
+}
+
+/** @brief Where the initial registers of a program are: its layout, and its RIMG chunk. */
+typedef struct {
+    le_process_image_t layout;
+    const uint8_t*     regs;
+    uint32_t           len;
+} le_swap_init_t;
+
+static le_swap_init_t le_swap_init_of(const le_vm_t* vm)
+{
+    le_swap_init_t s;
+    s.layout = vm->image;
+    s.regs = vm->init_regs;
+    s.len = vm->init_regs_len;
+    return s;
+}
+
+/** @brief Reads the initial value of a register as raw bits; zero without an image. */
+static void le_swap_init_value(const le_swap_init_t* s, uint16_t addr, uint32_t out[2])
+{
+    uint16_t idx = addr & 0x1FFF;
+    uint32_t off;
+    uint32_t size = 4;
+    out[0] = 0;
+    out[1] = 0;
+    if (!s->regs) return;
+    if (LE_ADDR_IS_BOOL(addr)) {
+        uint32_t bit = (uint32_t)s->layout.din_count + s->layout.dout_count + idx;
+        if (idx < s->layout.bool_count && (bit >> 3) < s->len) out[0] = (s->regs[bit >> 3] >> (bit & 7u)) & 1u;
+        return;
+    } else if (LE_ADDR_IS_FLOAT(addr)) {
+        if (idx >= s->layout.float_count) return;
+        off = s->layout.floats_off + idx * 4u;
+    } else if (LE_ADDR_IS_INT(addr)) {
+        if (idx >= s->layout.int_count) return;
+        off = s->layout.ints_off + idx * 4u;
+    } else if (LE_ADDR_IS_CMPLX(addr)) {
+        idx = addr & LE_ADDR_INDEX_MASK;
+        if (idx >= s->layout.cmplx_count) return;
+        off = s->layout.cmplx_off + idx * 8u;
+        size = 8;
+    } else {
+        return;
+    }
+    if (off + size <= s->len) memcpy(out, s->regs + off, size);
+}
+
+static bool le_swap_same_init(const le_swap_init_t* a, uint16_t addr_a, const le_swap_init_t* b, uint16_t addr_b)
+{
+    uint32_t va[2], vb[2];
+    le_swap_init_value(a, addr_a, va);
+    le_swap_init_value(b, addr_b, vb);
+    return va[0] == vb[0] && va[1] == vb[1];
+}
+
+/**
+ * @brief Decides whether a register of the new program takes over the running value.
+ *
+ * A register that the new program never writes is a constant, or a setpoint that is
+ * written from outside. Its running value stays only if neither program gives it
+ * another meaning: same initial value, and not a working register before. A register
+ * that the new program does write takes over what the old one worked out, but not an
+ * old constant that lay at the same number.
+ *
+ * @param now Running value as raw bits, in the form of le_swap_init_value.
+ */
+static bool le_swap_takes_over(le_swap_writes_t* old_w, const le_swap_init_t* old_i,
+                               le_swap_writes_t* new_w, const le_swap_init_t* new_i,
+                               uint16_t addr, const uint32_t now[2])
+{
+    bool old_written = le_swap_is_written(old_w, addr);
+    if (!le_swap_is_written(new_w, addr)) {
+        return !old_written && le_swap_same_init(old_i, addr, new_i, addr);
+    }
+    uint32_t init[2];
+    le_swap_init_value(old_i, addr, init);
+    return old_written || now[0] != init[0] || now[1] != init[1];
+}
+
+/**
+ * @brief Carries the running part of one state block over to the new program.
+ *
+ * @p to already holds the initial state of the new program. Its settings (presets,
+ * gains, pickups, window sizes) stay. A kind without a case has settings only.
+ */
+static void le_swap_carry_state(uint8_t kind, uint8_t* to, const uint8_t* from)
+{
+#define LE_CARRY(type) const type* o = (const type*)from; type* n = (type*)to
+#define LE_KEEP(field) n->field = o->field
+    switch (kind) {
+        case LE_BLK_TIMER: {
+            LE_CARRY(le_timer_state_t);
+            LE_KEEP(start_time_ms); LE_KEEP(elapsed_ms); LE_KEEP(prev_in); LE_KEEP(q);
+            break;
+        }
+        case LE_BLK_COUNTER: {
+            LE_CARRY(le_counter_state_t);
+            LE_KEEP(count); LE_KEEP(prev_cu); LE_KEEP(prev_cd); LE_KEEP(qu); LE_KEEP(qd);
+            break;
+        }
+#if LE_ENABLE_DSP
+        case LE_BLK_PID: {
+            LE_CARRY(le_pid_state_t);
+            LE_KEEP(integral); LE_KEEP(prev_error); LE_KEEP(last_time_ms);
+            break;
+        }
+        case LE_BLK_LPF: {
+            LE_CARRY(le_lpf_state_t);
+            LE_KEEP(prev_y); LE_KEEP(initialized);
+            break;
+        }
+        case LE_BLK_BIQUAD: {
+            LE_CARRY(le_biquad_state_t);
+            /* The delay line holds the input divided by (1 + a1 + a2). Rescale it for the
+             * new coefficients, or the output jumps. */
+            float old_den = 1.0f + o->a1 + o->a2;
+            float new_den = 1.0f + n->a1 + n->a2;
+            if (o->a1 == n->a1 && o->a2 == n->a2) {
+                LE_KEEP(w1); LE_KEEP(w2); LE_KEEP(initialized);
+            } else if (new_den > 1e-6f || new_den < -1e-6f) {
+                n->w1 = o->w1 * (old_den / new_den);
+                n->w2 = o->w2 * (old_den / new_den);
+                LE_KEEP(initialized);
+            }
+            break;
+        }
+        case LE_BLK_MOVING_AVG: {
+            LE_CARRY(le_moving_avg_state_t);
+            if (o->window_size != n->window_size) break; /* another window starts empty */
+            memcpy(to, from, sizeof(*n));
+            break;
+        }
+        case LE_BLK_RMS: {
+            LE_CARRY(le_rms_state_t);
+            if (o->window_size != n->window_size) break;
+            memcpy(to, from, sizeof(*n));
+            break;
+        }
+        case LE_BLK_MEDIAN: {
+            LE_CARRY(le_median_state_t);
+            if (o->window_size != n->window_size) break;
+            memcpy(to, from, sizeof(*n));
+            break;
+        }
+        case LE_BLK_RATE_LIMITER: {
+            LE_CARRY(le_rate_limiter_state_t);
+            LE_KEEP(prev_y); LE_KEEP(initialized);
+            break;
+        }
+        case LE_BLK_WASHOUT: {
+            LE_CARRY(le_washout_state_t);
+            LE_KEEP(prev_x); LE_KEEP(prev_y); LE_KEEP(initialized);
+            break;
+        }
+        case LE_BLK_PEAK: {
+            LE_CARRY(le_peak_state_t);
+            LE_KEEP(peak); LE_KEEP(initialized);
+            break;
+        }
+        case LE_BLK_DERIVATIVE: {
+            LE_CARRY(le_derivative_state_t);
+            LE_KEEP(prev_x); LE_KEEP(prev_y); LE_KEEP(initialized);
+            break;
+        }
+        case LE_BLK_ZERO_CROSSING: {
+            LE_CARRY(le_zero_crossing_state_t);
+            LE_KEEP(frequency_hz); LE_KEEP(samples_since_cross); LE_KEEP(last_state);
+            break;
+        }
+        case LE_BLK_TOTALIZER: {
+            LE_CARRY(le_totalizer_state_t);
+            LE_KEEP(accumulator); LE_KEEP(compensation); LE_KEEP(prev_x); LE_KEEP(initialized);
+            break;
+        }
+        case LE_BLK_MIN_MAX_HOLD: {
+            LE_CARRY(le_min_max_hold_state_t);
+            LE_KEEP(min_val); LE_KEEP(max_val); LE_KEEP(initialized);
+            break;
+        }
+#endif
+#if LE_ENABLE_SERIAL_BUS
+        case LE_BLK_I2C: {
+            LE_CARRY(le_i2c_device_state_t);
+            /* Another device, or another startup sequence, has to be set up first. */
+            if (o->addr_7bit != n->addr_7bit || o->startup_len != n->startup_len ||
+                memcmp(o->startup_data, n->startup_data, sizeof(n->startup_data)) != 0) break;
+            LE_KEEP(initialized); LE_KEEP(last_poll_ms); LE_KEEP(prev_trigger); LE_KEEP(poll_count); LE_KEEP(last_success);
+            memcpy(n->rx_buf, o->rx_buf, sizeof(n->rx_buf));
+            break;
+        }
+        case LE_BLK_SPI: {
+            LE_CARRY(le_spi_device_state_t);
+            if (o->cs_pin != n->cs_pin || o->startup_len != n->startup_len ||
+                memcmp(o->startup_data, n->startup_data, sizeof(n->startup_data)) != 0) break;
+            LE_KEEP(initialized); LE_KEEP(last_poll_ms); LE_KEEP(prev_trigger); LE_KEEP(poll_count); LE_KEEP(last_success);
+            memcpy(n->rx_buf, o->rx_buf, sizeof(n->rx_buf));
+            break;
+        }
+#endif
+#if LE_ENABLE_PROTECTION
+        case LE_BLK_OVERCURRENT: {
+            LE_CARRY(le_overcurrent_state_t);
+            LE_KEEP(accumulator); LE_KEEP(tripped);
+            break;
+        }
+        /* The phasors work out samples_per_cycle in every scan, so the sample window fits either way. */
+        case LE_BLK_PHASOR: {
+            LE_CARRY(le_phasor_state_t);
+            bool self_sync = n->self_sync;
+            *n = *o;
+            n->self_sync = self_sync;
+            break;
+        }
+        case LE_BLK_PHASOR3: {
+            LE_CARRY(le_phasor3_state_t);
+            bool self_sync = n->self_sync;
+            memcpy(to, from, sizeof(*n));
+            n->self_sync = self_sync;
+            break;
+        }
+        case LE_BLK_FREQ_EST: {
+            LE_CARRY(le_freq_est_state_t);
+            LE_KEEP(prev_sample); LE_KEEP(prev_cross_frac); LE_KEEP(samples_since_cross);
+            LE_KEEP(armed_state); LE_KEEP(valid); LE_KEEP(initialized);
+            /* Without a measurement, the output is the nominal frequency, which is a setting. */
+            if (o->valid) LE_KEEP(tracked_freq_hz);
+            break;
+        }
+        case LE_BLK_SYMCOMP:
+            memcpy(to, from, sizeof(le_symcomp_state_t));
+            break;
+        case LE_BLK_21: {
+            LE_CARRY(le_dist21_state_t);
+            /* The circle (geom_cached and its fields) follows from the new settings. */
+            LE_KEEP(prefault_v); LE_KEEP(prefault_arm_ms); LE_KEEP(prefault_armed);
+            LE_KEEP(r_meas); LE_KEEP(x_meas); LE_KEEP(tripped);
+            break;
+        }
+        case LE_BLK_DIFF_87: {
+            LE_CARRY(le_diff87_state_t);
+            LE_KEEP(operate); LE_KEEP(restraint); LE_KEEP(tripped);
+            break;
+        }
+#endif
+        default:
+            break;
+    }
+#undef LE_KEEP
+#undef LE_CARRY
+}
+
 le_status_t le_loader_swap_online(le_vm_t* vm, const uint8_t* buffer, size_t size)
 {
     if (!vm || !buffer) return LE_ERR_NULL_PTR;
@@ -672,6 +1015,9 @@ le_status_t le_loader_swap_online(le_vm_t* vm, const uint8_t* buffer, size_t siz
 
     /* 2. Snapshot running state, outputs, direct registers, aliases, and state blocks */
     bool was_running = vm->running;
+    le_swap_init_t old_init = le_swap_init_of(vm);
+    le_swap_writes_t old_writes;
+    le_swap_find_writes(vm, &old_writes);
 
     /* Snapshot physical DOUT */
     uint8_t snap_dout[(LE_MAX_DIGITAL_OUT + 7) / 8];
@@ -698,7 +1044,6 @@ le_status_t le_loader_swap_online(le_vm_t* vm, const uint8_t* buffer, size_t siz
 #endif
 
     /* Snapshot direct user registers (%B, %F, %I, %C) */
-#define LE_SWAP_MAX_BOOL_REGS 256
     uint8_t snap_bool_regs[(LE_SWAP_MAX_BOOL_REGS + 7) / 8];
     memset(snap_bool_regs, 0, sizeof(snap_bool_regs));
     uint16_t snap_bool_count = (vm->image.bool_count < new_hdr.bool_reg_count) ?
@@ -710,7 +1055,6 @@ le_status_t le_loader_swap_online(le_vm_t* vm, const uint8_t* buffer, size_t siz
         }
     }
 
-#define LE_SWAP_MAX_FLOATS 128
     float snap_floats[LE_SWAP_MAX_FLOATS];
     uint16_t snap_float_count = (vm->image.float_count < new_hdr.float_reg_count) ?
                                 vm->image.float_count : new_hdr.float_reg_count;
@@ -719,7 +1063,6 @@ le_status_t le_loader_swap_online(le_vm_t* vm, const uint8_t* buffer, size_t siz
         snap_floats[i] = le_process_image_get_float(&vm->image, LE_ADDR_MAKE_FLOAT(i));
     }
 
-#define LE_SWAP_MAX_INTS 128
     int32_t snap_ints[LE_SWAP_MAX_INTS];
     uint16_t snap_int_count = (vm->image.int_count < new_hdr.int_reg_count) ?
                               vm->image.int_count : new_hdr.int_reg_count;
@@ -729,7 +1072,6 @@ le_status_t le_loader_swap_online(le_vm_t* vm, const uint8_t* buffer, size_t siz
     }
 
 #if LE_ENABLE_COMPLEX
-#define LE_SWAP_MAX_CMPLX 64
     le_complex_t snap_cmplx[LE_SWAP_MAX_CMPLX];
     uint16_t snap_cmplx_count = (vm->image.cmplx_count < new_hdr.complex_reg_count) ?
                                 vm->image.cmplx_count : new_hdr.complex_reg_count;
@@ -744,6 +1086,7 @@ le_status_t le_loader_swap_online(le_vm_t* vm, const uint8_t* buffer, size_t siz
     typedef struct {
         char name[LE_ALIAS_NAME_MAX + 1];
         uint8_t type; /* 0=bool, 1=float, 2=int, 3=cmplx */
+        uint16_t addr; /* address in the old program */
         union {
             bool b;
             float f;
@@ -764,6 +1107,7 @@ le_status_t le_loader_swap_online(le_vm_t* vm, const uint8_t* buffer, size_t siz
             memcpy(snap->name, al->name, LE_ALIAS_NAME_MAX);
             snap->name[LE_ALIAS_NAME_MAX] = '\0';
             uint16_t addr = al->addr;
+            snap->addr = addr;
             if (LE_ADDR_IS_BOOL(addr) || LE_ADDR_IS_DOUT(addr) || LE_ADDR_IS_DIN(addr)) {
                 snap->type = 0;
                 snap->val.b = le_process_image_get_bool(&vm->image, addr);
@@ -829,7 +1173,10 @@ le_status_t le_loader_swap_online(le_vm_t* vm, const uint8_t* buffer, size_t siz
         return status;
     }
 
-    /* 4. Restore snapshotted outputs and registers into the new program */
+    /* 4. Restore snapshotted outputs, and the registers that keep their meaning */
+    le_swap_init_t new_init = le_swap_init_of(vm);
+    le_swap_writes_t new_writes;
+    le_swap_find_writes(vm, &new_writes);
     for (uint16_t i = 0; i < snap_dout_count; i++) {
         bool b = (snap_dout[i / 8] & (1U << (i % 8))) != 0;
         le_process_image_set_bool(&vm->image, LE_ADDR_MAKE_DOUT(i), b);
@@ -843,17 +1190,35 @@ le_status_t le_loader_swap_online(le_vm_t* vm, const uint8_t* buffer, size_t siz
 
     for (uint16_t i = 0; i < snap_bool_count; i++) {
         bool b = (snap_bool_regs[i / 8] & (1U << (i % 8))) != 0;
-        le_process_image_set_bool(&vm->image, LE_ADDR_MAKE_BOOL_REG(i), b);
+        uint16_t addr = LE_ADDR_MAKE_BOOL_REG(i);
+        uint32_t now[2] = { b ? 1u : 0u, 0u };
+        if (le_swap_takes_over(&old_writes, &old_init, &new_writes, &new_init, addr, now)) {
+            le_process_image_set_bool(&vm->image, addr, b);
+        }
     }
     for (uint16_t i = 0; i < snap_float_count; i++) {
-        le_process_image_set_float(&vm->image, LE_ADDR_MAKE_FLOAT(i), snap_floats[i]);
+        uint16_t addr = LE_ADDR_MAKE_FLOAT(i);
+        uint32_t now[2] = { 0u, 0u };
+        memcpy(now, &snap_floats[i], sizeof(float));
+        if (le_swap_takes_over(&old_writes, &old_init, &new_writes, &new_init, addr, now)) {
+            le_process_image_set_float(&vm->image, addr, snap_floats[i]);
+        }
     }
     for (uint16_t i = 0; i < snap_int_count; i++) {
-        le_process_image_set_int(&vm->image, LE_ADDR_MAKE_INT_REG(i), snap_ints[i]);
+        uint16_t addr = LE_ADDR_MAKE_INT_REG(i);
+        uint32_t now[2] = { (uint32_t)snap_ints[i], 0u };
+        if (le_swap_takes_over(&old_writes, &old_init, &new_writes, &new_init, addr, now)) {
+            le_process_image_set_int(&vm->image, addr, snap_ints[i]);
+        }
     }
 #if LE_ENABLE_COMPLEX
     for (uint16_t i = 0; i < snap_cmplx_count; i++) {
-        le_process_image_set_complex(&vm->image, LE_ADDR_MAKE_CMPLX(i), snap_cmplx[i]);
+        uint16_t addr = LE_ADDR_MAKE_CMPLX(i);
+        uint32_t now[2] = { 0u, 0u };
+        memcpy(now, &snap_cmplx[i], sizeof(le_complex_t));
+        if (le_swap_takes_over(&old_writes, &old_init, &new_writes, &new_init, addr, now)) {
+            le_process_image_set_complex(&vm->image, addr, snap_cmplx[i]);
+        }
     }
 #endif
 
@@ -862,6 +1227,10 @@ le_status_t le_loader_swap_online(le_vm_t* vm, const uint8_t* buffer, size_t siz
         const le_alias_snap_t* snap = &alias_snaps[a];
         uint16_t new_addr;
         if (le_alias_lookup(vm, snap->name, &new_addr) == LE_OK) {
+            /* The name says that it's the same signal. If the new program only reads it and
+             * starts it with another value, that value is a changed setting. */
+            if (!le_swap_is_written(&new_writes, new_addr) &&
+                !le_swap_same_init(&old_init, snap->addr, &new_init, new_addr)) continue;
             if (snap->type == 0) {
                 le_process_image_set_bool(&vm->image, new_addr, snap->val.b);
             } else if (snap->type == 1) {
@@ -876,7 +1245,7 @@ le_status_t le_loader_swap_online(le_vm_t* vm, const uint8_t* buffer, size_t siz
         }
     }
 
-    /* 6. Restore matching stateful blocks (accumulated time, filter states, counters) */
+    /* 6. Carry the running part of matching stateful blocks over; settings are the new ones */
     for (uint16_t s = 0; s < state_snap_count; s++) {
         uint8_t k = state_snaps[s].kind;
         uint16_t new_cnt = le_rt_kind_count(k);
@@ -887,7 +1256,7 @@ le_status_t le_loader_swap_online(le_vm_t* vm, const uint8_t* buffer, size_t siz
                 uint8_t* new_ptr = le_rt_state(k, idx);
                 if (new_ptr) {
                     const uint8_t* saved_ptr = &state_snap_buf[state_snaps[s].offset + idx * new_sz];
-                    memcpy(new_ptr, saved_ptr, new_sz);
+                    le_swap_carry_state(k, new_ptr, saved_ptr);
                 }
             }
         }

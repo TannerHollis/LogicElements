@@ -106,8 +106,8 @@ typedef struct {
 
 The compiler writes this structure, filled in, into a part of the file that is called the *state image*. The loader copies it to memory as it is. So the board never has to read a property by name.
 
-> **Key idea:** Settings aren't in the instructions. They're part of the starting state. That makes loading fast and small, and it has a side effect when you
-> [replace a running program](14-storage-and-swaps.md#swap).
+> **Key idea:** Settings aren't in the instructions. They're part of the starting state. That makes loading fast and small. When you
+> [replace a running program](14-storage-and-swaps.md#takes-over), the runtime has to keep the two apart.
 
 <a id="example-settings"></a>
 

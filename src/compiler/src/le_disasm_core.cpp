@@ -182,6 +182,7 @@ std::string format_opcode(uint8_t op, uint8_t mod)
                 case LE_FUNC_POLAR2COMPLEX: return "POLAR2COMPLEX";
                 case LE_FUNC_CLAMP_F: return "CLAMP_F";
                 case LE_FUNC_PHASE_COMP: return "PHASE_COMP";
+                case LE_FUNC_SYM_COMP: return "SYM_COMP";
                 case LE_FUNC_DIFF_87: return "DIFF_87";
                 case LE_FUNC_DIST_21: return "DIST_21";
                 case LE_FUNC_OVERCURRENT_51: return "OVERCURRENT_51";

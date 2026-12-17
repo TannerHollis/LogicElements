@@ -81,7 +81,7 @@ All of these need `-p <port>`, such as `-p COM3`, and take `-b <baud>`, with 115
 | `le control select <slot>` | Load the program in this slot from its start |
 | `le control force <address> <0 or 1>` | [Set a signal once](08-scan-cycle.md#force) |
 | `le control pulse <address> <ms>` | Turn a signal on for a time |
-| `le control reset` | [Don't use this](15-communicate.md#reset). Select the slot again instead. |
+| `le control reset` | [Start the program over](15-communicate.md#reset) |
 | `le monitor -i <ms> -n <count>` | Time between two lines, and how many to show |
 
 <a id="terminal"></a>
@@ -106,4 +106,4 @@ Open it with `le term -p COM3`, or with `le sim -i` without a board. To leave it
 | `force <address> <value>` | Sets a signal once, such as `force din0 1` |
 | `pulse <alias> <seconds>` | Turns a signal on for a time, 1 s by default |
 | `upload <slot>` | Receives a program, with XMODEM or as hexadecimal text |
-| `reset` | [Don't use this](15-communicate.md#reset) |
+| `reset` | [Starts the program over](15-communicate.md#reset) |

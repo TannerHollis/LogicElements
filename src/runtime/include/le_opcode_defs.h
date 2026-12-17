@@ -330,8 +330,9 @@ typedef enum {
 #define LE_FUNC_MUX_SELECT_I     0x13   /* [sel (bool), in0 (int32), in1 (int32)] -> [out (int32)] */
 #define LE_FUNC_MUX_SELECT_C     0x14   /* [sel (bool), in0 (cmplx), in1 (cmplx)] -> [out (cmplx)] */
 
-/* Reserved block func handles (0x15 - 0x7F) */
-#define LE_FUNC_RESERVED_15      0x15
+#define LE_FUNC_SYM_COMP         0x15   /* [c_a, c_b, c_c] -> [c_0, c_1, c_2]: zero, positive, and negative sequence */
+
+/* Reserved block func handles (0x16 - 0x7F) */
 #define LE_FUNC_RESERVED_16      0x16
 #define LE_FUNC_RESERVED_17      0x17
 #define LE_FUNC_RESERVED_18      0x18
