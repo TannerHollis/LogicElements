@@ -82,7 +82,7 @@ Follow the [Google developer documentation style guide](https://developers.googl
   `\qquad \text{(12.3)}`, and refer to it as equation (12.3).
 - Start a code block with a language. The languages are `c`, `cpp`, `hdl`, `python`, `json`, `powershell`, `cmake`, `text` for diagrams in
   text, and `output` for what a program prints. Lines have up to 104 characters.
-- A heading that starts with `### Worked example` puts everything up to the next heading of that level in a box.
+- A heading that starts with `### Worked example` puts everything up to the next heading of that level next to a line.
 - To make a notice, start a quote with one of `> **Note:**`, `> **Tip:**`, `> **Important:**`, `> **Caution:**`,
   `> **Try it:**`, `> **Key idea:**`, `> **Limitation:**`, and `> **In this chapter:**`.
 - Put a figure on a line of its own: `![Alternative text](figures/name.svg "Caption")`. After it, `<!-- small -->` or

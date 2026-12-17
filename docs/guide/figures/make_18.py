@@ -1,6 +1,6 @@
 import math
 
-from kit import AMBER, BLUE, GREEN, INK, RED, SOFT, TEAL, VIOLET, Figure  # first, because it finds the examples
+from kit import Figure  # first, because it finds the examples
 from bench import Bench, compile_file
 from make_03 import traces
 
@@ -16,5 +16,5 @@ for rms, seconds in ((3, 2), (20, 1), (3, 5), (20, 10), (0, 1)):
             break
 f = Figure(670, 136)
 end = bench.seconds
-traces(f, 84, 14, 560, end, [("Amperes", amps[::4] + amps[-1:], 22, AMBER), ("TRIP", trip[::4] + trip[-1:], 1, RED)])
+traces(f, 84, 14, 560, end, [("Amperes", amps[::4] + amps[-1:], 22), ("TRIP", trip[::4] + trip[-1:], 1)])
 f.save("18-run")

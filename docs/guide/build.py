@@ -556,15 +556,17 @@ def read_order() -> list[tuple[str, list[str]]]:
     return parts
 
 
-# One formula that is too wide would make the browser shrink every page, so shrink the formula instead.
+# One formula that is too wide would make the browser shrink every page, so shrink the formula instead. 163 mm is the text width in style.css.
 FIT = """
 document.fonts.ready.then(() => {
-  document.body.style.cssText = 'width:176mm;max-width:none;padding:0;margin:0';
+  document.body.style.cssText = 'width:163mm;max-width:none;padding:0;margin:0';
   for (const e of document.querySelectorAll('.equation')) {
     const math = e.querySelector('math'), tag = e.querySelector('.tag'), room = e.clientWidth - (tag ? 76 : 8);
+    e.style.width = '400mm';  // enough that nothing is squeezed while it's measured
     math.style.display = 'inline-block';
-    const width = math.getBoundingClientRect().width;
-    math.style.display = '';
+    const box = math.getBoundingClientRect();
+    const width = Math.max(...[...math.querySelectorAll('*')].map(c => c.getBoundingClientRect().right)) - box.left;
+    math.style.display = e.style.width = '';
     e.style.padding = '2pt ' + (tag ? '28pt' : '0');
     if (width > room) math.style.fontSize = (1.12 * room / width) + 'em';
   }
@@ -601,7 +603,8 @@ def assemble(chapters: list[Chapter], pages: dict[str, int]) -> str:
         rules.append(f'@page {css} {{ @top-left {{ content: "{name}"; }} @top-right {{ content: "{plain}"; }} }}\n.{css} {{ page: {css}; }}')
         body.append(f'<article class="{css}"><header><div class="kicker">{name}</div><h1 id="{c.key}">{c.title}</h1></header>{c.body}</article>')
     style = (HERE / "style.css").read_text(encoding="utf-8")
-    cover = (HERE / "cover.html").read_text(encoding="utf-8")
+    circuit = (HERE.parent / "images" / "circuit-light.svg").read_text(encoding="utf-8")
+    cover = (HERE / "cover.html").read_text(encoding="utf-8").replace("<!-- circuit -->", circuit)
     return (f'<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>The LogicElements Guide</title><style>{style}\n{chr(10).join(rules)}</style>'
             f'</head><body>{cover}<nav class="toc"><h1 id="contents">Contents</h1>{"".join(toc)}</nav>{"".join(body)}<script>{FIT}</script></body></html>')
 
@@ -620,7 +623,7 @@ def browser() -> str:
 def print_pdf(page: Path, pdf: Path) -> None:
     pdf.unlink(missing_ok=True)
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as profile:  # its own, so that it works while the browser is open
-        subprocess.run([browser(), "--headless=new", "--disable-gpu", f"--user-data-dir={profile}", "--no-pdf-header-footer",
+        subprocess.run([browser(), "--headless=new", "--disable-gpu", f"--user-data-dir={profile}", "--no-pdf-header-footer", "--virtual-time-budget=20000",  # so that FIT runs first
                         "--generate-pdf-document-outline", "--no-first-run", "--disable-extensions", f"--print-to-pdf={pdf}", page.as_uri()],
                        check=True, capture_output=True, timeout=900)
     if not pdf.exists():

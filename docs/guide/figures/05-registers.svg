@@ -1,62 +1,62 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 670 186" width="670" font-family="Segoe UI, sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 670 186" width="670" font-family="Arial, Helvetica, sans-serif">
 <rect width="100%" height="100%" fill="#fff"/>
-<rect x="12" y="8" width="206" height="138" rx="9" fill="none" stroke="#5f6368" stroke-width="1.1" stroke-dasharray="5 4"/>
-<text x="23" y="25.68" font-size="10.5" fill="#5f6368" text-anchor="start" font-weight="600">Scan 1</text>
-<rect x="26" y="44" width="38" height="34" fill="#e0f2f1" stroke="#00796b" stroke-width="1.2"/>
-<text x="45" y="64.67" font-size="10.5" fill="#202124" text-anchor="middle" font-weight="600">10</text>
-<text x="45" y="92.33" font-size="9.5" fill="#5f6368" text-anchor="middle">x</text>
-<rect x="71" y="44" width="38" height="34" fill="#e8f0fe" stroke="#1a73e8" stroke-width="1.2"/>
-<text x="90" y="64.67" font-size="10.5" fill="#202124" text-anchor="middle" font-weight="600">0</text>
-<text x="90" y="92.33" font-size="9.5" fill="#5f6368" text-anchor="middle">s0</text>
-<rect x="116" y="44" width="38" height="34" fill="#e8f0fe" stroke="#1a73e8" stroke-width="1.2"/>
-<text x="135" y="64.67" font-size="10.5" fill="#202124" text-anchor="middle" font-weight="600">0</text>
-<text x="135" y="92.33" font-size="9.5" fill="#5f6368" text-anchor="middle">s1</text>
-<rect x="161" y="44" width="38" height="34" fill="#e6f4ea" stroke="#188038" stroke-width="1.2"/>
-<text x="180" y="64.67" font-size="10.5" fill="#202124" text-anchor="middle" font-weight="600">0</text>
-<text x="180" y="92.33" font-size="9.5" fill="#5f6368" text-anchor="middle">y</text>
-<path d="M45 100 L45 122 L90 122 L90 105" fill="none" stroke="#1a73e8" stroke-width="1.5" stroke-linejoin="round"/>
-<path d="M90 100 L93.26 107.3 L86.74 107.3 Z" fill="#1a73e8"/>
-<path d="M104 100 L104 122 L135 122 L135 105" fill="none" stroke="#1a73e8" stroke-width="1.5" stroke-linejoin="round"/>
-<path d="M135 100 L138.26 107.3 L131.74 107.3 Z" fill="#1a73e8"/>
-<rect x="232" y="8" width="206" height="138" rx="9" fill="none" stroke="#5f6368" stroke-width="1.1" stroke-dasharray="5 4"/>
-<text x="243" y="25.68" font-size="10.5" fill="#5f6368" text-anchor="start" font-weight="600">Scan 2</text>
-<rect x="246" y="44" width="38" height="34" fill="#e0f2f1" stroke="#00796b" stroke-width="1.2"/>
-<text x="265" y="64.67" font-size="10.5" fill="#202124" text-anchor="middle" font-weight="600">20</text>
-<text x="265" y="92.33" font-size="9.5" fill="#5f6368" text-anchor="middle">x</text>
-<rect x="291" y="44" width="38" height="34" fill="#e8f0fe" stroke="#1a73e8" stroke-width="1.2"/>
-<text x="310" y="64.67" font-size="10.5" fill="#202124" text-anchor="middle" font-weight="600">10</text>
-<text x="310" y="92.33" font-size="9.5" fill="#5f6368" text-anchor="middle">s0</text>
-<rect x="336" y="44" width="38" height="34" fill="#e8f0fe" stroke="#1a73e8" stroke-width="1.2"/>
-<text x="355" y="64.67" font-size="10.5" fill="#202124" text-anchor="middle" font-weight="600">0</text>
-<text x="355" y="92.33" font-size="9.5" fill="#5f6368" text-anchor="middle">s1</text>
-<rect x="381" y="44" width="38" height="34" fill="#e6f4ea" stroke="#188038" stroke-width="1.2"/>
-<text x="400" y="64.67" font-size="10.5" fill="#202124" text-anchor="middle" font-weight="600">0</text>
-<text x="400" y="92.33" font-size="9.5" fill="#5f6368" text-anchor="middle">y</text>
-<path d="M265 100 L265 122 L310 122 L310 105" fill="none" stroke="#1a73e8" stroke-width="1.5" stroke-linejoin="round"/>
-<path d="M310 100 L313.26 107.3 L306.74 107.3 Z" fill="#1a73e8"/>
-<path d="M324 100 L324 122 L355 122 L355 105" fill="none" stroke="#1a73e8" stroke-width="1.5" stroke-linejoin="round"/>
-<path d="M355 100 L358.26 107.3 L351.74 107.3 Z" fill="#1a73e8"/>
-<rect x="452" y="8" width="206" height="138" rx="9" fill="none" stroke="#5f6368" stroke-width="1.1" stroke-dasharray="5 4"/>
-<text x="463" y="25.68" font-size="10.5" fill="#5f6368" text-anchor="start" font-weight="600">Scan 3</text>
-<rect x="466" y="44" width="38" height="34" fill="#e0f2f1" stroke="#00796b" stroke-width="1.2"/>
-<text x="485" y="64.67" font-size="10.5" fill="#202124" text-anchor="middle" font-weight="600">30</text>
-<text x="485" y="92.33" font-size="9.5" fill="#5f6368" text-anchor="middle">x</text>
-<rect x="511" y="44" width="38" height="34" fill="#e8f0fe" stroke="#1a73e8" stroke-width="1.2"/>
-<text x="530" y="64.67" font-size="10.5" fill="#202124" text-anchor="middle" font-weight="600">20</text>
-<text x="530" y="92.33" font-size="9.5" fill="#5f6368" text-anchor="middle">s0</text>
-<rect x="556" y="44" width="38" height="34" fill="#e8f0fe" stroke="#1a73e8" stroke-width="1.2"/>
-<text x="575" y="64.67" font-size="10.5" fill="#202124" text-anchor="middle" font-weight="600">10</text>
-<text x="575" y="92.33" font-size="9.5" fill="#5f6368" text-anchor="middle">s1</text>
-<rect x="601" y="44" width="38" height="34" fill="#e6f4ea" stroke="#188038" stroke-width="1.2"/>
-<text x="620" y="64.67" font-size="10.5" fill="#202124" text-anchor="middle" font-weight="600">10</text>
-<text x="620" y="92.33" font-size="9.5" fill="#5f6368" text-anchor="middle">y</text>
-<path d="M485 100 L485 122 L530 122 L530 105" fill="none" stroke="#1a73e8" stroke-width="1.5" stroke-linejoin="round"/>
-<path d="M530 100 L533.26 107.3 L526.74 107.3 Z" fill="#1a73e8"/>
-<path d="M544 100 L544 122 L575 122 L575 105" fill="none" stroke="#1a73e8" stroke-width="1.5" stroke-linejoin="round"/>
-<path d="M575 100 L578.26 107.3 L571.74 107.3 Z" fill="#1a73e8"/>
-<path d="M219 61 L226 61" fill="none" stroke="#5f6368" stroke-width="1.5" stroke-linejoin="round"/>
-<path d="M231 61 L223.7 64.26 L223.7 57.74 Z" fill="#5f6368"/>
-<path d="M439 61 L446 61" fill="none" stroke="#5f6368" stroke-width="1.5" stroke-linejoin="round"/>
-<path d="M451 61 L443.7 64.26 L443.7 57.74 Z" fill="#5f6368"/>
-<text x="335" y="171.85" font-size="11" fill="#5f6368" text-anchor="middle">Boxes: values that the scan reads.  Blue arrows: what the registers take at its end.</text>
+<rect x="12" y="8" width="206" height="138" fill="none" stroke="#c4cad0" stroke-width="1"/>
+<text x="21" y="25.68" font-size="10.5" fill="#59636e" text-anchor="start">Scan 1</text>
+<rect x="26" y="44" width="38" height="34" fill="#fff" stroke="#1f2328" stroke-width="1.1"/>
+<text x="45" y="64.67" font-size="10.5" fill="#1f2328" text-anchor="middle">10</text>
+<text x="45" y="92.5" font-size="10" fill="#1f2328" text-anchor="middle">x</text>
+<rect x="71" y="44" width="38" height="34" fill="#fff" stroke="#1f2328" stroke-width="1.1"/>
+<text x="90" y="64.67" font-size="10.5" fill="#1f2328" text-anchor="middle">0</text>
+<text x="90" y="92.5" font-size="10" fill="#1f2328" text-anchor="middle">s0</text>
+<rect x="116" y="44" width="38" height="34" fill="#fff" stroke="#1f2328" stroke-width="1.1"/>
+<text x="135" y="64.67" font-size="10.5" fill="#1f2328" text-anchor="middle">0</text>
+<text x="135" y="92.5" font-size="10" fill="#1f2328" text-anchor="middle">s1</text>
+<rect x="161" y="44" width="38" height="34" fill="#fff" stroke="#1f2328" stroke-width="1.1"/>
+<text x="180" y="64.67" font-size="10.5" fill="#1f2328" text-anchor="middle">0</text>
+<text x="180" y="92.5" font-size="10" fill="#1f2328" text-anchor="middle">y</text>
+<path d="M45 100 L45 122 L90 122 L90 105" fill="none" stroke="#1f2328" stroke-width="1.1" stroke-linejoin="round"/>
+<path d="M90 100 L93.06 106.85 L86.94 106.85 Z" fill="#1f2328"/>
+<path d="M104 100 L104 122 L135 122 L135 105" fill="none" stroke="#1f2328" stroke-width="1.1" stroke-linejoin="round"/>
+<path d="M135 100 L138.06 106.85 L131.94 106.85 Z" fill="#1f2328"/>
+<rect x="232" y="8" width="206" height="138" fill="none" stroke="#c4cad0" stroke-width="1"/>
+<text x="241" y="25.68" font-size="10.5" fill="#59636e" text-anchor="start">Scan 2</text>
+<rect x="246" y="44" width="38" height="34" fill="#fff" stroke="#1f2328" stroke-width="1.1"/>
+<text x="265" y="64.67" font-size="10.5" fill="#1f2328" text-anchor="middle">20</text>
+<text x="265" y="92.5" font-size="10" fill="#1f2328" text-anchor="middle">x</text>
+<rect x="291" y="44" width="38" height="34" fill="#fff" stroke="#1f2328" stroke-width="1.1"/>
+<text x="310" y="64.67" font-size="10.5" fill="#1f2328" text-anchor="middle">10</text>
+<text x="310" y="92.5" font-size="10" fill="#1f2328" text-anchor="middle">s0</text>
+<rect x="336" y="44" width="38" height="34" fill="#fff" stroke="#1f2328" stroke-width="1.1"/>
+<text x="355" y="64.67" font-size="10.5" fill="#1f2328" text-anchor="middle">0</text>
+<text x="355" y="92.5" font-size="10" fill="#1f2328" text-anchor="middle">s1</text>
+<rect x="381" y="44" width="38" height="34" fill="#fff" stroke="#1f2328" stroke-width="1.1"/>
+<text x="400" y="64.67" font-size="10.5" fill="#1f2328" text-anchor="middle">0</text>
+<text x="400" y="92.5" font-size="10" fill="#1f2328" text-anchor="middle">y</text>
+<path d="M265 100 L265 122 L310 122 L310 105" fill="none" stroke="#1f2328" stroke-width="1.1" stroke-linejoin="round"/>
+<path d="M310 100 L313.06 106.85 L306.94 106.85 Z" fill="#1f2328"/>
+<path d="M324 100 L324 122 L355 122 L355 105" fill="none" stroke="#1f2328" stroke-width="1.1" stroke-linejoin="round"/>
+<path d="M355 100 L358.06 106.85 L351.94 106.85 Z" fill="#1f2328"/>
+<rect x="452" y="8" width="206" height="138" fill="none" stroke="#c4cad0" stroke-width="1"/>
+<text x="461" y="25.68" font-size="10.5" fill="#59636e" text-anchor="start">Scan 3</text>
+<rect x="466" y="44" width="38" height="34" fill="#fff" stroke="#1f2328" stroke-width="1.1"/>
+<text x="485" y="64.67" font-size="10.5" fill="#1f2328" text-anchor="middle">30</text>
+<text x="485" y="92.5" font-size="10" fill="#1f2328" text-anchor="middle">x</text>
+<rect x="511" y="44" width="38" height="34" fill="#fff" stroke="#1f2328" stroke-width="1.1"/>
+<text x="530" y="64.67" font-size="10.5" fill="#1f2328" text-anchor="middle">20</text>
+<text x="530" y="92.5" font-size="10" fill="#1f2328" text-anchor="middle">s0</text>
+<rect x="556" y="44" width="38" height="34" fill="#fff" stroke="#1f2328" stroke-width="1.1"/>
+<text x="575" y="64.67" font-size="10.5" fill="#1f2328" text-anchor="middle">10</text>
+<text x="575" y="92.5" font-size="10" fill="#1f2328" text-anchor="middle">s1</text>
+<rect x="601" y="44" width="38" height="34" fill="#fff" stroke="#1f2328" stroke-width="1.1"/>
+<text x="620" y="64.67" font-size="10.5" fill="#1f2328" text-anchor="middle">10</text>
+<text x="620" y="92.5" font-size="10" fill="#1f2328" text-anchor="middle">y</text>
+<path d="M485 100 L485 122 L530 122 L530 105" fill="none" stroke="#1f2328" stroke-width="1.1" stroke-linejoin="round"/>
+<path d="M530 100 L533.06 106.85 L526.94 106.85 Z" fill="#1f2328"/>
+<path d="M544 100 L544 122 L575 122 L575 105" fill="none" stroke="#1f2328" stroke-width="1.1" stroke-linejoin="round"/>
+<path d="M575 100 L578.06 106.85 L571.94 106.85 Z" fill="#1f2328"/>
+<path d="M219 61 L226 61" fill="none" stroke="#1f2328" stroke-width="1.1" stroke-linejoin="round"/>
+<path d="M231 61 L224.15 64.06 L224.15 57.94 Z" fill="#1f2328"/>
+<path d="M439 61 L446 61" fill="none" stroke="#1f2328" stroke-width="1.1" stroke-linejoin="round"/>
+<path d="M451 61 L444.15 64.06 L444.15 57.94 Z" fill="#1f2328"/>
+<text x="335" y="171.85" font-size="11" fill="#59636e" text-anchor="middle">Boxes: values that the scan reads.  Arrows: what the registers take at its end.</text>
 </svg>

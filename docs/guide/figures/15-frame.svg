@@ -1,21 +1,21 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 670 84" width="670" font-family="Segoe UI, sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 670 84" width="670" font-family="Arial, Helvetica, sans-serif">
 <rect width="100%" height="100%" fill="#fff"/>
-<rect x="15" y="16" width="70" height="38" fill="#f1f3f4" stroke="#5f6368" stroke-width="1.2"/>
-<text x="50" y="39.2" font-size="12" fill="#202124" text-anchor="middle" font-weight="600">AA</text>
-<text x="50" y="68.33" font-size="9.5" fill="#5f6368" text-anchor="middle">start</text>
-<rect x="85" y="16" width="80" height="38" fill="#e8f0fe" stroke="#1a73e8" stroke-width="1.2"/>
-<text x="125" y="39.2" font-size="12" fill="#202124" text-anchor="middle" font-weight="600">01</text>
-<text x="125" y="68.33" font-size="9.5" fill="#5f6368" text-anchor="middle">command</text>
-<rect x="165" y="16" width="80" height="38" fill="#f3e8fd" stroke="#7627bb" stroke-width="1.2"/>
-<text x="205" y="39.2" font-size="12" fill="#202124" text-anchor="middle" font-weight="600">01</text>
-<text x="205" y="68.33" font-size="9.5" fill="#5f6368" text-anchor="middle">sequence</text>
-<rect x="245" y="16" width="120" height="38" fill="#e0f2f1" stroke="#00796b" stroke-width="1.2"/>
-<text x="305" y="39.2" font-size="12" fill="#202124" text-anchor="middle" font-weight="600">00 00</text>
-<text x="305" y="68.33" font-size="9.5" fill="#5f6368" text-anchor="middle">length of payload</text>
-<rect x="365" y="16" width="170" height="38" fill="#e6f4ea" stroke="#188038" stroke-width="1.2"/>
-<text x="450" y="39.2" font-size="12" fill="#202124" text-anchor="middle" font-weight="600"></text>
-<text x="450" y="68.33" font-size="9.5" fill="#5f6368" text-anchor="middle">payload, 0 to 128 bytes</text>
-<rect x="535" y="16" width="116" height="38" fill="#fef3e0" stroke="#e37400" stroke-width="1.2"/>
-<text x="593" y="39.2" font-size="12" fill="#202124" text-anchor="middle" font-weight="600">44 C5</text>
-<text x="593" y="68.33" font-size="9.5" fill="#5f6368" text-anchor="middle">CRC-16</text>
+<rect x="15" y="16" width="70" height="38" fill="#fff" stroke="#1f2328" stroke-width="1.1"/>
+<text x="50" y="39.2" font-size="12" fill="#1f2328" text-anchor="middle">AA</text>
+<text x="50" y="68.5" font-size="10" fill="#1f2328" text-anchor="middle">start</text>
+<rect x="85" y="16" width="80" height="38" fill="#fff" stroke="#1f2328" stroke-width="1.1"/>
+<text x="125" y="39.2" font-size="12" fill="#1f2328" text-anchor="middle">01</text>
+<text x="125" y="68.5" font-size="10" fill="#1f2328" text-anchor="middle">command</text>
+<rect x="165" y="16" width="80" height="38" fill="#fff" stroke="#1f2328" stroke-width="1.1"/>
+<text x="205" y="39.2" font-size="12" fill="#1f2328" text-anchor="middle">01</text>
+<text x="205" y="68.5" font-size="10" fill="#1f2328" text-anchor="middle">sequence</text>
+<rect x="245" y="16" width="120" height="38" fill="#fff" stroke="#1f2328" stroke-width="1.1"/>
+<text x="305" y="39.2" font-size="12" fill="#1f2328" text-anchor="middle">00 00</text>
+<text x="305" y="68.5" font-size="10" fill="#1f2328" text-anchor="middle">length of payload</text>
+<rect x="365" y="16" width="170" height="38" fill="#fff" stroke="#1f2328" stroke-width="1.1"/>
+<text x="450" y="39.2" font-size="12" fill="#1f2328" text-anchor="middle"></text>
+<text x="450" y="68.5" font-size="10" fill="#1f2328" text-anchor="middle">payload, 0 to 128 bytes</text>
+<rect x="535" y="16" width="116" height="38" fill="#fff" stroke="#1f2328" stroke-width="1.1"/>
+<text x="593" y="39.2" font-size="12" fill="#1f2328" text-anchor="middle">44 C5</text>
+<text x="593" y="68.5" font-size="10" fill="#1f2328" text-anchor="middle">CRC-16</text>
 </svg>
