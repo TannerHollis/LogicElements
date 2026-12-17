@@ -85,7 +85,9 @@ Where the values go depends on the board:
 
 The default assumes that a sector of flash survives 100,000 erases. Suppose that a saved record takes 256 bytes, and that the journal uses four sectors of 4096 bytes. Then 16 records fit into a sector, and each sector is erased after $4 \cdot 16 = 64$ saves. The memory lasts for this many:
 
-$$64 \cdot 100\,000 = 6.4\ \text{million saves}$$
+```math
+64 \cdot 100\,000 = 6.4\ \text{million saves}
+```
 
 At one save per minute, that's about 12 years. At one per second, it's 74 days. Your numbers depend on the sectors and on the size of your record.
 

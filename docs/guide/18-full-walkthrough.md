@@ -28,7 +28,9 @@ The pickup has to be above the load, with some room. 5 A is 1.67 times the load.
 
 At 20 A, the multiple of the pickup is $M = 20/5 = 4$. With the curve IEC very inverse from [chapter 12](12-protection.md#overcurrent), the time is as follows:
 
-$$t = D \cdot \frac{13.5}{M - 1} = D \cdot 4.5\ \text{s} \qquad \text{(18.1)}$$
+```math
+t = D \cdot \frac{13.5}{M - 1} = D \cdot 4.5\ \text{s} \qquad \text{(18.1)}
+```
 
 For at most 2.5 s, the time dial $D$ can be up to 0.55. The relay uses 0.5, which gives 2.25 s.
 
@@ -94,7 +96,9 @@ The following figure shows the same run over time.
 
 Does the first fault leave something behind? After 1 s of 2.25 s, the sum in the relay is $1/2.25 = 0.44$. Below the pickup, it goes down at a speed that depends on the current. At 3 A, $M = 0.6$, and a full sum needs this time to reach zero:
 
-$$t_\text{reset} = D \cdot \frac{4.6}{1 - M^2} = 0.5 \cdot \frac{4.6}{1 - 0.36} = 3.59\ \text{s}$$
+```math
+t_\text{reset} = D \cdot \frac{4.6}{1 - M^2} = 0.5 \cdot \frac{4.6}{1 - 0.36} = 3.59\ \text{s}
+```
 
 So 0.44 are gone after $0.44 \cdot 3.59 = 1.6$ s. The load lasts for 5 s, so the second fault starts from zero, and has to take the full 2.25 s.
 

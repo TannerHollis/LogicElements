@@ -8,6 +8,8 @@ from bench import compile_file, le_compiler, load_circuit
 from make_03 import pump_circuit, pump_run, traces
 from make_12 import mho, trip_curve
 
+Figure.back = ""  # these have a dark version
+
 IMAGES = Path(__file__).resolve().parents[2] / "images"
 DARK = {"#202124": "#e8eaed", "#5f6368": "#9aa0a6", "#dadce0": "#3c4043", "#eceff1": "#303438", "#fff": "#0d1117", "#1a73e8": "#8ab4f8", "#188038": "#81c995",
         "#e37400": "#fdd663", "#d93025": "#f28b82", "#00796b": "#78d9ec", "#e8f0fe": "#1d2b44", "#e6f4ea": "#17301f", "#fef3e0": "#3a2f14", "#fce8e6": "#3d211f",

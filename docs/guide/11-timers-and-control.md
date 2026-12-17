@@ -38,7 +38,9 @@ Set the time with `preset`, which takes a number or a [formula](04-circuits-and-
 
 The low-pass filter `LPF` moves its output a part of the way to its input in each scan:
 
-$$y_k = y_{k-1} + \alpha\,(x_k - y_{k-1}) \qquad \text{(11.1)}$$
+```math
+y_k = y_{k-1} + \alpha\,(x_k - y_{k-1}) \qquad \text{(11.1)}
+```
 
 A small $\alpha$ smooths more, and reacts more slowly. To choose it for a time constant $\tau$ and a period $T$, use $\alpha = T/(\tau + T)$.
 
@@ -46,7 +48,9 @@ A small $\alpha$ smooths more, and reacts more slowly. To choose it for a time c
 
 The input jumps from 0 to 1. With $\alpha = 0.1$, the remaining distance shrinks by a factor of 0.9 in each scan. After 10 scans, the output is as follows:
 
-$$y_{10} = 1 - 0.9^{10} = 1 - 0.3487 = 0.6513$$
+```math
+y_{10} = 1 - 0.9^{10} = 1 - 0.3487 = 0.6513
+```
 
 The script `ch11_signals.py` gets the same from the runtime:
 
@@ -94,7 +98,9 @@ RMS of a 10 V peak, 50 Hz sine over 20 samples: 7.0711, by hand 7.0711
 
 A `PID` compares a setpoint with a measured value, and adjusts its output until they agree. It adds three parts:
 
-$$u = K_p\,e + K_i \int e\,dt + K_d\,\frac{de}{dt}, \qquad e = \text{setpoint} - \text{measured value} \qquad \text{(11.2)}$$
+```math
+u = K_p\,e + K_i \int e\,dt + K_d\,\frac{de}{dt}, \qquad e = \text{setpoint} - \text{measured value} \qquad \text{(11.2)}
+```
 
 The properties are `kp`, `ki`, and `kd`, and the limits `out_min` and `out_max`. The integral stays within the same limits, so it doesn't run away while the output is at its end.
 
@@ -114,7 +120,7 @@ PID after  5.00 s: level  49.08, output  63.15
 PID after 10.00 s: level  49.98, output  62.51
 ```
 
-> **Try it:** Set `ki` to 0 in the script. Where does the level settle now? With $K_p = 2$, solve $y = 0.8 \cdot 2\,(50 - y)$, and compare.
+> **Try it:** Set `ki` to 0 in the script. Where does the level settle now? With $K_p = 2$, solve $y = 0.8 \cdot 2(50 - y)$, and compare.
 
 ## What to remember
 

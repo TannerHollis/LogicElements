@@ -43,7 +43,9 @@ To be sure that a signal is seen, it has to last longer than one period. At 100 
 
 How long can it take until an output reacts to a pin, at 100 scans per second? In the worst case, the pin changes right after it was read. The change then waits for a whole period $T$, and takes the scan itself, $t_\text{scan}$, to get to the output:
 
-$$t_\text{max} = T + t_\text{scan} \qquad \text{(8.1)}$$
+```math
+t_\text{max} = T + t_\text{scan} \qquad \text{(8.1)}
+```
 
 With $T = 10$ ms and an estimated scan of 0.01 ms, the longest reaction is 10.01 ms. If the signal has to pass a register of an [HDL block](05-hdl-blocks.md#registers), add one period for each register.
 

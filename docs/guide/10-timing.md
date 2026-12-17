@@ -14,7 +14,9 @@ A controller that is late is wrong. Filters and relays also depend on *when* eac
 
 The compiler gives each instruction a cost in *abstract cycles*. Most cost 1. A division costs 4, a timer 2, and an overcurrent relay 8. The board profile says how long one such cycle takes on the board. The estimate adds 50% for safety:
 
-$$t_\text{scan} = 1.5 \cdot N \cdot t_\text{cycle} \qquad \text{(10.1)}$$
+```math
+t_\text{scan} = 1.5 \cdot N \cdot t_\text{cycle} \qquad \text{(10.1)}
+```
 
 $N$ is the sum of all costs. If $t_\text{scan}$ is longer than the period from `scan_rate_hz`, the compiler refuses the circuit, and the loader does the same check again on the board.
 
@@ -24,7 +26,9 @@ $N$ is the sum of all costs. If $t_\text{scan}$ is longer than the period from `
 
 The profile in `ports/stm32/stm32f401.leconfig` gives 600 ns per cycle. The pump has eight instructions. The scaler costs 3, the timer 2, and the other six cost 1 each, which makes $N = 11$. With equation (10.1):
 
-$$t_\text{scan} = 1.5 \cdot 11 \cdot 0.6 = 9.9\ \mu\text{s}$$
+```math
+t_\text{scan} = 1.5 \cdot 11 \cdot 0.6 = 9.9\ \mu\text{s}
+```
 
 The compiler reports the same:
 

@@ -45,6 +45,8 @@ def rich(text: str) -> str:
 
 
 class Figure:
+    back = '<rect width="100%" height="100%" fill="#fff"/>\n'  # so that the text is readable on a dark page
+
     def __init__(self, width: float, height: float) -> None:
         self.width, self.height = width, height
         self.parts: list[str] = []
@@ -208,7 +210,7 @@ class Figure:
 
     def save(self, name: str) -> None:
         body = "\n".join(self.parts)
-        svg = f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {n(self.width)} {n(self.height)}" width="{n(self.width)}" font-family="Segoe UI, sans-serif">\n{body}\n</svg>\n'
+        svg = f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {n(self.width)} {n(self.height)}" width="{n(self.width)}" font-family="Segoe UI, sans-serif">\n{self.back}{body}\n</svg>\n'
         (Path(__file__).parent / f"{name}.svg").write_text(svg, encoding="utf-8")
 
 

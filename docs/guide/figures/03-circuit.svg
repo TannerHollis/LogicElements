@@ -1,4 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 670 250" width="670" font-family="Segoe UI, sans-serif">
+<rect width="100%" height="100%" fill="#fff"/>
 <rect x="10" y="8" width="92" height="51" rx="5" fill="#fff" stroke="#00796b" stroke-width="1.3"/>
 <path d="M10 38 V13 q0 -5 5 -5 H97 q5 0 5 5 V38 Z" fill="#e0f2f1" stroke="#00796b" stroke-width="1.3"/>
 <text x="56" y="21.18" font-size="10.5" fill="#202124" text-anchor="middle" font-weight="600">AMPS</text>

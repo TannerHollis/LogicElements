@@ -1,4 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 670 340" width="670" font-family="Segoe UI, sans-serif">
+<rect width="100%" height="100%" fill="#fff"/>
 <rect x="62" y="14" width="280" height="280" fill="#fff" stroke="#dadce0"/>
 <path d="M74.73 14 L74.73 294" fill="none" stroke="#eceff1" stroke-width="1" stroke-linejoin="round"/>
 <text x="74.73" y="308.5" font-size="10" fill="#5f6368" text-anchor="middle">-4</text>

@@ -78,7 +78,7 @@ Follow the [Google developer documentation style guide](https://developers.googl
 - The first line is `# Title`. Use `##` and `###` for sections, and `####` for headings without a number.
 - The anchor of a heading is its text in lowercase with hyphens. To choose one, put
   `<a id="name"></a>` and an empty line before the heading.
-- Put formulas between `$` signs, or between `$$` signs on lines of their own. To number one in chapter 12, end it with
+- Put formulas between `$` signs, or in a code block with the language `math`, on one line. To number one in chapter 12, end it with
   `\qquad \text{(12.3)}`, and refer to it as equation (12.3).
 - Start a code block with a language. The languages are `c`, `cpp`, `hdl`, `python`, `json`, `powershell`, `cmake`, `text` for diagrams in
   text, and `output` for what a program prints. Lines have up to 104 characters.

@@ -1,4 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 670 92" width="670" font-family="Segoe UI, sans-serif">
+<rect width="100%" height="100%" fill="#fff"/>
 <rect x="12" y="24" width="52" height="38" fill="#e0f2f1" stroke="#00796b" stroke-width="1.2"/>
 <text x="38" y="47.2" font-size="12" fill="#202124" text-anchor="middle" font-weight="600">IN</text>
 <text x="38" y="76.33" font-size="9.5" fill="#5f6368" text-anchor="middle">bits</text>
