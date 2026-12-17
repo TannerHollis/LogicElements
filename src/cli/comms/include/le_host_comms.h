@@ -148,7 +148,7 @@ int le_host_control(le_host_comms_t* client, uint8_t action, uint32_t timeout_ms
 int le_host_activate_slot(le_host_comms_t* client, uint8_t slot, uint32_t timeout_ms);
 
 /**
- * @brief Forces a digital input or output to high or low for testing.
+ * @brief Sets a signal once. The program can change it in the next scan.
  *
  * @param client Host comms context.
  * @param addr Process-image bit address.

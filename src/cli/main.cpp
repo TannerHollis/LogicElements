@@ -18,7 +18,7 @@ static void print_general_usage(const char* prog)
               << "  disasm     Disassemble a .lebin file into human-readable instructions\n"
               << "  board      Inspect board profiles, discover serial ports, or query hardware\n"
               << "  upload     Stream and flash a .lebin binary to microcontroller over serial\n"
-              << "  control    Start, stop, reset runtime or force/pulse I/O registers\n"
+              << "  control    Start, stop, or reset the runtime, set or pulse a signal\n"
               << "  monitor    Stream and inspect live process image (%IN, %OUT, %B) telemetry\n"
               << "  term       Open an interactive terminal session to target MCU shell\n"
               << "  sim        Run local desktop simulation of a .lebin program\n\n"

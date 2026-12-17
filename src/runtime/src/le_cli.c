@@ -75,7 +75,7 @@ static void cmd_help(void)
     cli_print("  stop                    Pause logic execution\r\n");
     cli_print("  reset                   Reset process image memory\r\n");
     cli_print("  io                      Print live Process Image (%IN, %OUT, %AIN, %AOUT, %B)\r\n");
-    cli_print("  force <addr> <val>      Force register or I/O value (e.g. 'force %IN0 1' or 'force %B0 1')\r\n");
+    cli_print("  set <addr> <val>        Set a signal once (e.g. 'set %IN0 1' or 'set %B0 1')\r\n");
     cli_print("  pulse <name> [sec]      Pulse an alias for N seconds (default 1 s), e.g. \"pulse TRIP 2\"\r\n");
     cli_print("  upload <slot> [xmodem]  Upload .lebin via secure XMODEM-CRC\r\n");
     cli_print("  upload <slot> hex       Upload .lebin by pasting Hex string\r\n");
@@ -309,13 +309,13 @@ static void cmd_io(le_cli_t* cli)
     cli_print("\r\n");
 }
 
-static void cmd_force(le_cli_t* cli, const char* args)
+static void cmd_set(le_cli_t* cli, const char* args)
 {
     if (!cli->vm) return;
     char addr_str[32] = {0};
     int val = 0;
     if (sscanf(args, "%31s %d", addr_str, &val) < 2) {
-        cli_print("Usage: force <addr> <val> (e.g. 'force %IN0 1', 'force %AIN0 1024', 'force %B0 1' or 'force 0x0000 1')\r\n");
+        cli_print("Usage: set <addr> <val> (e.g. 'set %IN0 1', 'set %AIN0 1024', 'set %B0 1' or 'set 0x0000 1')\r\n");
         return;
     }
 
@@ -374,7 +374,7 @@ static void cmd_force(le_cli_t* cli, const char* args)
             le_process_image_set_bool(&cli->vm->image, (uint16_t)addr, val != 0);
             break;
     }
-    cli_print("Value forced.\r\n");
+    cli_print("Value set.\r\n");
 }
 
 /**
@@ -488,8 +488,10 @@ static void handle_command(le_cli_t* cli, char* line)
         cli_print("VM Process Image Reset.\r\n");
     } else if (strcmp(cmd, "io") == 0) {
         cmd_io(cli);
+    } else if (strcmp(cmd, "set") == 0) {
+        cmd_set(cli, line + 3);
     } else if (strcmp(cmd, "force") == 0) {
-        cmd_force(cli, line + 5);
+        cli_print("'force' is called 'set' now, because it sets a signal once and doesn't hold it.\r\n");
     } else if (strcmp(cmd, "pulse") == 0) {
         cmd_pulse(cli, line + 5);
     } else if (strcmp(cmd, "upload") == 0) {

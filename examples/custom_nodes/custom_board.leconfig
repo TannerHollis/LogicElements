@@ -73,7 +73,7 @@
       "display_name": "Hardware PWM Channel",
       "category": "Motion",
       "description": "Sets timer TIM1 PWM duty cycle (0.0 to 100.0%) and returns active state.",
-      "function_id": 129,
+      "function_id": 0,
       "c_header": "custom_nodes.h",
       "inputs": [
         { "name": "duty", "type": "float" },
@@ -88,7 +88,7 @@
       "display_name": "Quadrature Encoder Counter",
       "category": "Motion",
       "description": "Reads hardware quadrature encoder counter with zero index reset input.",
-      "function_id": 130,
+      "function_id": 1,
       "c_header": "custom_nodes.h",
       "inputs": [
         { "name": "reset", "type": "bool" }
@@ -102,7 +102,7 @@
       "display_name": "DSP Low-Pass Filter",
       "category": "DSP",
       "description": "Applies hardware-accelerated single-pole low-pass filtering.",
-      "function_id": 131,
+      "function_id": 2,
       "c_header": "custom_nodes.h",
       "inputs": [
         { "name": "raw", "type": "float" }

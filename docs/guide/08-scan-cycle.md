@@ -59,7 +59,7 @@ A board doesn't know the names in your circuit file. `START` and `PUMP` stay on 
 You meet these places in three situations:
 
 - The listing shows them instead of names, such as `%B[2]`. To read it, you need to know what the letters mean.
-- A connected computer uses them to [watch or change a signal](#force).
+- A connected computer uses them to [watch or change a signal](#set).
 - Your [custom nodes](16-custom-nodes.md) get them as arguments.
 
 When a program loads, the runtime cuts the block to the sizes that the program asks for, as the following figure shows.
@@ -122,24 +122,24 @@ The loop also writes the outputs while the program is stopped. Keep it that way,
 
 > **Caution:** The loop in this example, like the ones in the older documents, ignores the result of `le_vm_step_us`. In firmware that controls something real, check it, and call `le_port_deenergize_outputs` if the scan failed.
 
-<a id="force"></a>
+<a id="set"></a>
 
 ## Watch and change signals from outside
 
 While a program runs, a connected computer can read the process image, and change it in two ways:
 
-- **Force** sets a signal to a value, once.
+- **Set** gives a signal a value, once.
 - **Pulse** sets a Boolean signal to true for a time, and then back to false.
 
-Both write into the process image between two scans, so the program has the last word. If an instruction writes the same signal, the value is gone after the next scan. The script forces the output of the running pump to off:
+Both write into the process image between two scans, so the program has the last word. If an instruction writes the same signal, the value is gone after the next scan. The script sets the output of the running pump to off:
 
 ```output
-Force the output off, then scan once:
+Set the output to off, then scan once:
   before the scan: pump = 0
   after the scan:  pump = 1
 ```
 
-> **Limitation:** In other controllers, *force* means that a signal keeps its value until you release it. Here, it's a single write. Don't rely on it to keep a machine off. On a real board, a forced input also lasts only until the port reads the pins again.
+> **Important:** Nothing holds the value. Don't rely on it to keep a machine off. On a real board, an input that you set also lasts only until the port reads the pins again. If you know other controllers, this isn't what they call *force*.
 
 A pulse is useful for signals that nothing else writes, such as a start command from a computer. The following line shows the input during a pulse of 0.05 s, at 10 ms per scan:
 
@@ -153,6 +153,6 @@ A 0.05 s pulse on the alias START, at 10 ms per scan: 1 1 1 1 1 0 0 0
 - A signal has to last longer than one period to be seen.
 - The board knows places and not names. The compiler chooses the places of all signals except pins.
 - The worst reaction time is one period plus the time of one scan.
-- A force is a single write. The program can overwrite it in the next scan.
+- Setting a signal from outside is a single write. The program can overwrite it in the next scan.
 
 Next, [The program file](09-program-file.md) opens a `.lebin` file and looks at each part.

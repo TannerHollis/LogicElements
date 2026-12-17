@@ -13,11 +13,13 @@
 #include "le_endian.h"
 #include "le_element_registry.h"
 #include <algorithm>
+#include <cmath>
 #include <cstring>
 #include <iomanip>
 #include <sstream>
 #include <functional>
 #include <set>
+#include <tuple>
 
 namespace LogicElements {
 
@@ -360,6 +362,20 @@ std::string CompilerCore::old_address_hint(const std::string& address)
     return " Write '" + renamed + "'" + (integer != renamed ? " for an input, or '" + integer + "' for an integer register." : ".");
 }
 
+std::string CompilerCore::custom_function_error(const JsonValue& node)
+{
+    const double id = node.get("function_id").as_double(-1.0);
+    if (node.get("function_id").is_number() && id >= 0 && id < LE_CUSTOM_FUNCTION_COUNT && id == std::floor(id)) return "";
+    const std::string range = "a 'function_id', the number of its function in the firmware. Count from 0, up to " +
+                              std::to_string(LE_CUSTOM_FUNCTION_COUNT - 1) + ".";
+    if (!node.contains("function_id")) return "needs " + range;
+    if (id >= LE_CUSTOM_FUNCTION_COUNT && id < 256 && id == std::floor(id)) {
+        const std::string n = std::to_string((int)id), from_zero = std::to_string((int)id - LE_FUNC_CUSTOM_BASE);
+        return "has the 'function_id' " + n + ". Numbers start at 0 now, so write " + from_zero + " here and in the firmware.";
+    }
+    return "needs " + range;
+}
+
 BoardProfile CompilerCore::parse_board_profile(
     const std::string& board_json_str,
     uint16_t requested_target_version,
@@ -468,7 +484,11 @@ BoardProfile CompilerCore::parse_board_profile(
             info.display_name = cn_val.get("display_name").as_string(info.type_id);
             info.category = cn_val.get("category").as_string("Custom");
             info.description = cn_val.get("description").as_string();
-            info.function_id = static_cast<uint8_t>(cn_val.get("function_id").as_int(1));
+            const std::string id_error = custom_function_error(cn_val);
+            if (!id_error.empty() && profile.error.empty()) {
+                profile.error = "Board Profile Error: Custom node '" + info.type_id + "' " + id_error;
+            }
+            info.function_id = static_cast<uint8_t>(cn_val.get("function_id").as_int(0));
             info.c_header = cn_val.get("c_header").as_string(cn_val.get("header").as_string());
             if (!info.c_header.empty()) {
                 if (std::find(profile.custom_headers.begin(), profile.custom_headers.end(), info.c_header) == profile.custom_headers.end()) {
@@ -1324,6 +1344,16 @@ bool CompilerCore::validate_board_limits(
         if (uses_serial_bus && !serial_enabled) {
             board_valid = false;
             out_errors.push_back("Board Validation Error: Circuit uses Serial Bus features, but target board '" + dev_name + "' has serial bus disabled.");
+        }
+
+        for (const auto& [key, kind, bus] : {std::make_tuple("i2c_devices", LE_BLK_I2C, "I2C"), std::make_tuple("spi_devices", LE_BLK_SPI, "SPI")}) {
+            if (!features.contains(key)) continue;
+            const int available = features.get(key).as_int(0);
+            const auto used = state_descs.find((uint8_t)kind);
+            if (used == state_descs.end() || used->second <= available) continue;
+            board_valid = false;
+            out_errors.push_back("Board Validation Error: Circuit has " + std::to_string(used->second) + " " + std::string(bus) + (used->second == 1 ? " element" : " elements") + ", but target board '" +
+                                 dev_name + "' " + (available > 0 ? "supports " + std::to_string(available) + "." : "doesn't support " + std::string(bus) + "."));
         }
 
         bool dsp_enabled = features.get("dsp").as_bool(true);
@@ -2441,8 +2471,8 @@ int CompilerCore::compile_ex(const std::string& circuit_json_str,
             if (state_descs.find(LE_BLK_SYMCOMP) == state_descs.end()) state_descs[LE_BLK_SYMCOMP] = 1; }
         else if (type == "DIST_21") { opcode = LE_OP_DIST_21; uses_protection = true;
             if (state_descs.find(LE_BLK_21) == state_descs.end()) state_descs[LE_BLK_21] = 1; }
-        else if (type == "I2C") { opcode = LE_OP_I2C; uses_serial_bus = true; state_descs[LE_BLK_I2C] = 1; }
-        else if (type == "SPI") { opcode = LE_OP_SPI; uses_serial_bus = true; state_descs[LE_BLK_SPI] = 1; }
+        else if (type == "I2C") { opcode = LE_OP_I2C; uses_serial_bus = true; }
+        else if (type == "SPI") { opcode = LE_OP_SPI; uses_serial_bus = true; }
         else if (type == "LPF") { opcode = LE_OP_LPF_1P; uses_dsp = true; is_float_op = true; }
         else if (type == "BIQUAD") { opcode = LE_OP_BIQUAD_IIR; uses_dsp = true; is_float_op = true; }
         else if (type == "MOVING_AVG") { opcode = LE_OP_MOVING_AVG; uses_dsp = true; is_float_op = true; }
@@ -2466,7 +2496,7 @@ int CompilerCore::compile_ex(const std::string& circuit_json_str,
         } else if (type == "CUSTOM") {
             // Local fallback custom definition
             static CustomNodeInfo fallback_def;
-            fallback_def.function_id = static_cast<uint8_t>((int)prop(el, "function_id", 1));
+            fallback_def.function_id = static_cast<uint8_t>((int)prop(el, "function_id", 0));
             std::string out_type = to_lower_str(el.get("output_type").as_string("bool"));
             fallback_def.outputs.clear();
             CustomPinInfo pi;
@@ -2478,12 +2508,14 @@ int CompilerCore::compile_ex(const std::string& circuit_json_str,
         uint8_t modifier = opt_node.modifier;
         if (custom_def) {
             opcode = LE_OP_EXT_CALL;
-            modifier = custom_def->function_id;
+            modifier = static_cast<uint8_t>(LE_FUNC_CUSTOM_BASE + custom_def->function_id);
             if (!custom_def->outputs.empty()) {
                 std::string ot = to_lower_str(custom_def->outputs[0].type);
                 if (ot == "float") is_float_op = true;
                 else if (ot == "int" || ot == "integer") is_int_op = true;
             }
+        } else if (opcode == LE_OP_I2C || opcode == LE_OP_SPI) {
+            modifier = static_cast<uint8_t>(state_descs[opcode == LE_OP_I2C ? LE_BLK_I2C : LE_BLK_SPI]++);
         } else if (opcode == LE_OP_LPF_1P) {
             modifier = static_cast<uint8_t>(lpf_counter++);
             state_descs[LE_BLK_LPF]++;
@@ -2535,6 +2567,10 @@ int CompilerCore::compile_ex(const std::string& circuit_json_str,
 /* Materialize each stateful element\'s state struct (defaults + circuit
          * properties baked as concrete bytes) into the preconfigured state image
          * that the loader copies to RAM verbatim at load. */
+        auto received_data_register = [&](const JsonValue& bus_element) -> uint16_t {
+            const auto it = element_outputs.find(bus_element.get("data_dest_addr").as_string());
+            return it == element_outputs.end() ? LE_ADDR_UNUSED : it->second;
+        };
         switch (opcode) {
             case LE_OP_LPF_1P: { le_lpf_state_t st{}; st.alpha = prop(el, "alpha", 0.1f); append_state(LE_BLK_LPF, &st, sizeof(st)); break; }
             case LE_OP_RATE_LIMITER: { le_rate_limiter_state_t st{}; st.rising_rate = prop(el, "rising_rate", 1.0f); st.falling_rate = prop(el, "falling_rate", 1.0f); append_state(LE_BLK_RATE_LIMITER, &st, sizeof(st)); break; }
@@ -2552,8 +2588,8 @@ int CompilerCore::compile_ex(const std::string& circuit_json_str,
             case LE_OP_MIN_MAX_HOLD: { le_min_max_hold_state_t st{}; st.mode = (uint8_t)prop(el, "mode", 0.0f); append_state(LE_BLK_MIN_MAX_HOLD, &st, sizeof(st)); break; }
             case LE_OP_DIST_21: { le_dist21_state_t st{}; st.reach_ohms = (float)prop(el, "reach", prop(el, "reach_ohms", 10.0)); st.line_angle_deg = (float)prop(el, "line_angle", prop(el, "line_angle_deg", 75.0)); st.offset_mag = (float)prop(el, "offset", prop(el, "offset_ohms", 0.0)); st.offset_angle_deg = (float)prop(el, "offset_angle", prop(el, "offset_angle_deg", 75.0)); st.prefault_v_threshold = (float)prop(el, "prefault_v_threshold", 0.5); st.prefault_duration_ms = (uint32_t)prop(el, "prefault_v_duration", prop(el, "prefault_duration_ms", 80.0)); append_state(LE_BLK_21, &st, sizeof(st)); break; }
             case LE_OP_PID: { le_pid_state_t st{}; st.kp = prop(el, "kp", 1.0f); st.ki = prop(el, "ki", 0.0f); st.kd = prop(el, "kd", 0.0f); st.out_min = prop(el, "out_min", -1e6f); st.out_max = prop(el, "out_max", 1e6f); append_state(LE_BLK_PID, &st, sizeof(st)); break; }
-            case LE_OP_I2C: { le_i2c_device_state_t st{}; st.addr_7bit = (uint8_t)prop(el, "addr", 0.0f); st.poll_rate_ms = (uint32_t)prop(el, "poll_rate_ms", 0.0f); st.poll_tx_len = (uint8_t)prop(el, "poll_tx_len", 0.0f); st.poll_rx_len = (uint8_t)prop(el, "poll_rx_len", 0.0f); st.data_dest_addr = (uint16_t)prop(el, "data_dest_addr", 0.0f); append_state(LE_BLK_I2C, &st, sizeof(st)); break; }
-            case LE_OP_SPI: { le_spi_device_state_t st{}; st.cs_pin = (uint8_t)prop(el, "cs_pin", 0.0f); st.poll_rate_ms = (uint32_t)prop(el, "poll_rate_ms", 0.0f); st.poll_len = (uint8_t)prop(el, "poll_len", 0.0f); st.data_dest_addr = (uint16_t)prop(el, "data_dest_addr", 0.0f); append_state(LE_BLK_SPI, &st, sizeof(st)); break; }
+            case LE_OP_I2C: { le_i2c_device_state_t st{}; st.addr_7bit = (uint8_t)prop(el, "addr", 0.0f); st.poll_rate_ms = (uint32_t)prop(el, "poll_rate_ms", 0.0f); st.poll_tx_len = (uint8_t)prop(el, "poll_tx_len", 0.0f); st.poll_rx_len = (uint8_t)prop(el, "poll_rx_len", 0.0f); st.data_dest_addr = received_data_register(el); append_state(LE_BLK_I2C, &st, sizeof(st)); break; }
+            case LE_OP_SPI: { le_spi_device_state_t st{}; st.cs_pin = (uint8_t)prop(el, "cs_pin", 0.0f); st.poll_rate_ms = (uint32_t)prop(el, "poll_rate_ms", 0.0f); st.poll_len = (uint8_t)prop(el, "poll_len", 0.0f); st.data_dest_addr = received_data_register(el); append_state(LE_BLK_SPI, &st, sizeof(st)); break; }
             default: break;
         }
 
@@ -3310,7 +3346,7 @@ if (type == "FREQ_EST") {
             element_outputs[name] = out_addr;
             args.push_back(out_addr);
 
-            push_block(static_cast<uint8_t>(custom_def->function_id), args,
+            push_block(static_cast<uint8_t>(LE_FUNC_CUSTOM_BASE + custom_def->function_id), args,
                        static_cast<uint8_t>(n_in), 1);
             continue;
         }

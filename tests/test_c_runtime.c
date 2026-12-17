@@ -828,9 +828,9 @@ void test_storage_and_terminal_cli(void)
     feed_str_to_cli(&cli, "io\r\n");
     TEST_ASSERT(cli.mode == LE_CLI_MODE_NORMAL, "CLI remains in normal mode after info/status/slots");
 
-    /* Force I/O via CLI */
-    feed_str_to_cli(&cli, "force %IN0 1\r\n");
-    TEST_ASSERT(le_process_image_get_bool(&vm.image, LE_ADDR_MAKE_DIN(0)), "CLI 'force %IN0 1' set DIN 0 to true");
+    /* Set a signal via CLI */
+    feed_str_to_cli(&cli, "set %IN0 1\r\n");
+    TEST_ASSERT(le_process_image_get_bool(&vm.image, LE_ADDR_MAKE_DIN(0)), "CLI 'set %IN0 1' set DIN 0 to true");
 
     feed_str_to_cli(&cli, "run\r\n");
     TEST_ASSERT(vm.running, "CLI 'run' started VM");
@@ -1123,48 +1123,54 @@ void test_custom_nodes_and_ext_call(void)
     le_process_image_t img;
     test_img_init(&img);
 
-    /* 1. Test LE_OP_EXT_CALL Function 1: Hardware Sqrt */
+    /* 1. Test LE_OP_EXT_CALL function 0: Hardware Sqrt */
     le_process_image_set_float(&img, LE_ADDR_MAKE_FLOAT(0), 144.0f);
     le_instruction_t inst_sqrt = {
         .opcode = LE_OP_EXT_CALL,
-        .modifier = 0x81, /* func_id = 0x81 (Sim_HW_Sqrt) */
+        .modifier = LE_FUNC_CUSTOM_BASE + 0, /* Sim_HW_Sqrt */
         .in_a = LE_ADDR_MAKE_FLOAT(0),
         .in_b = LE_ADDR_UNUSED,
         .out = LE_ADDR_MAKE_FLOAT(1)
     };
     le_status_t st = le_exec_instruction(&inst_sqrt, &img, 0);
-    TEST_ASSERT(st == LE_OK, "LE_OP_EXT_CALL func 1 executed with LE_OK");
+    TEST_ASSERT(st == LE_OK, "LE_OP_EXT_CALL function 0 executed with LE_OK");
     float res_sqrt = le_process_image_get_float(&img, LE_ADDR_MAKE_FLOAT(1));
     TEST_ASSERT(fabsf(res_sqrt - 12.0f) < 1e-4f, "Hardware Sqrt(144.0) returned 12.0");
 
-    /* 2. Test LE_OP_EXT_CALL Function 2: Scaled Adder */
+    /* 2. Test LE_OP_EXT_CALL function 1: Scaled Adder */
     le_process_image_set_float(&img, LE_ADDR_MAKE_FLOAT(2), 20.0f);
     le_process_image_set_float(&img, LE_ADDR_MAKE_FLOAT(3), 30.0f);
     le_instruction_t inst_add = {
         .opcode = LE_OP_EXT_CALL,
-        .modifier = 0x82, /* func_id = 0x82 (Sim_Scaled_Add) */
+        .modifier = LE_FUNC_CUSTOM_BASE + 1, /* Sim_Scaled_Add */
         .in_a = LE_ADDR_MAKE_FLOAT(2),
         .in_b = LE_ADDR_MAKE_FLOAT(3),
         .out = LE_ADDR_MAKE_FLOAT(4)
     };
     st = le_exec_instruction(&inst_add, &img, 0);
-    TEST_ASSERT(st == LE_OK, "LE_OP_EXT_CALL func 2 executed with LE_OK");
+    TEST_ASSERT(st == LE_OK, "LE_OP_EXT_CALL function 1 executed with LE_OK");
     float res_add = le_process_image_get_float(&img, LE_ADDR_MAKE_FLOAT(4));
     TEST_ASSERT(fabsf(res_add - 75.0f) < 1e-4f, "Scaled Adder (20 + 30) * 1.5 returned 75.0");
 
-    /* 3. Test LE_OP_EXT_CALL Function 3: Boolean Pulse */
+    /* 3. Test LE_OP_EXT_CALL function 2: Boolean Pulse */
     le_process_image_set_bool(&img, LE_ADDR_MAKE_BOOL_REG(0), true);
     le_process_image_set_bool(&img, LE_ADDR_MAKE_BOOL_REG(1), false);
     le_instruction_t inst_bool = {
         .opcode = LE_OP_EXT_CALL,
-        .modifier = 0x83, /* func_id = 0x83 (Boolean Pulse) */
+        .modifier = LE_FUNC_CUSTOM_BASE + 2, /* Boolean Pulse */
         .in_a = LE_ADDR_MAKE_BOOL_REG(0),
         .in_b = LE_ADDR_MAKE_BOOL_REG(1),
         .out = LE_ADDR_MAKE_BOOL_REG(2)
     };
     st = le_exec_instruction(&inst_bool, &img, 0);
-    TEST_ASSERT(st == LE_OK, "LE_OP_EXT_CALL func 3 executed with LE_OK");
+    TEST_ASSERT(st == LE_OK, "LE_OP_EXT_CALL function 2 executed with LE_OK");
     TEST_ASSERT(le_process_image_get_bool(&img, LE_ADDR_MAKE_BOOL_REG(2)) == true, "Boolean Pulse (true && !false) returned true");
+
+    /* Firmware counts its functions from 0. Only the program holds the offset. */
+    TEST_ASSERT(le_custom_nodes_find(0) && strcmp(le_custom_nodes_find(0)->type_id, "Sim_HW_Sqrt") == 0, "Function 0 is the first node");
+    TEST_ASSERT(le_custom_nodes_find(LE_FUNC_CUSTOM_BASE) == NULL, "Firmware doesn't know the offset of the program");
+    inst_sqrt.modifier = 0;
+    TEST_ASSERT(le_exec_instruction(&inst_sqrt, &img, 0) == LE_ERR_UNKNOWN_OPCODE, "A call without the offset is an error");
 
     /* 4. Test UART communications packet: LE_CMD_GET_CUSTOM_NODES */
     le_hal_t captured_hal = *sim;
@@ -1206,8 +1212,8 @@ void test_custom_nodes_and_ext_call(void)
     TEST_ASSERT(strstr((const char*)s_captured_uart, "=== Custom Board Nodes ===") != NULL, "CLI printed Custom Board Nodes header");
     TEST_ASSERT(strstr((const char*)s_captured_uart, "Sim_HW_Sqrt") != NULL, "CLI output contains Sim_HW_Sqrt");
 
-    /* 6. Test N-Arity Custom Node (3 inputs, 1 output): Sim_Majority_3 (0x84) */
-    const le_custom_node_t* maj_node = le_custom_nodes_find(0x84);
+    /* 6. Test N-Arity Custom Node (3 inputs, 1 output): Sim_Majority_3 */
+    const le_custom_node_t* maj_node = le_custom_nodes_find(3);
     TEST_ASSERT(maj_node != NULL, "Found Sim_Majority_3 custom node");
     TEST_ASSERT(maj_node->in_count == 3, "Sim_Majority_3 has 3 inputs");
     TEST_ASSERT(maj_node->out_count == 1, "Sim_Majority_3 has 1 output");
@@ -1221,13 +1227,13 @@ void test_custom_nodes_and_ext_call(void)
         LE_ADDR_MAKE_BOOL_REG(2),
         LE_ADDR_MAKE_BOOL_REG(3)
     };
-    st = le_custom_nodes_dispatch(0x84, maj_args, 3, 1, &img);
+    st = le_custom_nodes_dispatch(3, maj_args, 3, 1, &img);
     TEST_ASSERT(st == LE_OK, "Dispatched 3-input majority custom node with LE_OK");
     TEST_ASSERT(le_process_image_get_bool(&img, LE_ADDR_MAKE_BOOL_REG(3)) == true, "Majority (true, false, true) returned true");
 
     /* Test majority false case (false, false, true) */
     le_process_image_set_bool(&img, LE_ADDR_MAKE_BOOL_REG(0), false);
-    st = le_custom_nodes_dispatch(0x84, maj_args, 3, 1, &img);
+    st = le_custom_nodes_dispatch(3, maj_args, 3, 1, &img);
     TEST_ASSERT(st == LE_OK, "Dispatched majority custom node with LE_OK");
     TEST_ASSERT(le_process_image_get_bool(&img, LE_ADDR_MAKE_BOOL_REG(3)) == false, "Majority (false, false, true) returned false");
 
@@ -1688,7 +1694,7 @@ void test_block_call(void)
     le_process_image_t img;
     test_img_init(&img);
 
-    /* N-arity custom node (sim func 0x84 = 2-of-3 majority) via a BLOCK
+    /* N-arity custom node (function 3 of the simulator = 2-of-3 majority) via a BLOCK
      * descriptor: header followed by [in0, in1, in2, out]. */
     struct { le_block_desc_t d; uint16_t args[4]; } b;
     b.d.in_count = 3; b.d.out_count = 1; b.d.flags = 0; b.d.reserved = 0;
@@ -1697,7 +1703,7 @@ void test_block_call(void)
     b.args[2] = LE_ADDR_MAKE_DIN(2);
     b.args[3] = LE_ADDR_MAKE_DOUT(0);
 
-    le_instruction_t inst = { LE_OP_BLOCK, 0x84, 0, LE_ADDR_UNUSED, LE_ADDR_UNUSED };
+    le_instruction_t inst = { LE_OP_BLOCK, LE_FUNC_CUSTOM_BASE + 3, 0, LE_ADDR_UNUSED, LE_ADDR_UNUSED };
 
     le_process_image_set_bool(&img, LE_ADDR_MAKE_DIN(0), false);
     le_process_image_set_bool(&img, LE_ADDR_MAKE_DIN(1), true);
@@ -1714,7 +1720,7 @@ void test_block_call(void)
                 "2-of-3 majority (0,1,0) -> false");
 
     /* Out-of-bounds descriptor index must be rejected. */
-    le_instruction_t bad = { LE_OP_BLOCK, 0x84, 99, LE_ADDR_UNUSED, LE_ADDR_UNUSED };
+    le_instruction_t bad = { LE_OP_BLOCK, LE_FUNC_CUSTOM_BASE + 3, 99, LE_ADDR_UNUSED, LE_ADDR_UNUSED };
     TEST_ASSERT(le_exec_instruction_ex(&bad, &img, 0, &b.d, 1) == LE_ERR_OUT_OF_BOUNDS,
                 "LE_OP_BLOCK with OOB descriptor index rejected");
 
@@ -2829,7 +2835,7 @@ void test_storage_corrupt_slot(void)
 
 void test_cli_new_surface(void)
 {
-    printf("Running test_cli_new_surface (force mnemonics, pulse durations, junk)...\n");
+    printf("Running test_cli_new_surface (set mnemonics, pulse durations, junk)...\n");
     const le_hal_t* sim = le_hal_get_sim();
     sim->init();
 
@@ -2856,25 +2862,27 @@ void test_cli_new_surface(void)
     le_cli_init(&cli, &vm, &storage);
 
     /* Each kind of address, and old names that must not change anything */
-    feed_str_to_cli(&cli, "force %IN0 1\r\n");
-    TEST_ASSERT(le_process_image_get_bool(&vm.image, LE_ADDR_MAKE_DIN(0)), "CLI 'force %IN0 1'");
-    feed_str_to_cli(&cli, "force in0 0\r\n");
-    TEST_ASSERT(!le_process_image_get_bool(&vm.image, LE_ADDR_MAKE_DIN(0)), "CLI 'force in0 0'");
+    feed_str_to_cli(&cli, "set %IN0 1\r\n");
+    TEST_ASSERT(le_process_image_get_bool(&vm.image, LE_ADDR_MAKE_DIN(0)), "CLI 'set %IN0 1'");
+    feed_str_to_cli(&cli, "set in0 0\r\n");
+    TEST_ASSERT(!le_process_image_get_bool(&vm.image, LE_ADDR_MAKE_DIN(0)), "CLI 'set in0 0'");
+    feed_str_to_cli(&cli, "set %B3 1\r\n");
+    TEST_ASSERT(le_process_image_get_bool(&vm.image, LE_ADDR_MAKE_BOOL_REG(3)), "CLI 'set %B3 1'");
+    feed_str_to_cli(&cli, "set %B[3] 0\r\n");
+    TEST_ASSERT(!le_process_image_get_bool(&vm.image, LE_ADDR_MAKE_BOOL_REG(3)), "CLI 'set %B[3] 0'");
     feed_str_to_cli(&cli, "force %B3 1\r\n");
-    TEST_ASSERT(le_process_image_get_bool(&vm.image, LE_ADDR_MAKE_BOOL_REG(3)), "CLI 'force %B3 1'");
-    feed_str_to_cli(&cli, "force %B[3] 0\r\n");
-    TEST_ASSERT(!le_process_image_get_bool(&vm.image, LE_ADDR_MAKE_BOOL_REG(3)), "CLI 'force %B[3] 0'");
-    feed_str_to_cli(&cli, "force %N2 -7\r\n");
-    TEST_ASSERT(le_process_image_get_int(&vm.image, LE_ADDR_MAKE_INT_REG(2)) == -7, "CLI 'force %N2 -7'");
-    feed_str_to_cli(&cli, "force %F1 12\r\n");
-    TEST_ASSERT(le_process_image_get_float(&vm.image, LE_ADDR_MAKE_FLOAT(1)) == 12.0f, "CLI 'force %F1 12'");
-    feed_str_to_cli(&cli, "force %AOUT0 5\r\n");
-    TEST_ASSERT(le_pi_get_aout(&vm.image, 0) == 5.0f, "CLI 'force %AOUT0 5'");
-    feed_str_to_cli(&cli, "force 0x1001 1\r\n");
-    TEST_ASSERT(le_process_image_get_bool(&vm.image, LE_ADDR_MAKE_DOUT(1)), "CLI 'force 0x1001 1'");
+    TEST_ASSERT(!le_process_image_get_bool(&vm.image, LE_ADDR_MAKE_BOOL_REG(3)), "CLI 'force' changes nothing, and names 'set'");
+    feed_str_to_cli(&cli, "set %N2 -7\r\n");
+    TEST_ASSERT(le_process_image_get_int(&vm.image, LE_ADDR_MAKE_INT_REG(2)) == -7, "CLI 'set %N2 -7'");
+    feed_str_to_cli(&cli, "set %F1 12\r\n");
+    TEST_ASSERT(le_process_image_get_float(&vm.image, LE_ADDR_MAKE_FLOAT(1)) == 12.0f, "CLI 'set %F1 12'");
+    feed_str_to_cli(&cli, "set %AOUT0 5\r\n");
+    TEST_ASSERT(le_pi_get_aout(&vm.image, 0) == 5.0f, "CLI 'set %AOUT0 5'");
+    feed_str_to_cli(&cli, "set 0x1001 1\r\n");
+    TEST_ASSERT(le_process_image_get_bool(&vm.image, LE_ADDR_MAKE_DOUT(1)), "CLI 'set 0x1001 1'");
 
-    static const char* const WRONG[] = {"force %I0 1\r\n", "force din0 1\r\n", "force bool0 1\r\n", "force %Q0 1\r\n",
-                                        "force nonsense 1\r\n", "force %IN 1\r\n", "force %IN0x 1\r\n", "force %IN4096 1\r\n"};
+    static const char* const WRONG[] = {"set %I0 1\r\n", "set din0 1\r\n", "set bool0 1\r\n", "set %Q0 1\r\n",
+                                        "set nonsense 1\r\n", "set %IN 1\r\n", "set %IN0x 1\r\n", "set %IN4096 1\r\n"};
     for (size_t i = 0; i < sizeof(WRONG) / sizeof(WRONG[0]); i++) {
         feed_str_to_cli(&cli, WRONG[i]);
         TEST_ASSERT(!le_process_image_get_bool(&vm.image, LE_ADDR_MAKE_DIN(0)) && !le_process_image_get_bool(&vm.image, LE_ADDR_MAKE_DOUT(0)) &&

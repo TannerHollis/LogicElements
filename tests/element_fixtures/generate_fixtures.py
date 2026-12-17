@@ -160,7 +160,7 @@ add("TAG", lambda: ([din("IN1"), e("TS1", "TAG", direction="send", tag_name="T1"
     [net("IN1", "out", "TS1", "in"), net("TR1", "out", "OUT1", "in")]))
 
 # --- Board extensibility (local fallback def; no board profile required) ---
-add("CUSTOM", lambda: standalone("CUSTOM", function_id=0x81, output_type="bool"))
+add("CUSTOM", lambda: standalone("CUSTOM", function_id=1, output_type="bool"))
 
 
 def main(out_dir):

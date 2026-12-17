@@ -15,6 +15,7 @@
 #include <string>
 #include <vector>
 #include <complex>
+#include <set>
 
 extern "C" {
     const le_hal_t* le_hal_get_sim(void);
@@ -215,7 +216,7 @@ void test_custom_node_ext_call()
         "name": "CustomNodeCircuit",
         "elements": [
             { "name": "IN1", "type": "DIGITALINPUT", "address": "%IN0" },
-            { "name": "CUST1", "type": "CUSTOM_FILTER", "function_id": 133, "output_type": "bool" },
+            { "name": "CUST1", "type": "CUSTOM_FILTER", "function_id": 5, "output_type": "bool" },
             { "name": "OUT1", "type": "DIGITALOUTPUT", "address": "%OUT0" }
         ],
         "nets": [
@@ -230,7 +231,7 @@ void test_custom_node_ext_call()
             {
                 "type_id": "CUSTOM_FILTER",
                 "display_name": "Custom Filter",
-                "function_id": 133,
+                "function_id": 5,
                 "c_header": "custom_filter.h",
                 "inputs": [ { "name": "in", "type": "bool" } ],
                 "outputs": [ { "name": "out", "type": "bool" } ]
@@ -244,7 +245,7 @@ void test_custom_node_ext_call()
     TEST_ASSERT(res.success == 1, "Custom node compilation result success");
 
     std::string disasm = res.disassembly_text;
-    TEST_ASSERT(disasm.find("BLOCK") != std::string::npos && disasm.find("fn:0x85") != std::string::npos, "Disassembly should contain BLOCK and fn:0x85");
+    TEST_ASSERT(disasm.find("BLOCK") != std::string::npos && disasm.find("custom 5") != std::string::npos, "Disassembly should contain BLOCK and custom 5");
 
     std::string hdr = res.c_header_code;
     TEST_ASSERT(hdr.find("custom_filter.h") != std::string::npos, "C header should include custom_filter.h");
@@ -6734,7 +6735,7 @@ void test_unknown_names_of_blocks_and_custom_nodes()
     expect_error(compile_error(hdl, {wire("X0", "out", "B", "uu"), ok[1]}), {"'B'", "'uu'"}, "unknown input of a block");
     expect_error(compile_error(hdl, {ok[0], wire("B", "w", "Y0", "in")}), {"'B'", "'w'"}, "unknown output of a block");
 
-    const std::string board = "{\"custom_nodes\":[{\"type\":\"MY_NODE\",\"function_id\":130,"
+    const std::string board = "{\"custom_nodes\":[{\"type\":\"MY_NODE\",\"function_id\":2,"
                               "\"inputs\":[{\"name\":\"speed\",\"type\":\"float\"}],\"outputs\":[{\"name\":\"level\",\"type\":\"float\"}]}]}";
     const std::string node = "{\"name\":\"C\",\"type\":\"MY_NODE\"}";
     TEST_ASSERT(compile_error(node, {wire("X0", "out", "C", "speed"), wire("C", "level", "Y0", "in")}, "{}", board).empty(),
@@ -7047,6 +7048,101 @@ void test_no_setting_is_ignored()
     }
 }
 
+void test_custom_functions_count_from_zero()
+{
+    const std::string nets_ok = wire("D0", "out", "C", "in");
+    auto with_board = [&](const std::string& id) {
+        return compile_error("{\"name\":\"C\",\"type\":\"NODE\"}", {nets_ok}, "{}",
+                             "{\"custom_nodes\":[{\"type\":\"NODE\"" + id + ",\"inputs\":[{\"name\":\"in\",\"type\":\"bool\"}],\"outputs\":[{\"name\":\"out\",\"type\":\"bool\"}]}]}");
+    };
+    auto element = [&](const std::string& id) { return compile_error("{\"name\":\"C\",\"type\":\"CUSTOM\"" + id + "}", {nets_ok}); };
+    for (const char* id : {"0", "1", "127"}) {
+        TEST_ASSERT(with_board(std::string(",\"function_id\":") + id).empty(), "profile with the number " << id);
+        TEST_ASSERT(element(std::string(",\"function_id\":") + id).empty(), "element with the number " << id);
+    }
+    for (const char* id : {"-1", "1.5", "256", "\"one\""}) {
+        expect_error(with_board(std::string(",\"function_id\":") + id), {"'NODE'", "Count from 0"}, id);
+        expect_error(element(std::string(",\"function_id\":") + id), {"'C'"}, id);
+    }
+    expect_error(with_board(""), {"'NODE'", "Count from 0"}, "profile without a number");
+    expect_error(element(""), {"'C'", "Count from 0"}, "element without a number");
+    expect_error(with_board(",\"function_id\":129"), {"'NODE'", "write 1 here"}, "old number in a profile");
+    expect_error(element(",\"function_id\":129"), {"'C'", "write 1 here"}, "old number in an element");
+
+    /* The whole way: function 0 of the simulated board is a square root */
+    const char* board = R"({"custom_nodes":[{"type":"ROOT","function_id":0,"inputs":[{"name":"in","type":"float"}],"outputs":[{"name":"out","type":"float"}]}]})";
+    const std::string json = std::string("{\"name\":\"C\",\"elements\":[") + RUN_PINS + "{\"name\":\"C\",\"type\":\"ROOT\"}],\"nets\":[" +
+                             wire("X0", "out", "C", "in") + "," + wire("C", "out", "Y0", "in") + "]}";
+    le_compile_result_t r;
+    TEST_ASSERT(le_compile_json(json.c_str(), board, &r) == 0 && r.success, "compiles: " << (r.error_message ? r.error_message : ""));
+    TEST_ASSERT(r.disassembly_text && std::strstr(r.disassembly_text, "custom 0"), "the listing shows the number of the user");
+    static le_vm_t vm;
+    le_vm_init(&vm);
+    le_loader_load(&vm, r.binary_data, r.binary_size);
+    le_vm_start(&vm);
+    set_ain(vm, 0, 144.0f);
+    uint32_t t = 0;
+    run_scans(vm, t, 2);
+    TEST_ASSERT(near_to(le_pi_get_aout(&vm.image, 0), 12.0f), "function 0 ran: " << le_pi_get_aout(&vm.image, 0));
+    le_compile_result_free(&r);
+}
+
+extern "C" void le_sim_set_mock_i2c_response(const uint8_t* data, size_t len);
+
+void test_bus_elements()
+{
+    const std::vector<std::string> none;
+    const std::string temperature = "{\"name\":\"TEMP\",\"type\":\"FLOATREGISTER\",\"alias\":\"TEMP\"},";
+    auto bus = [&](const std::string& properties) { return temperature + "{\"name\":\"CHIP\",\"type\":\"I2C\",\"addr\":72" + properties + "}"; };
+    TEST_ASSERT(compile_error(bus(""), none).empty(), "a destination is optional");
+    TEST_ASSERT(compile_error(bus(",\"data_dest_addr\":\"TEMP\""), none).empty(), "a register by its name");
+    for (const char* wrong : {"0", "32768", "\"%F0\"", "\"NOPE\"", "\"D0\""}) {
+        expect_error(compile_error(bus(std::string(",\"data_dest_addr\":") + wrong), none), {"'CHIP'", "FLOATREGISTER"}, wrong);
+    }
+    expect_error(compile_error(bus(",\"data_dest_addr\":\"TEMP\""), {wire("X0", "out", "TEMP", "in")}), {"'TEMP'", "'X0'"}, "two sources for a register");
+
+    /* What the chip sends arrives in the register, and nothing else changes */
+    const le_hal_t* before = g_le_hal;
+    le_hal_get_sim()->init();
+    le_hal_set(le_hal_get_sim());
+    const uint8_t answer[2] = {0x00, 0x19};
+    le_sim_set_mock_i2c_response(answer, 2);
+    for (const bool with_destination : {true, false}) {
+        const std::vector<uint8_t> p = build_circuit(std::string(RUN_PINS) + bus(std::string(",\"poll_rate_ms\":10,\"poll_rx_len\":2") +
+                                                     (with_destination ? ",\"data_dest_addr\":\"TEMP\"" : "")), {wire("TEMP", "out", "Y0", "in"), wire("D0", "out", "Q0", "in")});
+        if (p.empty()) { TEST_ASSERT(false, "compile"); break; }
+        static le_vm_t vm;
+        le_vm_init(&vm);
+        le_loader_load(&vm, p.data(), p.size());
+        le_vm_start(&vm);
+        uint32_t t = 0;
+        run_scans(vm, t, 5);
+        TEST_ASSERT(near_to(le_pi_get_aout(&vm.image, 0), with_destination ? 25.0f : 0.0f), "received: " << le_pi_get_aout(&vm.image, 0));
+        TEST_ASSERT(!le_process_image_get_bool(&vm.image, LE_ADDR_MAKE_DIN(0)), "the first input stays off");
+    }
+    le_hal_set(before);
+
+    /* Each element is a device of its own */
+    const std::string two = "{\"name\":\"A\",\"type\":\"I2C\",\"addr\":1},{\"name\":\"B\",\"type\":\"I2C\",\"addr\":2}";
+    const std::vector<uint8_t> p = build_circuit(std::string(RUN_PINS) + two, none);
+    static le_vm_t vm;
+    le_vm_init(&vm);
+    TEST_ASSERT(!p.empty() && le_loader_load(&vm, p.data(), p.size()) == LE_OK, "two devices load");
+    std::set<int> addresses;
+    for (uint8_t i = 0; i < 2; i++) {
+        const auto* device = (const le_i2c_device_state_t*)le_process_image_kind_state(&vm.image, LE_BLK_I2C, i);
+        if (device) addresses.insert(device->addr_7bit);
+    }
+    TEST_ASSERT((addresses == std::set<int>{1, 2}), "both devices have a state");
+
+    /* The board decides how many there can be */
+    auto board = [](int i2c) { return "{\"device\":{\"name\":\"Small\"},\"features\":{\"i2c_devices\":" + std::to_string(i2c) + ",\"spi_devices\":0}}"; };
+    expect_error(compile_error(two, none, "{}", board(0)), {"'Small'", "doesn't support I2C"}, "a board without I2C");
+    expect_error(compile_error(two, none, "{}", board(1)), {"2 I2C elements", "supports 1"}, "more devices than the board has");
+    TEST_ASSERT(compile_error(two, none, "{}", board(2)).empty(), "as many devices as the board has");
+    expect_error(compile_error("{\"name\":\"S\",\"type\":\"SPI\"}", none, "{}", board(2)), {"doesn't support SPI"}, "a board without SPI");
+}
+
 /* Only the type decides what an element is. Before, parts of the name did too. */
 void test_names_do_not_decide_the_type()
 {
@@ -7057,7 +7153,7 @@ void test_names_do_not_decide_the_type()
     TEST_ASSERT(compile_error(in, nets).empty(), "names that look like pins: " << compile_error(in, nets));
 
     /* "VOLTAGE" contains "TAG" */
-    const char* board = R"({"name":"B","custom_nodes":[{"type":"READ_VOLTAGE","function_id":130,
+    const char* board = R"({"name":"B","custom_nodes":[{"type":"READ_VOLTAGE","function_id":0,
         "inputs":[{"name":"EN","type":"bool"}],"outputs":[{"name":"V","type":"float"}]}]})";
     const char* json = R"({"name":"N","elements":[{"name":"D","type":"DIGITALINPUT"},{"name":"V1","type":"READ_VOLTAGE"},{"name":"Y","type":"ANALOGOUTPUT","channel":0}],
         "nets":[{"output":{"name":"D","port":"out"},"inputs":[{"name":"V1","port":"EN"}]},{"output":{"name":"V1","port":"V"},"inputs":[{"name":"Y","port":"in"}]}]})";
@@ -7397,6 +7493,8 @@ int main()
     RUN_TEST(test_alpha_is_used);
     RUN_TEST(test_words_and_ranges);
     RUN_TEST(test_no_setting_is_ignored);
+    RUN_TEST(test_custom_functions_count_from_zero);
+    RUN_TEST(test_bus_elements);
     RUN_TEST(test_pin_addresses);
     RUN_TEST(test_swap_carries_filters_and_relays);
     RUN_TEST(test_swap_keeps_value_from_outside);

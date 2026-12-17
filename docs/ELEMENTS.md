@@ -798,6 +798,20 @@ apparent impedance stays accurate during a fault (SEL-style voltage memory).
 
 ### `I2C` / `SPI`
 Poll/transact with I2C/SPI peripherals. State is an `le_i2c/spi_device_state_t`.
+Each element is one device. A rising edge at `in`, or the period `poll_rate_ms`, starts a
+transfer, and `out` is on if the last one worked.
+
+- Properties of `I2C`: `addr` (0 to 127), `poll_rate_ms`, `poll_tx_len`, `poll_rx_len`, `data_dest_addr`.
+- Properties of `SPI`: `cs_pin`, `poll_rate_ms`, `poll_len`, `data_dest_addr`.
+- `data_dest_addr` is the name of a `FLOATREGISTER` or `BOOLREGISTER` that gets the
+  received data. Without it, the data isn't stored. The register can't have a net at its input.
+- If the board profile has `i2c_devices` or `spi_devices` under `features`, a circuit can't
+  have more of these elements. With 0, the board has no such bus.
+
+```json
+{ "name": "TEMP", "type": "FLOATREGISTER" },
+{ "name": "SENSOR", "type": "I2C", "addr": 72, "poll_rate_ms": 100, "poll_rx_len": 2, "data_dest_addr": "TEMP" }
+```
 
 ```
 [0000]  I2C            FALSE        -            -> T_B[0]
@@ -864,16 +878,16 @@ so a full tag flow lowers to a single `MOVE`.
 ```
 
 ### `CUSTOM` (variable-arity block)
-A board-defined custom node. Emitted as a **block** with a function id
-`>= LE_FUNC_CUSTOM_BASE (0x80)`, dispatched to the HAL `ext_call`.
+A board-defined custom node. Emitted as a **block** that the runtime dispatches to the
+HAL `ext_call`.
 
-- Properties: `function_id`, `output_type` (`bool` | `float` | `int`).
+- Properties: `function_id` (required, counts from 0), `output_type` (`bool` | `float` | `int`).
 
 ```json
-{ "name": "X1", "type": "CUSTOM", "function_id": 0x81, "output_type": "bool" }
+{ "name": "X1", "type": "CUSTOM", "function_id": 1, "output_type": "bool" }
 ```
 ```
-[0000]  BLOCK          BLK[0]       fn:0x81      -> 0->1 [- | T_B[0]]
+[0000]  BLOCK          BLK[0]       custom 1     -> 0->1 [- | T_B[0]]
 ```
 
 ### `HDL_BLOCK` (compile-time synthesized HDL algorithm)

@@ -1,4 +1,4 @@
-"""Talks to a simulated board in packets: ping, upload, select, start, force, read back, and fetch a record."""
+"""Talks to a simulated board in packets: ping, upload, select, start, set a signal, read back, and fetch a record."""
 import ctypes as ct
 import struct
 
@@ -57,7 +57,7 @@ say("Upload a damaged file to slot 1", upload(bytes(broken), 1))
 say("Upload the pump to slot 1", upload(program, 1))
 say("Select slot 1", ask(0x15, b"\x01"))
 say("Start", ask(0x30, b"\x01"))
-say("Force START on", ask(0x40, struct.pack("<HB", 0x0000, 1)))
+say("Set START to on", ask(0x40, struct.pack("<HB", 0x0000, 1)))
 board.bench_step(10_000)
 kind, image = ask(0x20)
 bits = [image[i // 8] >> i % 8 & 1 for i in range(4)]

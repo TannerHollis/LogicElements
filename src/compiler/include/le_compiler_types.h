@@ -51,14 +51,14 @@ struct CustomPinInfo {
  * @brief Board-specific custom logic node definition.
  *
  * Defines an external hardware block or DSP kernel implemented by the board Board Support Package (BSP)
- * and invoked at runtime via `LE_OP_EXT_CALL` (`le_hal_t::ext_call`).
+ * and invoked at runtime via `LE_OP_BLOCK` (`le_hal_t::ext_call`).
  */
 struct CustomNodeInfo {
     std::string type_id;        /**< Unique schematic element type string (e.g. "DSP_FILTER_1"). */
     std::string display_name;   /**< Human-readable label displayed in UI schematic editors. */
     std::string category;       /**< Palette category grouping (e.g. "DSP", "Motor Control"). */
     std::string description;    /**< Description of the custom node functionality. */
-    uint8_t function_id = 1;    /**< Numeric function identifier passed to @ref le_hal_t::ext_call (1–255). */
+    uint8_t function_id = 0;    /**< Number of the function in the firmware, from 0. Programs hold LE_FUNC_CUSTOM_BASE plus this number. */
     std::string c_header;       /**< Optional C header include required by the board BSP. */
     std::vector<CustomPinInfo> inputs;  /**< List of input terminal definitions. */
     std::vector<CustomPinInfo> outputs; /**< List of output terminal definitions. */

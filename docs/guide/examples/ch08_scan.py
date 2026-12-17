@@ -1,4 +1,4 @@
-"""The process image: scans, short pulses, and why a forced value doesn't stay."""
+"""The process image: scans, short pulses, and why a value set from outside doesn't stay."""
 from bench import Bench, compile_circuit, compile_file, load_circuit
 
 bench = Bench(compile_file("pump.json"))
@@ -14,7 +14,7 @@ bench["%IN0"] = False
 bench.step()
 print("  pump =", int(bench["%OUT0"]))
 
-print("Force the output off, then scan once:")
+print("Set the output to off, then scan once:")
 bench["%OUT0"] = False
 print("  before the scan: pump =", int(bench["%OUT0"]))
 bench.step()

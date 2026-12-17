@@ -26,25 +26,21 @@ Go through the following list for each circuit that matters:
 
 ## Problems in the compiler
 
-The following problems were all seen in a run.
+The following problem was seen in a run:
 
 | Problem | What to do | Details |
 | --- | --- | --- |
 | The port `out` of `PHASOR_3P` gives phase C | Use `phasor_a`, `phasor_b`, and `phasor_c` | [Elements](A-elements.md#phasors) |
-| A custom node with a number below 128 runs a built-in function. The profile for the STM32F401 has such numbers. | Use 128 to 255 | [Chapter 16](16-custom-nodes.md#describe) |
 
 <a id="runtime"></a>
 
 ## Problems in the runtime
 
-The following problem was seen in a run:
-
-- **Force is a single write.** The program or the port overwrites the value in the next scan. See [chapter 8](08-scan-cycle.md#force).
-
-The following ones come from reading the code, and weren't tried:
+The following problems come from reading the code, and weren't tried:
 
 - `le monitor` shows outputs in the wrong place if the program was compiled without the profile of the board.
 - Nothing in the repository sets a key for [signatures](09-program-file.md#sign), so boards run any program.
+- The AVR port has no driver for the I2C bus. Its profile says so, and the compiler refuses the element `I2C` for it. With the Arduino libraries, it has none for SPI either, and the element reports a failure.
 - The STM32 port keeps programs in memory only, and reading the ADC and the serial port isn't written yet.
 - The settings in `ports/template` use names that the runtime doesn't define.
 

@@ -81,13 +81,13 @@ typedef struct {
      * @brief Executes a board-specific custom logic node or hardware routine.
      *
      * Invoked when the runtime engine encounters an @ref LE_OP_BLOCK whose
-     * function id is >= @ref LE_FUNC_CUSTOM_BASE. Unlike the legacy two-input
+     * function belongs to the board. Unlike the legacy two-input
      * form, the operand list is variable arity:
      *     args[0..in_count)      live inputs
      *     args[in_count..)       outputs
      * Operand data types are implied by their process-image address region.
      *
-     * @param func_id Numeric function identifier assigned to the custom node.
+     * @param func_id Number of the custom node in the board profile, from 0.
      * @param args Address list: inputs first, then outputs.
      * @param in_count Number of input operand addresses in @p args.
      * @param out_count Number of output operand addresses in @p args (following inputs).

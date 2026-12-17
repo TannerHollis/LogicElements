@@ -73,7 +73,7 @@
       "display_name": "PIO Stepper Driver",
       "category": "RP2040 Peripherals",
       "description": "Deterministic PIO state machine step/dir generator",
-      "function_id": 1,
+      "function_id": 0,
       "color": "#E91E63",
       "inputs": [
         {"name": "StepEnable", "type": "bool", "default": false},

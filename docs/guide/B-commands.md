@@ -79,7 +79,7 @@ All of these need `-p <port>`, such as `-p COM3`, and take `-b <baud>`, with 115
 | `le upload … -c <bytes>` | Size of the packets, 64 by default and 120 at most |
 | `le control start`, `le control stop` | Start or stop the virtual machine |
 | `le control select <slot>` | Load the program in this slot from its start |
-| `le control force <address> <0 or 1>` | [Set a signal once](08-scan-cycle.md#force) |
+| `le control set <address> <0 or 1>` | [Set a signal once](08-scan-cycle.md#set) |
 | `le control pulse <address> <ms>` | Turn a signal on for a time |
 | `le control reset` | [Start the program over](15-communicate.md#reset) |
 | `le monitor -i <ms> -n <count>` | Time between two lines, and how many to show |
@@ -103,7 +103,7 @@ Open it with `le term -p COM3`, or with `le sim -i` without a board. To leave it
 | `swap <slot>` | [Replaces the program](14-storage-and-swaps.md#swap) between two scans, and keeps the state |
 | `run`, `stop` | Starts or stops the virtual machine |
 | `io` | Shows inputs and outputs |
-| `force <address> <value>` | Sets a signal once, such as `force %IN0 1` |
+| `set <address> <value>` | [Sets a signal once](08-scan-cycle.md#set), such as `set %IN0 1` |
 | `pulse <alias> <seconds>` | Turns a signal on for a time, 1 s by default |
 | `upload <slot>` | Receives a program, with XMODEM or as hexadecimal text |
 | `reset` | [Starts the program over](15-communicate.md#reset) |

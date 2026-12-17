@@ -737,7 +737,7 @@ static le_status_t relay_driver_handler(const uint16_t* args, int in_count, int 
 
 const le_custom_node_t g_board_custom_nodes[] = {
     {
-        .func_id      = 1,
+        .func_id      = 0,
         .type_id      = "BOARD_RELAY_DRIVER",
         .display_name = "Relay Driver",
         .category     = "Actuators",

@@ -114,7 +114,7 @@ le_loader_set_trusted_key(my_public_key);  /* 32 bytes; call it before you load 
 ```
 
 > **Important:** None of the ports in the repository makes this call. Without it, the board runs unsigned programs and doesn't look at signatures. Even with it, the key protects only the *program*. Anyone who can reach the serial port can still
-> [start, stop, and force](15-communicate.md#security).
+> [start, stop, and set signals](15-communicate.md#security).
 
 Keep the file with the extension `.sk` out of the repository, and back it up. Whoever has it can sign programs for your boards.
 

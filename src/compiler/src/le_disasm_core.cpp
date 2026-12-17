@@ -234,12 +234,14 @@ std::string format_modifier(uint8_t op, uint8_t mod)
             return "#" + std::to_string(mod);
 
         case LE_OP_EXT_CALL: {
+            if (mod >= LE_FUNC_CUSTOM_BASE) return "custom " + std::to_string(mod - LE_FUNC_CUSTOM_BASE);
             std::ostringstream ss;
             ss << "fn:0x" << std::hex << std::uppercase << std::setw(2) << std::setfill('0') << static_cast<int>(mod);
             return ss.str();
         }
 
         case LE_OP_BLOCK: {
+            if (mod >= LE_FUNC_CUSTOM_BASE) return "custom " + std::to_string(mod - LE_FUNC_CUSTOM_BASE);
             std::ostringstream ss;
             ss << "fn:0x" << std::hex << std::uppercase << std::setw(2) << std::setfill('0') << static_cast<int>(mod);
             return ss.str();
@@ -392,7 +394,7 @@ static void emit_state_props(std::ostringstream& out, uint8_t kind, const uint8_
             row("poll_rate_ms", std::to_string(s->poll_rate_ms));
             row("poll_tx_len", std::to_string((int)s->poll_tx_len));
             row("poll_rx_len", std::to_string((int)s->poll_rx_len));
-            row("data_dest_addr", std::to_string(s->data_dest_addr));
+            row("data_dest_addr", s->data_dest_addr == LE_ADDR_UNUSED ? "none" : format_address(s->data_dest_addr, 0xFFFF, 0xFFFF, 0xFFFF));
             break;
         }
         case LE_BLK_SPI: {
@@ -400,7 +402,7 @@ static void emit_state_props(std::ostringstream& out, uint8_t kind, const uint8_
             row("cs_pin", std::to_string((int)s->cs_pin));
             row("poll_rate_ms", std::to_string(s->poll_rate_ms));
             row("poll_len", std::to_string((int)s->poll_len));
-            row("data_dest_addr", std::to_string(s->data_dest_addr));
+            row("data_dest_addr", s->data_dest_addr == LE_ADDR_UNUSED ? "none" : format_address(s->data_dest_addr, 0xFFFF, 0xFFFF, 0xFFFF));
             break;
         }
         case LE_BLK_LPF: {
@@ -574,11 +576,10 @@ static void emit_custom_node_section(std::ostringstream& out, const std::string&
             if (!cn_val.is_object()) continue;
             std::string type_id = cn_val.get("type_id").as_string(cn_val.get("type").as_string(cn_val.get("name").as_string()));
             std::string name = cn_val.get("display_name").as_string(type_id);
-            int fn_id = cn_val.get("function_id").as_int(1);
+            int fn_id = cn_val.get("function_id").as_int(0);
             std::string cat = cn_val.get("category").as_string("Custom");
 
-            out << name << "  fn:0x" << std::hex << std::uppercase << std::setw(2) << std::setfill('0')
-                << fn_id << std::dec << "  (function_id=" << fn_id << ", type_id=\"" << type_id << "\", category=" << cat << ")\n";
+            out << name << "  custom " << fn_id << "  (function_id=" << fn_id << ", type_id=\"" << type_id << "\", category=" << cat << ")\n";
 
             std::vector<std::string> ins, outs;
             if (cn_val.contains("inputs") && cn_val.get("inputs").is_array()) {

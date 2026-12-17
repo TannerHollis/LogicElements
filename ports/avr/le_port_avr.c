@@ -109,25 +109,26 @@ static const uint8_t* port_storage_get_xip_ptr(const le_storage_sector_t* sector
 }
 
 #if LE_ENABLE_SERIAL_BUS
+/* There are no drivers for the buses yet. These report a failure, so that a circuit can see it. */
 static bool port_i2c_write(uint8_t addr, const uint8_t* tx, size_t len)
 {
     (void)addr; (void)tx; (void)len;
-    return true; /* TODO: Arduino Wire library. */
+    return false; /* TODO: Arduino Wire library. */
 }
 static bool port_i2c_read(uint8_t addr, uint8_t* rx, size_t len)
 {
     (void)addr; (void)rx; (void)len;
-    return true; /* TODO: Arduino Wire library. */
+    return false; /* TODO: Arduino Wire library. */
 }
 static bool port_i2c_write_read(uint8_t addr, const uint8_t* tx, size_t tl, uint8_t* rx, size_t rl)
 {
     (void)addr; (void)tx; (void)tl; (void)rx; (void)rl;
-    return true; /* TODO: Arduino Wire library. */
+    return false; /* TODO: Arduino Wire library. */
 }
 static bool port_spi_transfer(uint8_t cs, const uint8_t* tx, uint8_t* rx, size_t len)
 {
     (void)cs; (void)tx; (void)rx; (void)len;
-    return true; /* TODO: Arduino SPI library. */
+    return false; /* TODO: Arduino SPI library. */
 }
 #endif
 
@@ -264,10 +265,11 @@ static const uint8_t* port_storage_get_xip_ptr(const le_storage_sector_t* sector
 }
 
 #if LE_ENABLE_SERIAL_BUS
-static bool port_i2c_write(uint8_t addr, const uint8_t* tx, size_t len) { (void)addr; (void)tx; (void)len; return true; }
-static bool port_i2c_read(uint8_t addr, uint8_t* rx, size_t len) { (void)addr; (void)rx; (void)len; return true; }
+/* There is no driver for the I2C bus yet. These report a failure, so that a circuit can see it. */
+static bool port_i2c_write(uint8_t addr, const uint8_t* tx, size_t len) { (void)addr; (void)tx; (void)len; return false; }
+static bool port_i2c_read(uint8_t addr, uint8_t* rx, size_t len) { (void)addr; (void)rx; (void)len; return false; }
 static bool port_i2c_write_read(uint8_t addr, const uint8_t* tx, size_t tl, uint8_t* rx, size_t rl)
-{ (void)addr; (void)tx; (void)tl; (void)rx; (void)rl; return true; }
+{ (void)addr; (void)tx; (void)tl; (void)rx; (void)rl; return false; }
 static bool port_spi_transfer(uint8_t cs, const uint8_t* tx, uint8_t* rx, size_t len)
 {
     PORTB &= ~(1 << (cs & 0x07));

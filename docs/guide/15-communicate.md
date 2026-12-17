@@ -64,7 +64,7 @@ The following table lists the commands. The board answers with data, with `ACK` 
 | `0x15` | `SELECT_SLOT` | Slot (1) | `ACK` with the slot |
 | `0x20` | `GET_IMAGE` | | `0xA0`, the process image |
 | `0x30` | `CONTROL` | 1 to start, 2 to stop, 3 to reset | `ACK` |
-| `0x40` | `FORCE_IO` | Address (2), value (1) | `ACK` |
+| `0x40` | `FORCE_IO`, which [sets a signal once](08-scan-cycle.md#set) | Address (2), value (1) | `ACK` |
 | `0x41` | `PULSE` | Address (2), milliseconds (4) | `ACK` |
 | `0x42` | `GET_TIMING` | | `0xA0`, the period and the estimated time of a scan |
 | `0x50` | `GET_EVENT_STATUS` | Level (1), from 0 | `0xD0`, the state of a [record](#records) |
@@ -89,7 +89,7 @@ Upload a damaged file to slot 1    NACK  05 04
 Upload the pump to slot 1          ACK   01
 Select slot 1                      ACK   01
 Start                              ACK   00
-Force START on                     ACK   00
+Set START to on                    ACK   00
 Read the image                     IMAGE 15
 inputs [1, 0], outputs [1, 0]
 ```
@@ -195,7 +195,7 @@ Packets and the terminal can share one port. `le_comms_cli_pump` recognizes a pa
 
 ## Security
 
-> **Important:** The serial port has no password, no encryption, and no user names. Anyone who can send bytes to it can start, stop, and force. A [signature](09-program-file.md#sign) protects only against foreign *programs*, and only if your firmware sets a key.
+> **Important:** The serial port has no password, no encryption, and no user names. Anyone who can send bytes to it can start, stop, and set signals. A [signature](09-program-file.md#sign) protects only against foreign *programs*, and only if your firmware sets a key.
 
 Treat the port like the inside of the cabinet. Don't connect it to a network or a radio module without something in front that checks who is talking.
 

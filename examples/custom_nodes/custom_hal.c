@@ -123,7 +123,7 @@ static const le_custom_port_t s_filter_outputs[] = {
 
 const le_custom_node_t g_board_custom_nodes[] = {
     {
-        .func_id      = 0x81,
+        .func_id      = 0,
         .type_id      = "BOARD_PWM",
         .display_name = "Hardware PWM",
         .category     = "Motion",
@@ -135,7 +135,7 @@ const le_custom_node_t g_board_custom_nodes[] = {
         .handler      = pwm_node_handler
     },
     {
-        .func_id      = 0x82,
+        .func_id      = 1,
         .type_id      = "BOARD_ENCODER",
         .display_name = "Quadrature Encoder",
         .category     = "Motion",
@@ -147,7 +147,7 @@ const le_custom_node_t g_board_custom_nodes[] = {
         .handler      = encoder_node_handler
     },
     {
-        .func_id      = 0x83,
+        .func_id      = 2,
         .type_id      = "BOARD_FILTER",
         .display_name = "Low-Pass Filter",
         .category     = "DSP",

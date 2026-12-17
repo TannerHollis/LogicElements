@@ -17,7 +17,7 @@
     "dsp": true,
     "event_recorder": false,
     "serial_bus": true,
-    "i2c_devices": 1,
+    "i2c_devices": 0,
     "spi_devices": 1
   },
   "pin_map": {
@@ -57,7 +57,7 @@
       "display_name": "Fast PWM Out",
       "category": "AVR Peripherals",
       "description": "Direct 8-bit Timer0 hardware PWM generator",
-      "function_id": 1,
+      "function_id": 0,
       "color": "#D84315",
       "inputs": [
         {"name": "Duty", "type": "float", "default": 128.0}

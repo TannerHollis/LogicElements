@@ -181,11 +181,12 @@ static inline le_status_t le_eval_block(uint8_t func_id,
         }
     }
 
-    /* Custom node: hand the whole operand list to the board HAL */
+    /* Custom node: hand the whole operand list to the board HAL. Its functions count from 0. */
+    const uint8_t custom_id = (uint8_t)(func_id - LE_FUNC_CUSTOM_BASE);
     if (g_le_hal && g_le_hal->ext_call) {
-        return g_le_hal->ext_call(func_id, args, desc->in_count, desc->out_count, img);
+        return g_le_hal->ext_call(custom_id, args, desc->in_count, desc->out_count, img);
     }
-    return le_custom_nodes_dispatch(func_id, args, desc->in_count, desc->out_count, img);
+    return le_custom_nodes_dispatch(custom_id, args, desc->in_count, desc->out_count, img);
 }
 
 #endif /* LE_EVAL_BLOCK_H */

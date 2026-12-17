@@ -123,4 +123,4 @@ The output of a relay is the trip. Angles in the properties are in degrees. [Cha
 | --- | --- | --- |
 | `HDL_BLOCK` | Logic as code | [Chapter 5](05-hdl-blocks.md) |
 | A `type_id` of your profile | Your own function in C | [Chapter 16](16-custom-nodes.md) |
-| `I2C`, `SPI` | Exchanges data with a chip on a bus | [Guide to ports](../PORTS.md) |
+| `I2C`, `SPI` | Exchanges data with a chip on a bus. `data_dest_addr` names the register that gets the answer. | [Elements in detail](../ELEMENTS.md#i2c--spi) |
