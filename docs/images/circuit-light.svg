@@ -1,145 +1,47 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 530" width="900" font-family="Segoe UI, sans-serif">
-<rect x="1" y="1" width="898" height="528" rx="12" fill="#fff" stroke="#dadce0" stroke-width="1.5"/>
-<text x="28" y="32.55" font-size="13" fill="#5f6368" text-anchor="start" font-weight="600">The circuit</text>
-<g transform="translate(28 48) scale(1.3)">
-<rect x="0" y="0" width="92" height="51" rx="5" fill="#fff" stroke="#00796b" stroke-width="1.3"/>
-<path d="M0 30 V5 q0 -5 5 -5 H87 q5 0 5 5 V30 Z" fill="#e0f2f1" stroke="#00796b" stroke-width="1.3"/>
-<text x="46" y="13.18" font-size="10.5" fill="#202124" text-anchor="middle" font-weight="600">AMPS</text>
-<text x="46" y="24.98" font-size="8.5" fill="#5f6368" text-anchor="middle" style="font-family:Consolas,monospace">ANALOGINPUT</text>
-<circle cx="92" cy="41" r="2.6" fill="#00796b"/>
-<text x="86" y="44.15" font-size="9" fill="#5f6368" text-anchor="end">out</text>
-<rect x="0" y="62" width="92" height="51" rx="5" fill="#fff" stroke="#00796b" stroke-width="1.3"/>
-<path d="M0 92 V67 q0 -5 5 -5 H87 q5 0 5 5 V92 Z" fill="#e0f2f1" stroke="#00796b" stroke-width="1.3"/>
-<text x="46" y="75.17" font-size="10.5" fill="#202124" text-anchor="middle" font-weight="600">MAX_AMPS</text>
-<text x="46" y="86.97" font-size="8.5" fill="#5f6368" text-anchor="middle" style="font-family:Consolas,monospace">CONSTANT</text>
-<circle cx="92" cy="103" r="2.6" fill="#00796b"/>
-<text x="86" y="106.15" font-size="9" fill="#5f6368" text-anchor="end">out</text>
-<rect x="0" y="124" width="92" height="51" rx="5" fill="#fff" stroke="#00796b" stroke-width="1.3"/>
-<path d="M0 154 V129 q0 -5 5 -5 H87 q5 0 5 5 V154 Z" fill="#e0f2f1" stroke="#00796b" stroke-width="1.3"/>
-<text x="46" y="137.18" font-size="10.5" fill="#202124" text-anchor="middle" font-weight="600">STOP</text>
-<text x="46" y="148.97" font-size="8.5" fill="#5f6368" text-anchor="middle" style="font-family:Consolas,monospace">DIGITALINPUT</text>
-<circle cx="92" cy="165" r="2.6" fill="#00796b"/>
-<text x="86" y="168.15" font-size="9" fill="#5f6368" text-anchor="end">out</text>
-<rect x="0" y="186" width="92" height="51" rx="5" fill="#fff" stroke="#00796b" stroke-width="1.3"/>
-<path d="M0 216 V191 q0 -5 5 -5 H87 q5 0 5 5 V216 Z" fill="#e0f2f1" stroke="#00796b" stroke-width="1.3"/>
-<text x="46" y="199.18" font-size="10.5" fill="#202124" text-anchor="middle" font-weight="600">START</text>
-<text x="46" y="210.97" font-size="8.5" fill="#5f6368" text-anchor="middle" style="font-family:Consolas,monospace">DIGITALINPUT</text>
-<circle cx="92" cy="227" r="2.6" fill="#00796b"/>
-<text x="86" y="230.15" font-size="9" fill="#5f6368" text-anchor="end">out</text>
-<rect x="134" y="18" width="92" height="68" rx="5" fill="#fff" stroke="#1a73e8" stroke-width="1.3"/>
-<path d="M134 48 V23 q0 -5 5 -5 H221 q5 0 5 5 V48 Z" fill="#e8f0fe" stroke="#1a73e8" stroke-width="1.3"/>
-<text x="180" y="31.18" font-size="10.5" fill="#202124" text-anchor="middle" font-weight="600">HIGH</text>
-<text x="180" y="42.98" font-size="8.5" fill="#5f6368" text-anchor="middle" style="font-family:Consolas,monospace">CMP_GT</text>
-<circle cx="134" cy="59" r="2.6" fill="#1a73e8"/>
-<text x="140" y="62.15" font-size="9" fill="#5f6368" text-anchor="start">a</text>
-<circle cx="134" cy="76" r="2.6" fill="#1a73e8"/>
-<text x="140" y="79.15" font-size="9" fill="#5f6368" text-anchor="start">b</text>
-<circle cx="226" cy="59" r="2.6" fill="#1a73e8"/>
-<text x="220" y="62.15" font-size="9" fill="#5f6368" text-anchor="end">out</text>
-<rect x="262" y="18" width="92" height="51" rx="5" fill="#fff" stroke="#1a73e8" stroke-width="1.3"/>
-<path d="M262 48 V23 q0 -5 5 -5 H349 q5 0 5 5 V48 Z" fill="#e8f0fe" stroke="#1a73e8" stroke-width="1.3"/>
-<text x="308" y="31.18" font-size="10.5" fill="#202124" text-anchor="middle" font-weight="600">OVERLOAD</text>
-<text x="308" y="42.98" font-size="8.5" fill="#5f6368" text-anchor="middle" style="font-family:Consolas,monospace">TON</text>
-<circle cx="262" cy="59" r="2.6" fill="#1a73e8"/>
-<text x="268" y="62.15" font-size="9" fill="#5f6368" text-anchor="start">in</text>
-<circle cx="354" cy="59" r="2.6" fill="#1a73e8"/>
-<text x="348" y="62.15" font-size="9" fill="#5f6368" text-anchor="end">out</text>
-<rect x="310" y="108" width="92" height="68" rx="5" fill="#fff" stroke="#1a73e8" stroke-width="1.3"/>
-<path d="M310 138 V113 q0 -5 5 -5 H397 q5 0 5 5 V138 Z" fill="#e8f0fe" stroke="#1a73e8" stroke-width="1.3"/>
-<text x="356" y="121.17" font-size="10.5" fill="#202124" text-anchor="middle" font-weight="600">HALT</text>
-<text x="356" y="132.97" font-size="8.5" fill="#5f6368" text-anchor="middle" style="font-family:Consolas,monospace">OR</text>
-<circle cx="310" cy="149" r="2.6" fill="#1a73e8"/>
-<text x="316" y="152.15" font-size="9" fill="#5f6368" text-anchor="start">a</text>
-<circle cx="310" cy="166" r="2.6" fill="#1a73e8"/>
-<text x="316" y="169.15" font-size="9" fill="#5f6368" text-anchor="start">b</text>
-<circle cx="402" cy="149" r="2.6" fill="#1a73e8"/>
-<text x="396" y="152.15" font-size="9" fill="#5f6368" text-anchor="end">out</text>
-<rect x="436" y="18" width="92" height="68" rx="5" fill="#fff" stroke="#1a73e8" stroke-width="1.3"/>
-<path d="M436 48 V23 q0 -5 5 -5 H523 q5 0 5 5 V48 Z" fill="#e8f0fe" stroke="#1a73e8" stroke-width="1.3"/>
-<text x="482" y="31.18" font-size="10.5" fill="#202124" text-anchor="middle" font-weight="600">ALARM</text>
-<text x="482" y="42.98" font-size="8.5" fill="#5f6368" text-anchor="middle" style="font-family:Consolas,monospace">SR</text>
-<circle cx="436" cy="59" r="2.6" fill="#1a73e8"/>
-<text x="442" y="62.15" font-size="9" fill="#5f6368" text-anchor="start">set</text>
-<circle cx="436" cy="76" r="2.6" fill="#1a73e8"/>
-<text x="442" y="79.15" font-size="9" fill="#5f6368" text-anchor="start">reset</text>
-<circle cx="528" cy="59" r="2.6" fill="#1a73e8"/>
-<text x="522" y="62.15" font-size="9" fill="#5f6368" text-anchor="end">out</text>
-<rect x="436" y="150" width="92" height="68" rx="5" fill="#fff" stroke="#1a73e8" stroke-width="1.3"/>
-<path d="M436 180 V155 q0 -5 5 -5 H523 q5 0 5 5 V180 Z" fill="#e8f0fe" stroke="#1a73e8" stroke-width="1.3"/>
-<text x="482" y="163.18" font-size="10.5" fill="#202124" text-anchor="middle" font-weight="600">RUN</text>
-<text x="482" y="174.97" font-size="8.5" fill="#5f6368" text-anchor="middle" style="font-family:Consolas,monospace">RS</text>
-<circle cx="436" cy="191" r="2.6" fill="#1a73e8"/>
-<text x="442" y="194.15" font-size="9" fill="#5f6368" text-anchor="start">set</text>
-<circle cx="436" cy="208" r="2.6" fill="#1a73e8"/>
-<text x="442" y="211.15" font-size="9" fill="#5f6368" text-anchor="start">reset</text>
-<circle cx="528" cy="191" r="2.6" fill="#1a73e8"/>
-<text x="522" y="194.15" font-size="9" fill="#5f6368" text-anchor="end">out</text>
-<rect x="558" y="18" width="92" height="51" rx="5" fill="#fff" stroke="#188038" stroke-width="1.3"/>
-<path d="M558 48 V23 q0 -5 5 -5 H645 q5 0 5 5 V48 Z" fill="#e6f4ea" stroke="#188038" stroke-width="1.3"/>
-<text x="604" y="31.18" font-size="10.5" fill="#202124" text-anchor="middle" font-weight="600">LAMP</text>
-<text x="604" y="42.98" font-size="8.5" fill="#5f6368" text-anchor="middle" style="font-family:Consolas,monospace">DIGITALOUTPUT</text>
-<circle cx="558" cy="59" r="2.6" fill="#188038"/>
-<text x="564" y="62.15" font-size="9" fill="#5f6368" text-anchor="start">in</text>
-<rect x="558" y="150" width="92" height="51" rx="5" fill="#fff" stroke="#188038" stroke-width="1.3"/>
-<path d="M558 180 V155 q0 -5 5 -5 H645 q5 0 5 5 V180 Z" fill="#e6f4ea" stroke="#188038" stroke-width="1.3"/>
-<text x="604" y="163.18" font-size="10.5" fill="#202124" text-anchor="middle" font-weight="600">PUMP</text>
-<text x="604" y="174.97" font-size="8.5" fill="#5f6368" text-anchor="middle" style="font-family:Consolas,monospace">DIGITALOUTPUT</text>
-<circle cx="558" cy="191" r="2.6" fill="#188038"/>
-<text x="564" y="194.15" font-size="9" fill="#5f6368" text-anchor="start">in</text>
-<path d="M92 41 L113 41 L113 59 L134 59" fill="none" stroke="#5f6368" stroke-width="1.4" stroke-linejoin="round"/>
-<path d="M92 103 L113 103 L113 76 L134 76" fill="none" stroke="#5f6368" stroke-width="1.4" stroke-linejoin="round"/>
-<path d="M226 59 L262 59" fill="none" stroke="#5f6368" stroke-width="1.4" stroke-linejoin="round"/>
-<path d="M354 59 L436 59" fill="none" stroke="#5f6368" stroke-width="1.4" stroke-linejoin="round"/>
-<circle cx="378" cy="59" r="2.6" fill="#5f6368"/>
-<path d="M378 59 L378 92 L292 92 L292 166 L310 166" fill="none" stroke="#5f6368" stroke-width="1.4" stroke-linejoin="round"/>
-<path d="M92 165 L270 165 L270 149 L310 149" fill="none" stroke="#5f6368" stroke-width="1.4" stroke-linejoin="round"/>
-<path d="M402 149 L418 149 L418 208 L436 208" fill="none" stroke="#5f6368" stroke-width="1.4" stroke-linejoin="round"/>
-<path d="M92 227 L406 227 L406 191 L436 191" fill="none" stroke="#5f6368" stroke-width="1.4" stroke-linejoin="round"/>
-<circle cx="406" cy="191" r="2.6" fill="#5f6368"/>
-<path d="M406 191 L406 76 L436 76" fill="none" stroke="#5f6368" stroke-width="1.4" stroke-linejoin="round"/>
-<path d="M528 59 L558 59" fill="none" stroke="#5f6368" stroke-width="1.4" stroke-linejoin="round"/>
-<path d="M528 191 L558 191" fill="none" stroke="#5f6368" stroke-width="1.4" stroke-linejoin="round"/>
-</g>
-<path d="M28 372 L872 372" fill="none" stroke="#dadce0" stroke-width="1" stroke-linejoin="round"/>
-<text x="28" y="400.55" font-size="13" fill="#5f6368" text-anchor="start" font-weight="600">Compiled: 8 instructions, 293 bytes</text>
-<text x="28" y="424.2" font-size="12" fill="#1a73e8" text-anchor="start" font-weight="600" style="font-family:Consolas,monospace">SCALE</text>
-<text x="90" y="424.2" font-size="12" fill="#202124" text-anchor="start" style="font-family:Consolas,monospace">%AIN0 SCL0 → T<tspan dy="0.25em" font-size="75%">F</tspan><tspan dy="-0.19em">0</tspan></text>
-<text x="28" y="449.2" font-size="12" fill="#1a73e8" text-anchor="start" font-weight="600" style="font-family:Consolas,monospace">CMP_GT</text>
-<text x="90" y="449.2" font-size="12" fill="#202124" text-anchor="start" style="font-family:Consolas,monospace">T<tspan dy="0.25em" font-size="75%">F</tspan><tspan dy="-0.19em">0 %F0 → T</tspan><tspan dy="0.25em" font-size="75%">B</tspan><tspan dy="-0.19em">0</tspan></text>
-<text x="28" y="474.2" font-size="12" fill="#1a73e8" text-anchor="start" font-weight="600" style="font-family:Consolas,monospace">TON</text>
-<text x="90" y="474.2" font-size="12" fill="#202124" text-anchor="start" style="font-family:Consolas,monospace">T<tspan dy="0.25em" font-size="75%">B</tspan><tspan dy="-0.19em">0 → T</tspan><tspan dy="0.25em" font-size="75%">B</tspan><tspan dy="-0.19em">0</tspan></text>
-<text x="28" y="499.2" font-size="12" fill="#1a73e8" text-anchor="start" font-weight="600" style="font-family:Consolas,monospace">SR</text>
-<text x="90" y="499.2" font-size="12" fill="#202124" text-anchor="start" style="font-family:Consolas,monospace">T<tspan dy="0.25em" font-size="75%">B</tspan><tspan dy="-0.19em">0 %IN0 → %B1</tspan></text>
-<text x="246" y="424.2" font-size="12" fill="#1a73e8" text-anchor="start" font-weight="600" style="font-family:Consolas,monospace">OR</text>
-<text x="308" y="424.2" font-size="12" fill="#202124" text-anchor="start" style="font-family:Consolas,monospace">%IN1 T<tspan dy="0.25em" font-size="75%">B</tspan><tspan dy="-0.19em">0 → T</tspan><tspan dy="0.25em" font-size="75%">B</tspan><tspan dy="-0.19em">0</tspan></text>
-<text x="246" y="449.2" font-size="12" fill="#1a73e8" text-anchor="start" font-weight="600" style="font-family:Consolas,monospace">MOVE</text>
-<text x="308" y="449.2" font-size="12" fill="#202124" text-anchor="start" style="font-family:Consolas,monospace">%B1 → %OUT1</text>
-<text x="246" y="474.2" font-size="12" fill="#1a73e8" text-anchor="start" font-weight="600" style="font-family:Consolas,monospace">RS</text>
-<text x="308" y="474.2" font-size="12" fill="#202124" text-anchor="start" style="font-family:Consolas,monospace">%IN0 T<tspan dy="0.25em" font-size="75%">B</tspan><tspan dy="-0.19em">0 → %B0</tspan></text>
-<text x="246" y="499.2" font-size="12" fill="#1a73e8" text-anchor="start" font-weight="600" style="font-family:Consolas,monospace">MOVE</text>
-<text x="308" y="499.2" font-size="12" fill="#202124" text-anchor="start" style="font-family:Consolas,monospace">%B0 → %OUT0</text>
-<text x="480" y="400.55" font-size="13" fill="#5f6368" text-anchor="start" font-weight="600">Running: 80 A, then an overload of 150 A</text>
-<g transform="translate(470 408) scale(0.72)">
-<path d="M84 0 L84 116" fill="none" stroke="#dadce0" stroke-width="1" stroke-linejoin="round"/>
-<text x="84" y="130.5" font-size="10" fill="#5f6368" text-anchor="middle">0 s</text>
-<path d="M174.38 0 L174.38 116" fill="none" stroke="#dadce0" stroke-width="1" stroke-linejoin="round"/>
-<text x="174.38" y="130.5" font-size="10" fill="#5f6368" text-anchor="middle">1 s</text>
-<path d="M264.77 0 L264.77 116" fill="none" stroke="#dadce0" stroke-width="1" stroke-linejoin="round"/>
-<text x="264.77" y="130.5" font-size="10" fill="#5f6368" text-anchor="middle">2 s</text>
-<path d="M355.15 0 L355.15 116" fill="none" stroke="#dadce0" stroke-width="1" stroke-linejoin="round"/>
-<text x="355.15" y="130.5" font-size="10" fill="#5f6368" text-anchor="middle">3 s</text>
-<path d="M445.54 0 L445.54 116" fill="none" stroke="#dadce0" stroke-width="1" stroke-linejoin="round"/>
-<text x="445.54" y="130.5" font-size="10" fill="#5f6368" text-anchor="middle">4 s</text>
-<path d="M535.92 0 L535.92 116" fill="none" stroke="#dadce0" stroke-width="1" stroke-linejoin="round"/>
-<text x="535.92" y="130.5" font-size="10" fill="#5f6368" text-anchor="middle">5 s</text>
-<text x="72" y="21.85" font-size="11" fill="#202124" text-anchor="end" font-weight="600">Current</text>
-<path d="M84.9 32.0 L129.2 32.0 L130.1 32.0 L130.1 18.0 L219.6 18.0 L220.5 18.0 L220.5 5.8 L401.2 5.8 L402.2 5.8 L402.2 32.0 L481.7 32.0 L482.6 32.0 L482.6 18.0 L554.0 18.0 L554.0 32 L84.9 32 Z" fill="#e37400" fill-opacity="0.12" stroke="none" stroke-width="0" stroke-linejoin="round"/>
-<path d="M84.9 32.0 L129.2 32.0 L130.1 32.0 L130.1 18.0 L219.6 18.0 L220.5 18.0 L220.5 5.8 L401.2 5.8 L402.2 5.8 L402.2 32.0 L481.7 32.0 L482.6 32.0 L482.6 18.0 L554.0 18.0" fill="none" stroke="#e37400" stroke-width="2" stroke-linejoin="round"/>
-<text x="72" y="61.85" font-size="11" fill="#202124" text-anchor="end" font-weight="600">PUMP</text>
-<path d="M84.9 72.0 L120.2 72.0 L121.1 72.0 L121.1 44.0 L400.3 44.0 L401.2 44.0 L401.2 72.0 L481.7 72.0 L482.6 72.0 L482.6 44.0 L554.0 44.0 L554.0 72 L84.9 72 Z" fill="#188038" fill-opacity="0.12" stroke="none" stroke-width="0" stroke-linejoin="round"/>
-<path d="M84.9 72.0 L120.2 72.0 L121.1 72.0 L121.1 44.0 L400.3 44.0 L401.2 44.0 L401.2 72.0 L481.7 72.0 L482.6 72.0 L482.6 44.0 L554.0 44.0" fill="none" stroke="#188038" stroke-width="2" stroke-linejoin="round"/>
-<text x="72" y="101.85" font-size="11" fill="#202124" text-anchor="end" font-weight="600">LAMP</text>
-<path d="M84.9 112.0 L400.3 112.0 L401.2 112.0 L401.2 84.0 L481.7 84.0 L482.6 84.0 L482.6 112.0 L554.0 112.0 L554.0 112 L84.9 112 Z" fill="#d93025" fill-opacity="0.12" stroke="none" stroke-width="0" stroke-linejoin="round"/>
-<path d="M84.9 112.0 L400.3 112.0 L401.2 112.0 L401.2 84.0 L481.7 84.0 L482.6 84.0 L482.6 112.0 L554.0 112.0" fill="none" stroke="#d93025" stroke-width="2" stroke-linejoin="round"/>
-</g>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 270" width="760" font-family="Arial, Helvetica, sans-serif">
+<text x="112" y="66.2" font-size="12" fill="#1f2328" text-anchor="end">AMPS</text>
+<text x="112" y="90.2" font-size="12" fill="#1f2328" text-anchor="end">MAX_AMPS = 120</text>
+<text x="112" y="226.2" font-size="12" fill="#1f2328" text-anchor="end">STOP</text>
+<text x="112" y="256.2" font-size="12" fill="#1f2328" text-anchor="end">START</text>
+<rect x="160" y="26" width="76" height="76" fill="none" stroke="#1f2328" stroke-width="1.2"/>
+<text x="198" y="20.2" font-size="12" fill="#1f2328" text-anchor="middle">HIGH</text>
+<text x="198" y="44.2" font-size="12" fill="#1f2328" text-anchor="middle" font-weight="600">CMP_GT</text>
+<text x="166" y="65.85" font-size="11" fill="#1f2328" text-anchor="start">a</text>
+<text x="166" y="89.85" font-size="11" fill="#1f2328" text-anchor="start">b</text>
+<rect x="290" y="26" width="76" height="76" fill="none" stroke="#1f2328" stroke-width="1.2"/>
+<text x="328" y="20.2" font-size="12" fill="#1f2328" text-anchor="middle">OVERLOAD</text>
+<text x="328" y="44.2" font-size="12" fill="#1f2328" text-anchor="middle" font-weight="600">TON</text>
+<text x="296" y="65.85" font-size="11" fill="#1f2328" text-anchor="start">in</text>
+<text x="296" y="89.85" font-size="11" fill="#1f2328" text-anchor="start"></text>
+<text x="328" y="89.85" font-size="11" fill="#1f2328" text-anchor="middle">2 s</text>
+<rect x="430" y="162" width="76" height="76" fill="none" stroke="#1f2328" stroke-width="1.2"/>
+<text x="468" y="156.2" font-size="12" fill="#1f2328" text-anchor="middle">HALT</text>
+<text x="468" y="180.2" font-size="12" fill="#1f2328" text-anchor="middle" font-weight="600">OR</text>
+<text x="436" y="201.85" font-size="11" fill="#1f2328" text-anchor="start"></text>
+<text x="436" y="225.85" font-size="11" fill="#1f2328" text-anchor="start"></text>
+<rect x="576" y="26" width="76" height="76" fill="none" stroke="#1f2328" stroke-width="1.2"/>
+<text x="614" y="20.2" font-size="12" fill="#1f2328" text-anchor="middle">ALARM</text>
+<text x="614" y="44.2" font-size="12" fill="#1f2328" text-anchor="middle" font-weight="600">SR</text>
+<text x="582" y="65.85" font-size="11" fill="#1f2328" text-anchor="start">set</text>
+<text x="582" y="89.85" font-size="11" fill="#1f2328" text-anchor="start">reset</text>
+<rect x="576" y="138" width="76" height="76" fill="none" stroke="#1f2328" stroke-width="1.2"/>
+<text x="614" y="132.2" font-size="12" fill="#1f2328" text-anchor="middle">RUN</text>
+<text x="614" y="156.2" font-size="12" fill="#1f2328" text-anchor="middle" font-weight="600">RS</text>
+<text x="582" y="177.85" font-size="11" fill="#1f2328" text-anchor="start">set</text>
+<text x="582" y="201.85" font-size="11" fill="#1f2328" text-anchor="start">reset</text>
+<path d="M118 62 L160 62" fill="none" stroke="#1f2328" stroke-width="1.2" stroke-linejoin="round"/>
+<path d="M118 86 L160 86" fill="none" stroke="#1f2328" stroke-width="1.2" stroke-linejoin="round"/>
+<path d="M236 62 L290 62" fill="none" stroke="#1f2328" stroke-width="1.2" stroke-linejoin="round"/>
+<path d="M366 62 L576 62" fill="none" stroke="#1f2328" stroke-width="1.2" stroke-linejoin="round"/>
+<path d="M398 62 L398 198 L430 198" fill="none" stroke="#1f2328" stroke-width="1.2" stroke-linejoin="round"/>
+<path d="M118 222 L430 222" fill="none" stroke="#1f2328" stroke-width="1.2" stroke-linejoin="round"/>
+<path d="M506 198 L576 198" fill="none" stroke="#1f2328" stroke-width="1.2" stroke-linejoin="round"/>
+<path d="M118 252 L544 252 L544 86 L576 86" fill="none" stroke="#1f2328" stroke-width="1.2" stroke-linejoin="round"/>
+<path d="M544 174 L576 174" fill="none" stroke="#1f2328" stroke-width="1.2" stroke-linejoin="round"/>
+<circle cx="398" cy="62" r="2.8" fill="#1f2328"/>
+<circle cx="544" cy="174" r="2.8" fill="#1f2328"/>
+<path d="M652 62 L694 62" fill="none" stroke="#1f2328" stroke-width="1.2" stroke-linejoin="round"/>
+<text x="700" y="66.2" font-size="12" fill="#1f2328" text-anchor="start">LAMP</text>
+<path d="M652 174 L694 174" fill="none" stroke="#1f2328" stroke-width="1.2" stroke-linejoin="round"/>
+<text x="700" y="178.2" font-size="12" fill="#1f2328" text-anchor="start">PUMP</text>
 </svg>

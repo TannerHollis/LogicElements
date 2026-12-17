@@ -1,67 +1,114 @@
-"""Draws the pictures of the README, in a light and a dark version, and the logo."""
+"""Draws the pictures of the README, in a light and a dark version: ink on the page, and one color for what the runtime did."""
+import cmath
+import math
 import re
 from pathlib import Path
 
 import kit  # before the others, because it finds the examples
-from kit import AMBER, BLUE, GREEN, INK, RED, SOFT, TEAL, Figure
-from bench import compile_file, le_compiler, load_circuit
-from make_03 import pump_circuit, pump_run, traces
-from make_12 import mho, trip_curve
-
-Figure.back = ""  # these have a dark version
+from kit import Figure, n
+import ch12_protection as ch
 
 IMAGES = Path(__file__).resolve().parents[2] / "images"
-DARK = {"#202124": "#e8eaed", "#5f6368": "#9aa0a6", "#dadce0": "#3c4043", "#eceff1": "#303438", "#fff": "#0d1117", "#1a73e8": "#8ab4f8", "#188038": "#81c995",
-        "#e37400": "#fdd663", "#d93025": "#f28b82", "#00796b": "#78d9ec", "#e8f0fe": "#1d2b44", "#e6f4ea": "#17301f", "#fef3e0": "#3a2f14", "#fce8e6": "#3d211f",
-        "#e0f2f1": "#133036", "#f1f3f4": "#202428", "#bdc1c6": "#5f6368", "#9aa0a6": "#5f6368"}
+INK, FAINT, MARK = "#1f2328", "#afb8c1", "#b3261e"
+DARK = {INK: "#d1d7e0", FAINT: "#59636e", MARK: "#ff8a80"}
+Figure.back = ""  # the page shows through
 
 
 def publish(f: Figure, name: str) -> None:
     f.save(name)
     made = Path(kit.__file__).parent / f"{name}.svg"
-    svg = made.read_text(encoding="utf-8")
+    svg = made.read_text(encoding="utf-8").replace("Segoe UI, sans-serif", "Arial, Helvetica, sans-serif")
     made.unlink()
-    (IMAGES / f"{name}-light.svg").write_text(svg, encoding="utf-8")
+    (IMAGES / f"{name}-light.svg").write_text(svg, encoding="utf-8", newline="\n")
+    (IMAGES / f"{name}-dark.svg").write_text(re.sub("|".join(DARK), lambda m: DARK[m[0]], svg), encoding="utf-8", newline="\n")
 
-    (IMAGES / f"{name}-dark.svg").write_text(re.sub(r"#[0-9a-f]{6}\b|#[0-9a-f]{3}\b", lambda m: DARK.get(m[0], m[0]), svg), encoding="utf-8")
+
+# --- The pump, as a function block diagram
+
+def block(f: Figure, x: float, y: float, name: str, kind: str, ports: tuple[str, ...], w: float = 76) -> None:
+    """A block whose first input and output are at y, with its name above it."""
+    h = 28 + 24 * len(ports)
+    f.add(f'<rect x="{n(x)}" y="{n(y - 36)}" width="{n(w)}" height="{n(h)}" fill="none" stroke="{INK}" stroke-width="1.2"/>')
+    f.text(x + w / 2, y - 46, name, 12, INK)
+    f.text(x + w / 2, y - 22, kind, 12, INK, bold=True)
+    for i, port in enumerate(ports):
+        f.text(x + 6, y + 24 * i, port, 11, INK, "start")
 
 
-compiler = le_compiler.LeCompiler()
-program = compiler.compile(load_circuit("pump.json"))
-f = Figure(900, 530)
-f.add('<rect x="1" y="1" width="898" height="528" rx="12" fill="#fff" stroke="#dadce0" stroke-width="1.5"/>')
-f.text(28, 28, "The circuit", 13, SOFT, "start", bold=True)
-f.add('<g transform="translate(28 48) scale(1.3)">')
-pump_circuit(f, 0, 0)
-f.add("</g>")
-f.line((28, 372), (872, 372), color="#dadce0", width=1)
-f.text(28, 396, f"Compiled: {compiler.instruction_count} instructions, {len(program)} bytes", 13, SOFT, "start", bold=True)
-lines = [line.split() for line in compiler.disassembly_text.splitlines() if line.startswith("[0")]
-for i, parts in enumerate(lines):
-    x, y = 28 + (i // 4) * 218, 420 + (i % 4) * 25
-    inputs = " ".join(p for p in parts[3:parts.index("->")] if p != "-")
-    f.text(x, y, parts[1].replace("_F", ""), 12, BLUE, "start", bold=True, mono=True)
-    f.text(x + 62, y, f"{inputs} → {parts[-1]}".replace("[", "").replace("]", ""), 12, INK, "start", mono=True)
-f.text(480, 396, "Running: 80 A, then an overload of 150 A", 13, SOFT, "start", bold=True)
-run = pump_run()
-f.add('<g transform="translate(470 408) scale(0.72)">')
-traces(f, 84, 4, 470, 5.2, [("Current", run["amps"], 160, AMBER), ("PUMP", run["PUMP"], 1, GREEN), ("LAMP", run["LAMP"], 1, RED)], 28, 40)
-f.add("</g>")
+def wire(f: Figure, *points: tuple[float, float]) -> None:
+    f.line(*points, color=INK, width=1.2)
+
+
+f = Figure(760, 270)
+for y, name in ((62, "AMPS"), (86, "MAX_AMPS = 120"), (222, "STOP"), (252, "START")):
+    f.text(112, y, name, 12, INK, "end")
+block(f, 160, 62, "HIGH", "CMP_GT", ("a", "b"))
+block(f, 290, 62, "OVERLOAD", "TON", ("in", ""))
+f.text(328, 86, "2 s", 11, INK)
+block(f, 430, 198, "HALT", "OR", ("", ""))
+block(f, 576, 62, "ALARM", "SR", ("set", "reset"))
+block(f, 576, 174, "RUN", "RS", ("set", "reset"))
+wire(f, (118, 62), (160, 62))
+wire(f, (118, 86), (160, 86))
+wire(f, (236, 62), (290, 62))
+wire(f, (366, 62), (576, 62))
+wire(f, (398, 62), (398, 198), (430, 198))
+wire(f, (118, 222), (430, 222))
+wire(f, (506, 198), (576, 198))
+wire(f, (118, 252), (544, 252), (544, 86), (576, 86))
+wire(f, (544, 174), (576, 174))
+for at in ((398, 62), (544, 174)):
+    f.dot(*at, INK, 2.8)
+for y, name in ((62, "LAMP"), (174, "PUMP")):
+    wire(f, (652, y), (694, y))
+    f.text(700, y, name, 12, INK, "start")
 publish(f, "circuit")
 
-f = Figure(440, 330)
-trip_curve(f, 58, 14, 366, 268)
-publish(f, "curve")
-f = Figure(440, 330)
-mho(f, 84, 14, 268)
-publish(f, "zone")
 
-# The logo: an AND gate whose output is a pulse
-(IMAGES / "logo.svg").write_text('''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
-<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1a73e8"/><stop offset="1" stop-color="#174ea6"/></linearGradient></defs>
-<rect x="2" y="2" width="60" height="60" rx="14" fill="url(#g)"/>
-<path d="M9 25h10M9 39h10M45 32h10" stroke="#a8c7fa" stroke-width="3" stroke-linecap="round"/>
-<path d="M19 17h12a15 15 0 0 1 0 30H19z" fill="#fff" fill-opacity=".14" stroke="#fff" stroke-width="3" stroke-linejoin="round"/>
-<path d="M23 36h4.500v-8h6v8H38" stroke="#fdd663" stroke-width="2.600" stroke-linejoin="round" stroke-linecap="round"/>
-</svg>
-''', encoding="utf-8")
+# --- Plots with two axes and no grid
+
+class Plot:
+    def __init__(self, f: Figure, xs: tuple[float, float], ys: tuple[float, float], xticks: list[float], yticks: list[float], xlabel: str, ylabel: str,
+                 log: bool = False) -> None:
+        self.f, self.xs, self.ys, self.log = f, xs, ys, log
+        f.line((56, 30), (56, 310), (416, 310), color=INK, width=1)
+        for v in xticks:
+            x = self.at(v, ys[0])[0]
+            f.line((x, 310), (x, 315), color=INK, width=1)
+            f.text(x, 325, f"{v:g}".replace("-", "−"), 11, INK)
+        for v in yticks:
+            y = self.at(xs[0], v)[1]
+            f.line((51, y), (56, y), color=INK, width=1)
+            f.text(46, y, f"{v:g}".replace("-", "−"), 11, INK, "end")
+        f.text(416, 346, xlabel, 12, INK, "end")
+        f.text(20, 14, ylabel, 12, INK, "start")
+
+    def at(self, vx: float, vy: float) -> tuple[float, float]:
+        part = lambda v, lo, hi: math.log(v / lo) / math.log(hi / lo) if self.log else (v - lo) / (hi - lo)
+        return 56 + 360 * part(vx, *self.xs), 310 - 280 * part(vy, *self.ys)
+
+
+f = Figure(440, 356)
+plot = Plot(f, (1, 12), (0.5, 40), [1, 1.5, 2, 3, 5, 10], [0.5, 1, 2, 5, 10, 20, 40], "current, multiple of pickup", "time to trip, s", log=True)
+formula = lambda m: ch.DIAL * 13.5 / (m - 1)
+first = 1 + ch.DIAL * 13.5 / 40
+f.line(*(plot.at(m, formula(m)) for m in (first * (12 / first) ** (i / 200) for i in range(201))), color=INK, width=1.2)
+for m in (1.3, 1.5, 2, 2.5, 3, 4, 5, 7, 10):
+    x, y = plot.at(m, ch.feeder_trip(m)[0])
+    f.line((x - 4, y - 4), (x + 4, y + 4), color=MARK, width=1.6)
+    f.line((x - 4, y + 4), (x + 4, y - 4), color=MARK, width=1.6)
+x, y = plot.at(2.5, formula(2.5))
+f.text(x + 16, y - 12, "IEC very inverse, time dial 0.5", 12, INK, "start")
+publish(f, "curve")
+
+f = Figure(440, 356)
+plot = Plot(f, (-5.5, 7.64), (-1.2, 9.02), [-4, -2, 0, 2, 4, 6], [0, 2, 4, 6, 8], "R, Ω", "X, Ω")
+middle, reach = cmath.rect(4, math.radians(75)), cmath.rect(8, math.radians(75))
+for i in range(-10, 15):
+    for j in range(-2, 18):
+        z = complex(i / 2, j / 2)
+        hit = ch.trips(ch.MHO, 5 * z, 5) if z else True
+        f.dot(*plot.at(z.real, z.imag), MARK if hit else FAINT, 2 if hit else 1.3)
+f.circle(*plot.at(middle.real, middle.imag), 4 * 280 / 10.22, INK, 1.2)
+f.line(plot.at(0, 0), plot.at(reach.real, reach.imag), color=INK, width=1.2)
+publish(f, "zone")
