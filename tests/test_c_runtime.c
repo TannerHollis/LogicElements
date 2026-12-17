@@ -151,7 +151,7 @@ void test_process_image(void)
     TEST_ASSERT(fabsf(le_pi_get_aout(&img, 1) - 5.0f) < 1e-4f, "AOUT 1 direct accessor value is 5.0");
     TEST_ASSERT(fabsf(le_process_image_get_float(&img, LE_ADDR_MAKE_AOUT(1)) - 5.0f) < 1e-4f, "AOUT 1 matches through address");
 
-    /* Test float registers (%R) */
+    /* Test float registers (%F) */
     TEST_ASSERT(fabsf(le_process_image_get_float(&img, LE_ADDR_MAKE_FLOAT(5))) < 1e-6f, "Float initially 0.0");
     le_process_image_set_float(&img, LE_ADDR_MAKE_FLOAT(5), 123.456f);
     TEST_ASSERT(fabsf(le_process_image_get_float(&img, LE_ADDR_MAKE_FLOAT(5)) - 123.456f) < 1e-4f, "Float 5 set");
@@ -273,10 +273,10 @@ void test_embedded_binary_execution(void)
     TEST_ASSERT(vm.running, "VM autostarted from header flag");
 
     /* The example circuit logic:
-     * %M[0] = %I[0] OR %I[1]
-     * %M[1] = %I[0] AND %I[1]
-     * %Q[0] = %M[0]  (OR output)
-     * %Q[1] = %M[1]  (AND output)
+     * %B[0] = %IN[0] OR %IN[1]
+     * %B[1] = %IN[0] AND %IN[1]
+     * %OUT[0] = %B[0]  (OR output)
+     * %OUT[1] = %B[1]  (AND output)
      */
 
     /* Case 1: IN0 = 0, IN1 = 0 */
@@ -966,7 +966,7 @@ void test_serial_bus_i2c_spi(void)
     TEST_ASSERT(i2cdev->poll_count == 1, "I2C polled automatically when 100ms polling rate expired");
     TEST_ASSERT(le_process_image_get_bool(&img, LE_ADDR_MAKE_DOUT(0)), "I2C poll strobe asserted on OUT0");
     float temp_val = le_process_image_get_float(&img, LE_ADDR_MAKE_FLOAT(0));
-    TEST_ASSERT(fabsf(temp_val - 25.0f) < 0.01f, "I2C received data converted into float %R[0] = 25.0");
+    TEST_ASSERT(fabsf(temp_val - 25.0f) < 0.01f, "I2C received data converted into float %F[0] = 25.0");
 
     /* 2. I2C Rising Edge Trigger Polling */
     uint8_t mock_temp2[2] = {0x00, 0x1E}; /* 0x001E = 30 */
@@ -977,7 +977,7 @@ void test_serial_bus_i2c_spi(void)
     le_exec_instruction(&inst_i2c, &img, 110);
     TEST_ASSERT(i2cdev->poll_count == 2, "I2C polled immediately on rising-edge trigger at t=110ms");
     temp_val = le_process_image_get_float(&img, LE_ADDR_MAKE_FLOAT(0));
-    TEST_ASSERT(fabsf(temp_val - 30.0f) < 0.01f, "I2C %R[0] updated with new data = 30.0");
+    TEST_ASSERT(fabsf(temp_val - 30.0f) < 0.01f, "I2C %F[0] updated with new data = 30.0");
 
     /* Cycle 4 at t=120ms: IN0 remains high (steady high, no rising edge) -> No poll */
     le_exec_instruction(&inst_i2c, &img, 120);
@@ -1015,7 +1015,7 @@ void test_serial_bus_i2c_spi(void)
     TEST_ASSERT(spidev->poll_count == 1, "SPI polled immediately on rising edge trigger");
     TEST_ASSERT(le_process_image_get_bool(&img, LE_ADDR_MAKE_DOUT(1)), "SPI poll success output asserted");
     float spi_val = le_process_image_get_float(&img, LE_ADDR_MAKE_FLOAT(1));
-    TEST_ASSERT(fabsf(spi_val - 512.0f) < 0.01f, "SPI received data converted into float %R[1] = 512.0");
+    TEST_ASSERT(fabsf(spi_val - 512.0f) < 0.01f, "SPI received data converted into float %F[1] = 512.0");
 
     /* Steady high on DIN 1: No repeat poll */
     le_exec_instruction(&inst_spi, &img, 5020);
@@ -2854,15 +2854,31 @@ void test_cli_new_surface(void)
     le_cli_t cli;
     le_cli_init(&cli, &vm, &storage);
 
-    /* force with new mnemonics and the legacy spellings. */
+    /* Each kind of address, and old names that must not change anything */
     feed_str_to_cli(&cli, "force %IN0 1\r\n");
     TEST_ASSERT(le_process_image_get_bool(&vm.image, LE_ADDR_MAKE_DIN(0)), "CLI 'force %IN0 1'");
-    feed_str_to_cli(&cli, "force din0 0\r\n");
-    TEST_ASSERT(!le_process_image_get_bool(&vm.image, LE_ADDR_MAKE_DIN(0)), "CLI legacy 'force din0 0'");
+    feed_str_to_cli(&cli, "force in0 0\r\n");
+    TEST_ASSERT(!le_process_image_get_bool(&vm.image, LE_ADDR_MAKE_DIN(0)), "CLI 'force in0 0'");
     feed_str_to_cli(&cli, "force %B3 1\r\n");
     TEST_ASSERT(le_process_image_get_bool(&vm.image, LE_ADDR_MAKE_BOOL_REG(3)), "CLI 'force %B3 1'");
-    feed_str_to_cli(&cli, "force bool3 0\r\n");
-    TEST_ASSERT(!le_process_image_get_bool(&vm.image, LE_ADDR_MAKE_BOOL_REG(3)), "CLI legacy 'force bool3 0'");
+    feed_str_to_cli(&cli, "force %B[3] 0\r\n");
+    TEST_ASSERT(!le_process_image_get_bool(&vm.image, LE_ADDR_MAKE_BOOL_REG(3)), "CLI 'force %B[3] 0'");
+    feed_str_to_cli(&cli, "force %N2 -7\r\n");
+    TEST_ASSERT(le_process_image_get_int(&vm.image, LE_ADDR_MAKE_INT_REG(2)) == -7, "CLI 'force %N2 -7'");
+    feed_str_to_cli(&cli, "force %F1 12\r\n");
+    TEST_ASSERT(le_process_image_get_float(&vm.image, LE_ADDR_MAKE_FLOAT(1)) == 12.0f, "CLI 'force %F1 12'");
+    feed_str_to_cli(&cli, "force %AOUT0 5\r\n");
+    TEST_ASSERT(le_pi_get_aout(&vm.image, 0) == 5.0f, "CLI 'force %AOUT0 5'");
+    feed_str_to_cli(&cli, "force 0x1001 1\r\n");
+    TEST_ASSERT(le_process_image_get_bool(&vm.image, LE_ADDR_MAKE_DOUT(1)), "CLI 'force 0x1001 1'");
+
+    static const char* const WRONG[] = {"force %I0 1\r\n", "force din0 1\r\n", "force bool0 1\r\n", "force %Q0 1\r\n",
+                                        "force nonsense 1\r\n", "force %IN 1\r\n", "force %IN0x 1\r\n", "force %IN4096 1\r\n"};
+    for (size_t i = 0; i < sizeof(WRONG) / sizeof(WRONG[0]); i++) {
+        feed_str_to_cli(&cli, WRONG[i]);
+        TEST_ASSERT(!le_process_image_get_bool(&vm.image, LE_ADDR_MAKE_DIN(0)) && !le_process_image_get_bool(&vm.image, LE_ADDR_MAKE_DOUT(0)) &&
+                    !le_process_image_get_bool(&vm.image, LE_ADDR_MAKE_BOOL_REG(0)), WRONG[i]);
+    }
 
     /* pulse default (1 s) via alias */
     feed_str_to_cli(&cli, "pulse PULSE0\r\n");
@@ -3640,7 +3656,7 @@ void test_word_and_int_opcodes(void)
     le_exec_instruction(&inst_wnot, &img, 0);
     TEST_ASSERT(le_pi_get_word32_fast(&img, i2) == 0x55555555u, "WORD_NOT ~0xAA.. = 0x55..");
 
-    /* 3. Bit-Parallel Word Logic directly on %DIN -> %DOUT bit arrays */
+    /* 3. Bit-Parallel Word Logic directly on %IN -> %OUT bit arrays */
     uint16_t din_w = LE_ADDR_MAKE_DIN(0);
     uint16_t dout_w = LE_ADDR_MAKE_DOUT(0);
     le_pi_set_word32_fast(&img, din_w, 0x12345678u);
@@ -3804,12 +3820,12 @@ void test_chunked_container(void)
     status = le_loader_swap_online(&vm, le_default_program, sizeof(le_default_program));
     TEST_ASSERT(status == LE_OK, "Online swap from chunked v13 to flat v12 succeeds");
     TEST_ASSERT(le_process_image_get_bool(&vm.image, LE_ADDR_MAKE_DOUT(1)) == true,
-                "Output %DOUT[1] preserved during swap from chunked to flat");
+                "Output %OUT[1] preserved during swap from chunked to flat");
 
     status = le_loader_swap_online(&vm, chunked_buf, chunked_size);
     TEST_ASSERT(status == LE_OK, "Online swap from flat v12 to chunked v13 succeeds");
     TEST_ASSERT(le_process_image_get_bool(&vm.image, LE_ADDR_MAKE_DOUT(1)) == true,
-                "Output %DOUT[1] preserved during swap from flat to chunked");
+                "Output %OUT[1] preserved during swap from flat to chunked");
 }
 
 static void test_crypto_authentication(void)

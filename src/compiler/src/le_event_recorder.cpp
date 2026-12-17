@@ -30,11 +30,10 @@ static std::string trimmed(const std::string& s)
 
 static std::string type_of(const JsonValue& element)
 {
-    std::string type = lower(element.get("type").as_string());
-    return (type.rfind("le_", 0) == 0) ? type.substr(3) : type;
+    return lower(element.get("type").as_string());
 }
 
-static bool is_tag(const std::string& type) { return type.find("tag") != std::string::npos; }
+static bool is_tag(const std::string& type) { return type == "tag"; }
 
 static bool is_send_tag(const JsonValue& element)
 {
@@ -110,7 +109,7 @@ bool EventRecorderPlan::match_element(JsonValue& circuit, const JsonValue& eleme
 {
     out.element = element.get("name").as_string();
     const std::string type = type_of(element);
-    if (type != "code_block" && type != "hdl_block") {
+    if (type != "hdl_block") {
         out.port = lower(port);
         return true;
     }
@@ -188,7 +187,7 @@ bool EventRecorderPlan::match(JsonValue& circuit, const std::map<std::string, st
         return fail("can't tell which register '" + out.label + "' is, because the compiler numbers registers itself. "
                     "Use the name of the element instead.");
     }
-    return fail("there is no signal named '" + out.label + "' in the circuit.");
+    return fail("there is no signal named '" + out.label + "' in the circuit." + CompilerCore::old_address_hint(out.label));
 }
 
 bool EventRecorderPlan::prepare(JsonValue& circuit, const std::map<std::string, std::string>& board_aliases)

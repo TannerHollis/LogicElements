@@ -60,17 +60,16 @@ void Optimizer::build_ir(const std::vector<JsonValue>& elements,
         if (kept_nodes.count(name)) node.is_root = true;
 
         // Classify roots and stateful elements using central ElementRegistry
-        std::string tag_dir = (type.find("TAG") != std::string::npos) ? to_lower(el.get("direction").as_string()) : "";
+        std::string tag_dir = (type == "TAG") ? to_lower(el.get("direction").as_string()) : "";
         if (ElementRegistry::is_stateful(type) ||
-            type == "CUSTOMNODE" || type == "LE_CUSTOM" || type == "EXT_CALL" ||
+            type == "CUSTOM" ||
             custom_nodes.find(raw_type) != custom_nodes.end() ||
             custom_nodes.find(el.get("custom_type").as_string()) != custom_nodes.end()) {
             node.is_stateful = true;
             node.is_root = true;
-        } else if (ElementRegistry::is_root(type, tag_dir) ||
-                   (type == "LE_NODE_DIGITAL" && (name.rfind("OUT", 0) == 0 || name.rfind("DO", 0) == 0))) {
+        } else if (ElementRegistry::is_root(type, tag_dir)) {
             node.is_root = true;
-        } else if (type == "CONSTANT" || type == "LE_CONSTANT") {
+        } else if (type == "CONSTANT") {
             node.is_const = true;
             std::string dt = to_lower(el.get("dataType").as_string(el.get("data_type").as_string("bool")));
             node.const_type = dt;
@@ -111,7 +110,7 @@ void Optimizer::build_ir(const std::vector<JsonValue>& elements,
     // 3. Resolve TAG senders & receivers
     std::map<std::string, std::pair<std::string, std::string>> tag_senders;
     for (const auto& [name, node] : m_nodes) {
-        if (node.type.find("TAG") != std::string::npos) {
+        if (node.type == "TAG") {
             std::string dir = to_lower(node.raw_json.get("direction").as_string());
             if (dir == "send") {
                 std::string tag_name = node.raw_json.get("tag_name").as_string(name);
@@ -131,7 +130,7 @@ void Optimizer::build_ir(const std::vector<JsonValue>& elements,
     }
 
     for (auto& [name, node] : m_nodes) {
-        if (node.type.find("TAG") != std::string::npos) {
+        if (node.type == "TAG") {
             std::string dir = to_lower(node.raw_json.get("direction").as_string());
             if (dir != "send") {
                 std::string tag_name = node.raw_json.get("tag_name").as_string(name);
@@ -284,11 +283,9 @@ void Optimizer::pass_dead_code_elimination()
         if (node.is_dead) continue;
         // Physical inputs, outputs, registers, and stateful elements are roots
         if (node.is_root || node.is_stateful ||
-            node.type == "DIGITALINPUT" || node.type == "INPUT" ||
-            node.type == "ANALOGINPUT" || node.type == "LE_ANALOG_INPUT" ||
-            node.type == "ANALOGOUTPUT" || node.type == "LE_ANALOGOUTPUT" ||
-            node.type == "LE_ANALOG_OUTPUT" || node.type == "AOUT" ||
-            (node.type == "LE_NODE_DIGITAL" && (name.rfind("IN", 0) == 0 || name.rfind("DI", 0) == 0))) {
+            node.type == "DIGITALINPUT" ||
+            node.type == "ANALOGINPUT" ||
+            node.type == "ANALOGOUTPUT") {
             reachable.insert(name);
             worklist.push_back(name);
         }
@@ -1249,12 +1246,10 @@ void Optimizer::pass_direct_destination_coalescing()
     for (auto& [name, out_node] : m_nodes) {
         if (out_node.is_dead) continue;
 
-        bool is_dout = (out_node.type == "DIGITALOUTPUT" || out_node.type == "OUTPUT" ||
-                       (out_node.type == "LE_NODE_DIGITAL" && (out_node.name.rfind("OUT", 0) == 0 || out_node.name.rfind("DO", 0) == 0)));
-        bool is_aout = (out_node.type == "ANALOGOUTPUT" || out_node.type == "LE_ANALOGOUTPUT" ||
-                       out_node.type == "LE_ANALOG_OUTPUT" || out_node.type == "AOUT");
-        bool is_bool_reg = (out_node.type == "BOOLREGISTER" || out_node.type == "LE_BOOLREGISTER");
-        bool is_float_reg = (out_node.type == "FLOATREGISTER" || out_node.type == "LE_FLOATREGISTER");
+        bool is_dout = (out_node.type == "DIGITALOUTPUT");
+        bool is_aout = (out_node.type == "ANALOGOUTPUT");
+        bool is_bool_reg = (out_node.type == "BOOLREGISTER");
+        bool is_float_reg = (out_node.type == "FLOATREGISTER");
 
         if (!is_dout && !is_aout && !is_bool_reg && !is_float_reg) continue;
 
@@ -1272,8 +1267,7 @@ void Optimizer::pass_direct_destination_coalescing()
         OptNode& producer = its->second;
 
         // Producer must be an instruction-emitting gate or math block, not a physical input or constant
-        if (producer.type == "DIGITALINPUT" || producer.type == "INPUT" || producer.type == "CONSTANT" ||
-            (producer.type == "LE_NODE_DIGITAL" && (producer.name.rfind("IN", 0) == 0 || producer.name.rfind("DI", 0) == 0))) {
+        if (producer.type == "DIGITALINPUT" || producer.type == "CONSTANT") {
             continue;
         }
 
@@ -1328,10 +1322,10 @@ void Optimizer::compute_topological_order()
         if (it == m_nodes.end()) return false;
         if (it->second.is_feedback_state) return true;
         const std::string& t = it->second.type;
-        return (t == "BOOLREGISTER" || t == "LE_BOOLREGISTER" ||
-                t == "INTREGISTER" || t == "LE_INTREGISTER" ||
-                t == "FLOATREGISTER" || t == "LE_FLOATREGISTER" ||
-                t == "COMPLEXREGISTER" || t == "LE_COMPLEXREGISTER");
+        return (t == "BOOLREGISTER" ||
+                t == "INTREGISTER" ||
+                t == "FLOATREGISTER" ||
+                t == "COMPLEXREGISTER");
     };
 
     auto can_reach = [&](const std::string& start, const std::string& target) -> bool {

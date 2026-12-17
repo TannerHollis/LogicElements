@@ -122,8 +122,8 @@ typedef struct {
     uint16_t max_digital_in;         /**< Maximum physical digital inputs supported. */
     uint16_t max_digital_out;        /**< Maximum physical digital outputs supported. */
     uint16_t max_analog_in;          /**< Maximum analog inputs supported. */
-    uint16_t max_bool_regs;          /**< Maximum internal boolean memory coils (%M) supported. */
-    uint16_t max_floats;             /**< Maximum floating-point registers (%R) supported. */
+    uint16_t max_bool_regs;          /**< Maximum internal boolean memory coils (%B) supported. */
+    uint16_t max_floats;             /**< Maximum floating-point registers (%F) supported. */
     uint32_t workspace_bytes;        /**< Unified RAM workspace capacity (LE_RAM_WORKSPACE_BYTES). */
     uint8_t  config_slots;           /**< Number of multi-program storage slots available. */
     uint32_t slot_size_bytes;        /**< Maximum byte capacity per configuration slot. */

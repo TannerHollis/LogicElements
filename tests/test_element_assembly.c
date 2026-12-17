@@ -105,7 +105,7 @@ static const element_spec_t g_oracle[] = {
     SPEC("TOTALIZER", "TOTALIZER", 1), SPEC("MIN_MAX_HOLD", "MIN_MAX_HOLD", 1),
     /* Tags & board extensibility */
     SPEC("TAG", "MOVE", 1),
-    SPEC("LE_CUSTOM", "BLOCK", 1),  /* block call for a custom node (func_id>=0x80) */
+    SPEC("CUSTOM", "BLOCK", 1),  /* block call for a custom node (func_id>=0x80) */
 };
 
 /* ------------------------------------------------------------------ */

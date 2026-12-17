@@ -98,7 +98,7 @@ LogicElements turns any microcontroller into a field-programmable PLC where:
 │   ┌──────────────────────────────────────────────────────────────────────┐  │
 │   │ Virtual Machine Activation (le_vm.c):                                │  │
 │   │   • le_storage_activate_slot() -> Points VM to Flash (XIP) or RAM   │  │
-│   │   • Initializes Process Image (%I, %Q, %M, %R, Timers)              │  │
+│   │   • Initializes Process Image (%IN, %OUT, %B, %F, Timers)           │  │
 │   │   • Resumes deterministic PLC execution loop (le_vm_step)            │  │
 │   └──────────────────────────────────────────────────────────────────────┘  │
 └─────────────────────────────────────────────────────────────────────────────┘
@@ -318,7 +318,7 @@ static const uint8_t* ram_storage_get_xip_ptr(const le_storage_sector_t* sector,
 LogicElements strictly decouples **static program configuration slots** (`storage_read` / `storage_write` for `.lebin` program code) from **operational non-volatile runtime memory** (`nvram_read` / `nvram_write`).
 
 Operational NVRAM persists:
-1. **Retentive Registers**: User-configured subsets of boolean `%B`, integer `%I`, float `%F`, and complex `%C` registers that survive power loss.
+1. **Retentive Registers**: User-configured subsets of boolean `%B`, integer `%N`, float `%F`, and complex `%C` registers that survive power loss.
 2. **Sequence of Events (SER)**: High-resolution timestamped digital transitions logged to a circular journal.
 3. **Event Recorder**: Pre-trigger and post-trigger waveform sample captures during electrical protection trips or fault events.
 
@@ -545,9 +545,9 @@ Allows technicians to use any standard serial terminal (such as PuTTY, TeraTerm,
 | `select <slot>` | Switch active slot and reload VM on the fly | `select 1` |
 | `swap <slot>` | Bump-free online program swap preserving live register state | `swap 1` |
 | `run` / `stop` | Start or pause PLC scan execution | `run` |
-| `reset` | Clear process image memory (`%I`, `%Q`, `%M`, `%R`) | `reset` |
+| `reset` | Clear process image memory (`%IN`, `%OUT`, `%B`, `%F`) | `reset` |
 | `io` | Print live table of digital inputs, outputs, and coils | `io` |
-| `force <addr> <v>`| Force input or output high or low for field testing | `force %I0 1` |
+| `force <addr> <v>`| Force input or output high or low for field testing | `force %IN0 1` |
 | `upload <s> [xmodem]`| Upload `.lebin` using secure XMODEM-CRC transfer | `upload 0 xmodem` |
 | `upload <s> hex` | Upload `.lebin` by pasting ASCII hexadecimal string | `upload 0 hex` |
 
@@ -827,13 +827,13 @@ int main(void)
         {
             if (vm.running)
             {
-                /* A. Refresh physical inputs into Process Image (%DIN, %AIN) */
+                /* A. Refresh physical inputs into Process Image (%IN, %AIN) */
                 le_port_read_inputs(&vm.image);
 
                 /* B. Execute LogicElements bytecode instructions */
                 le_vm_step_us(&vm, now_us);
 
-                /* C. Flush Process Image outputs (%DOUT, %AOUT) to physical relays/LEDs */
+                /* C. Flush Process Image outputs (%OUT, %AOUT) to physical relays/LEDs */
                 le_port_write_outputs(&vm.image);
             }
             else
@@ -863,12 +863,12 @@ Adopters can fine-tune memory limits, core topology, and feature switches to mat
 #define LE_SLOT_SIZE_BYTES      2048    /* 2 KB per slot */
 
 /* Physical board hardware pin capacities */
-#define LE_MAX_DIGITAL_IN       64      /* %DIN */
-#define LE_MAX_DIGITAL_OUT      64      /* %DOUT */
+#define LE_MAX_DIGITAL_IN       64      /* %IN */
+#define LE_MAX_DIGITAL_OUT      64      /* %OUT */
 #define LE_MAX_ANALOG_IN        16      /* %AIN */
 #define LE_MAX_ANALOG_OUT       16      /* %AOUT */
 
-/* Unified dynamic RAM workspace: internal registers (%B, %I, %F, %C)
+/* Unified dynamic RAM workspace: internal registers (%B, %N, %F, %C)
    and element state blocks (timers, filters, relays) all dynamically
    share this unified memory pool. No static per-type register limits! */
 #define LE_RAM_WORKSPACE_BYTES  2048    /* unified RAM workspace */
@@ -933,12 +933,12 @@ Example `my_board.leconfig`:
   ],
   "pin_map": {
     "inputs": {
-      "%I0": { "pin": "PA0", "alias": "ESTOP_BUTTON", "desc": "Emergency Stop Contact" },
-      "%I1": { "pin": "PA1", "alias": "START_PB", "desc": "Start Pushbutton" }
+      "%IN0": { "pin": "PA0", "alias": "ESTOP_BUTTON", "desc": "Emergency Stop Contact" },
+      "%IN1": { "pin": "PA1", "alias": "START_PB", "desc": "Start Pushbutton" }
     },
     "outputs": {
-      "%Q0": { "pin": "PB0", "alias": "MOTOR_CONTACTOR", "desc": "Main Motor Contactor" },
-      "%Q1": { "pin": "PB7", "alias": "FAULT_PILOT", "desc": "Red Fault Warning Strobe" }
+      "%OUT0": { "pin": "PB0", "alias": "MOTOR_CONTACTOR", "desc": "Main Motor Contactor" },
+      "%OUT1": { "pin": "PB7", "alias": "FAULT_PILOT", "desc": "Red Fault Warning Strobe" }
     }
   }
 }
@@ -955,7 +955,7 @@ le_compile circuit.json -b my_board.leconfig -o circuit.lebin
 py tools/compiler/le_compiler.py circuit.json -b my_board.leconfig -o circuit.lebin
 ```
 
-- **Pin aliases**: The schematic can use symbolic names (`ESTOP_BUTTON`, `MOTOR_CONTACTOR`), and the compiler maps them to `%I0` and `%Q0`.
+- **Pin aliases**: The schematic can use symbolic names (`ESTOP_BUTTON`, `MOTOR_CONTACTOR`), and the compiler maps them to `%IN0` and `%OUT0`.
 - **Constraint checks**: Rejects circuits using more I/O than the board possesses or referencing opcodes not enabled on the board.
 - **Custom node resolution**: Resolves schematic blocks of type `BOARD_PWM` into `LE_OP_BLOCK` calls with a custom function id (>= `LE_FUNC_CUSTOM_BASE (0x80)`).
 

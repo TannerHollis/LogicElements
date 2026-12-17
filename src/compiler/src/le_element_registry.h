@@ -49,8 +49,7 @@ enum class ElemCategory {
  * @brief Metadata descriptor defining an element's hardware traits and compilation semantics.
  */
 struct ElementTraits {
-    std::string canonical_type;      /**< Canonical type identifier (e.g. "AND", "ADD", "TON"). */
-    std::vector<std::string> aliases;/**< Accepted type aliases (e.g. "LE_AND", "MULTIPLY"). */
+    std::string name;                /**< Name of the type (e.g. "AND", "ADD", "TON"). */
     uint8_t opcode = LE_OP_NOP;      /**< Default target virtual machine opcode. */
     ElemDataType data_type = ElemDataType::Bool; /**< Default primary output data type. */
     ElemCategory category = ElemCategory::Combinatorial; /**< Functional classification. */
@@ -60,16 +59,16 @@ struct ElementTraits {
 };
 
 /**
- * @brief Static query registry mapping type names and aliases to @ref ElementTraits.
+ * @brief Static query registry mapping type names to @ref ElementTraits.
  */
 class ElementRegistry {
 public:
     /**
-     * @brief Looks up traits by element type name or alias.
+     * @brief Looks up traits by element type name.
      *
      * Lookup is case-insensitive and trims leading/trailing whitespace.
      *
-     * @param[in] type_name Element type string (e.g. "AND", "le_and", "ADD_F").
+     * @param[in] type_name Element type string (e.g. "AND", "ton").
      * @return Pointer to matching @ref ElementTraits, or `nullptr` if unmapped.
      */
     [[nodiscard]] static const ElementTraits* lookup(std::string_view type_name) noexcept;
@@ -129,7 +128,7 @@ public:
      */
     [[nodiscard]] static uint8_t get_state_kind(std::string_view type_name) noexcept;
 
-    /** @brief Returns the main names of all element types. */
+    /** @brief Returns the names of all element types. */
     [[nodiscard]] static std::vector<std::string> type_names();
 
 private:

@@ -70,7 +70,7 @@ There are two ways to target a board:
    firmware version, platform name, memory limits, and enabled feature flags.
 2. **Offline `.leconfig` profiles** — import a board profile to enforce
    hardware bounds and resolve symbolic pin aliases (e.g. `USER_BUTTON` →
-   `%I0`, `USER_LED` → `%Q0`) without physical hardware.
+   `%IN0`, `USER_LED` → `%OUT0`) without physical hardware.
 
 ### Inspecting and generating board profiles (`le board` or `le_board.py`)
 
@@ -106,7 +106,7 @@ Board Validation Error: Circuit uses Protection & Control opcode 0x77, but targe
 
 ### Pre-configured reference board profiles
 
-| Profile | Platform | Flash Slots | %DIN / %DOUT | Workspace RAM | Features |
+| Profile | Platform | Flash Slots | %IN / %OUT | Workspace RAM | Features |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | `ports/stm32/stm32f401.leconfig` | STM32F401RE (Nucleo) | 3 × 2048B | 16 / 16 | 2 KB | Protection & Control, I2C, SPI, DSP |
 | `ports/rp2040/rp2040_pico.leconfig` | Raspberry Pi Pico | 4 × 4096B | 26 / 26 | 4 KB | Protection & Control, I2C, SPI, DSP |

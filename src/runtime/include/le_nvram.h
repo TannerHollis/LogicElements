@@ -3,7 +3,7 @@
  * @brief Non-Volatile RAM (NVRAM) and wear-leveling management subsystem.
  *
  * Provides persistent storage for:
- *   1. Retentive process-image registers (%B, %I, %F, %C).
+ *   1. Retentive process-image registers (%B, %N, %F, %C).
  *   2. Sequence of Events Recorder (SER) transition logs.
  *   3. Event Recorder (Oscillography) waveform fault captures.
  *

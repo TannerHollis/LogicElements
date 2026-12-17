@@ -74,9 +74,9 @@ static void cmd_help(void)
     cli_print("  run                     Start logic execution\r\n");
     cli_print("  stop                    Pause logic execution\r\n");
     cli_print("  reset                   Reset process image memory\r\n");
-    cli_print("  io                      Print live Process Image (DIN, DOUT, BOOL)\r\n");
-    cli_print("  force <addr> <val>      Force register or I/O value (e.g. 'force din0 1' or 'force bool0 1')\r\n");
-cli_print("  pulse <name> [sec]       Pulse an alias for N seconds (default 1 s), e.g. \"pulse TRIP 2\"\r\n");
+    cli_print("  io                      Print live Process Image (%IN, %OUT, %AIN, %AOUT, %B)\r\n");
+    cli_print("  force <addr> <val>      Force register or I/O value (e.g. 'force %IN0 1' or 'force %B0 1')\r\n");
+    cli_print("  pulse <name> [sec]      Pulse an alias for N seconds (default 1 s), e.g. \"pulse TRIP 2\"\r\n");
     cli_print("  upload <slot> [xmodem]  Upload .lebin via secure XMODEM-CRC\r\n");
     cli_print("  upload <slot> hex       Upload .lebin by pasting Hex string\r\n");
 }
@@ -281,29 +281,29 @@ static void cmd_io(le_cli_t* cli)
 
     cli_print("  Digital Inputs:\r\n    ");
     for (int i = 0; i < 8 && i < LE_MAX_DIGITAL_IN; i++) {
-        snprintf(buf, sizeof(buf), "DIN[%d]=%d  ", i, le_process_image_get_bool(&cli->vm->image, LE_ADDR_MAKE_DIN(i)));
+        snprintf(buf, sizeof(buf), "%%IN[%d]=%d  ", i, le_process_image_get_bool(&cli->vm->image, LE_ADDR_MAKE_DIN(i)));
         cli_print(buf);
     }
     cli_print("\r\n  Digital Outputs:\r\n    ");
     for (int i = 0; i < 8 && i < LE_MAX_DIGITAL_OUT; i++) {
-        snprintf(buf, sizeof(buf), "DOUT[%d]=%d  ", i, le_process_image_get_bool(&cli->vm->image, LE_ADDR_MAKE_DOUT(i)));
+        snprintf(buf, sizeof(buf), "%%OUT[%d]=%d  ", i, le_process_image_get_bool(&cli->vm->image, LE_ADDR_MAKE_DOUT(i)));
         cli_print(buf);
     }
     cli_print("\r\n  Analog Inputs:\r\n    ");
 #if LE_ENABLE_ANALOG
     for (int i = 0; i < 8 && i < LE_MAX_ANALOG_IN; i++) {
-        snprintf(buf, sizeof(buf), "AIN[%d]=%ld (%.2f)  ", i, (long)le_process_image_get_int(&cli->vm->image, LE_ADDR_MAKE_AIN(i)), le_process_image_get_float(&cli->vm->image, LE_ADDR_MAKE_AIN(i)));
+        snprintf(buf, sizeof(buf), "%%AIN[%d]=%ld (%.2f)  ", i, (long)le_process_image_get_int(&cli->vm->image, LE_ADDR_MAKE_AIN(i)), le_process_image_get_float(&cli->vm->image, LE_ADDR_MAKE_AIN(i)));
         cli_print(buf);
     }
     cli_print("\r\n  Analog Outputs:\r\n    ");
     for (int i = 0; i < 8 && i < cli->vm->image.aout_count; i++) {
-        snprintf(buf, sizeof(buf), "AOUT[%d]=%.2f  ", i, le_pi_get_aout(&cli->vm->image, (uint16_t)i));
+        snprintf(buf, sizeof(buf), "%%AOUT[%d]=%.2f  ", i, le_pi_get_aout(&cli->vm->image, (uint16_t)i));
         cli_print(buf);
     }
 #endif
     cli_print("\r\n  Boolean Registers:\r\n    ");
     for (int i = 0; i < 8 && i < cli->vm->image.bool_count; i++) {
-        snprintf(buf, sizeof(buf), "BOOL[%d]=%d  ", i, le_process_image_get_bool(&cli->vm->image, LE_ADDR_MAKE_BOOL_REG(i)));
+        snprintf(buf, sizeof(buf), "%%B[%d]=%d  ", i, le_process_image_get_bool(&cli->vm->image, LE_ADDR_MAKE_BOOL_REG(i)));
         cli_print(buf);
     }
     cli_print("\r\n");
@@ -315,111 +315,65 @@ static void cmd_force(le_cli_t* cli, const char* args)
     char addr_str[32] = {0};
     int val = 0;
     if (sscanf(args, "%31s %d", addr_str, &val) < 2) {
-        cli_print("Usage: force <addr> <val> (e.g. 'force din0 1', 'force ain0 1024', 'force bool0 1' or 'force 0x0000 1')\r\n");
+        cli_print("Usage: force <addr> <val> (e.g. 'force %IN0 1', 'force %AIN0 1024', 'force %B0 1' or 'force 0x0000 1')\r\n");
         return;
     }
 
-/* New register mnemonics: normalize to uppercase, strip a leading '%',
-     * then dispatch on the alpha prefix. Recognised: IN/DIN, OUT/DOUT, AIN,
-     * B/BOOL, F/FLOAT, I/INT, C. Non-mnemonic input falls through to the
-     * legacy raw-address / old-name parser below. */
-    {
-        char na[40] = {0};
-        size_t nk = 0;
-        if (addr_str[0] == '%') nk = 1;
-        for (size_t nq = nk; nq < 32 && addr_str[nq]; nq++) {
-            na[nq - nk] = (char)((addr_str[nq] >= 'a' && addr_str[nq] <= 'z')
-                                 ? (addr_str[nq] - 'a' + 'A') : addr_str[nq]);
-        }
-        size_t nj = 0;
-        while (na[nj] >= 'A' && na[nj] <= 'Z') nj++;
-        size_t nlen = nj;
-        int nidx = 0;
-        if (na[nj] == '[') {
-            nidx = (int)strtol(&na[nj + 1], NULL, 10);
-        } else {
-            nidx = (int)strtol(&na[nj], NULL, 10);
-        }
-        const char* tok = na;
-        int dm = -1;
-        if (nlen == 2 && strncmp(tok, "IN", 2) == 0) dm = 0;
-        else if (nlen == 3 && strncmp(tok, "DIN", 3) == 0) dm = 0;
-        else if (nlen == 3 && strncmp(tok, "OUT", 3) == 0) dm = 1;
-        else if (nlen == 4 && strncmp(tok, "DOUT", 4) == 0) dm = 1;
-        else if (nlen == 3 && strncmp(tok, "AIN", 3) == 0) dm = 2;
-        else if (nlen == 1 && strncmp(tok, "B", 1) == 0) dm = 3;
-        else if (nlen == 4 && strncmp(tok, "BOOL", 4) == 0) dm = 3;
-        else if (nlen == 1 && strncmp(tok, "F", 1) == 0) dm = 4;
-        else if (nlen == 5 && strncmp(tok, "FLOAT", 5) == 0) dm = 4;
-        else if (nlen == 3 && strncmp(tok, "INT", 3) == 0) dm = 5;
-        else if (nlen == 1 && strncmp(tok, "I", 1) == 0) dm = 5;
-        else if (nlen == 1 && strncmp(tok, "C", 1) == 0) dm = 6;
+    /* A name and a number, such as %IN3 or %IN[3], or a number such as 0x1003 */
+    static const struct { const char* name; uint16_t region; } REGIONS[] = {
+        {"IN", LE_REGION_DIN}, {"OUT", LE_REGION_DOUT}, {"AIN", LE_REGION_AIN}, {"AOUT", LE_REGION_AOUT},
+        {"B", LE_REGION_BOOL_REG}, {"N", LE_REGION_INT_REG}, {"F", LE_REGION_FLOAT}, {"C", LE_REGION_CMPLX}};
+    const char* text = addr_str + (addr_str[0] == '%' ? 1 : 0);
+    char name[8] = {0};
+    size_t length = 0;
+    while (length < sizeof(name) - 1 && ((text[length] >= 'a' && text[length] <= 'z') || (text[length] >= 'A' && text[length] <= 'Z'))) {
+        name[length] = (char)(text[length] >= 'a' ? text[length] - 'a' + 'A' : text[length]);
+        length++;
+    }
 
-        switch (dm)
-        {
-            case 0:
-                le_process_image_set_bool(&cli->vm->image, LE_ADDR_MAKE_DIN((uint16_t)nidx), val != 0);
-                cli_print("Value forced.\r\n");
-                return;
-            case 1:
-                le_process_image_set_bool(&cli->vm->image, LE_ADDR_MAKE_DOUT((uint16_t)nidx), val != 0);
-                cli_print("Value forced.\r\n");
-                return;
-            case 2:
-                le_process_image_set_int(&cli->vm->image, LE_ADDR_MAKE_AIN((uint16_t)nidx), (int32_t)val);
-                cli_print("Value forced.\r\n");
-                return;
-            case 3:
-                le_process_image_set_bool(&cli->vm->image, LE_ADDR_MAKE_BOOL_REG((uint16_t)nidx), val != 0);
-                cli_print("Value forced.\r\n");
-                return;
-            case 4:
-                le_process_image_set_float(&cli->vm->image, LE_ADDR_MAKE_FLOAT((uint16_t)nidx), (float)val);
-                cli_print("Value forced.\r\n");
-                return;
-            case 5:
-                le_process_image_set_int(&cli->vm->image, LE_ADDR_MAKE_INT_REG((uint16_t)nidx), (int32_t)val);
-                cli_print("Value forced.\r\n");
-                return;
-            case 6:
+    bool known = (length == 0);
+    uint32_t addr = 0;
+    uint32_t last = 0xFFFFu;
+    for (size_t i = 0; i < sizeof(REGIONS) / sizeof(REGIONS[0]); i++) {
+        if (length > 0 && strcmp(name, REGIONS[i].name) == 0) {
+            known = true;
+            addr = REGIONS[i].region;
+            last = LE_ADDR_INDEX_MASK;
+            if (name[0] == 'B' || name[0] == 'N' || name[0] == 'F') last = 0x1FFFu;
+        }
+    }
+    const char* digits = text + length;
+    const bool bracket = (length > 0 && digits[0] == '[');
+    if (bracket) digits++;
+    char* end = NULL;
+    const unsigned long number = strtoul(digits, &end, length > 0 ? 10 : 0);
+    if (bracket && end && *end == ']') end++;
+    if (!known || digits[0] < '0' || digits[0] > '9' || !end || *end != '\0' || number > last) {
+        cli_print("Error: No such address. Write it like %IN0, %OUT0, %AIN0, %AOUT0, %B0, %N0, %F0, %C0, or 0x1000.\r\n");
+        return;
+    }
+    addr += (uint32_t)number;
+
+    switch (addr & LE_ADDR_REGION_MASK) {
+        case LE_REGION_AIN:
+        case LE_REGION_INT_REG:
+        case LE_REGION_INT_REG_EXT:
+            le_process_image_set_int(&cli->vm->image, (uint16_t)addr, (int32_t)val);
+            break;
+        case LE_REGION_AOUT:
+        case LE_REGION_FLOAT:
+        case LE_REGION_FLOAT_EXT:
+            le_process_image_set_float(&cli->vm->image, (uint16_t)addr, (float)val);
+            break;
+        case LE_REGION_CMPLX:
 #if LE_ENABLE_COMPLEX
-                le_process_image_set_complex(&cli->vm->image,
-                                             (uint16_t)(LE_REGION_CMPLX | ((uint16_t)nidx & LE_ADDR_INDEX_MASK)),
-                                             le_c_make((float)val, 0.0f));
+            le_process_image_set_complex(&cli->vm->image, (uint16_t)addr, le_c_make((float)val, 0.0f));
 #endif
-                cli_print("Value forced.\r\n");
-                return;
-            default:
-                break;
-        }
+            break;
+        default:
+            le_process_image_set_bool(&cli->vm->image, (uint16_t)addr, val != 0);
+            break;
     }
-    uint16_t addr = LE_ADDR_UNUSED;
-    if ((addr_str[0] == 'd' || addr_str[0] == 'D') &&
-        (addr_str[1] == 'i' || addr_str[1] == 'I') &&
-        (addr_str[2] == 'n' || addr_str[2] == 'N')) {
-        addr = LE_ADDR_MAKE_DIN(atoi(&addr_str[3]));
-    } else if ((addr_str[0] == 'd' || addr_str[0] == 'D') &&
-               (addr_str[1] == 'o' || addr_str[1] == 'O') &&
-               (addr_str[2] == 'u' || addr_str[2] == 'U') &&
-               (addr_str[3] == 't' || addr_str[3] == 'T')) {
-        addr = LE_ADDR_MAKE_DOUT(atoi(&addr_str[4]));
-    } else if ((addr_str[0] == 'a' || addr_str[0] == 'A') &&
-               (addr_str[1] == 'i' || addr_str[1] == 'I') &&
-               (addr_str[2] == 'n' || addr_str[2] == 'N')) {
-        addr = LE_ADDR_MAKE_AIN(atoi(&addr_str[3]));
-        le_process_image_set_int(&cli->vm->image, addr, (int32_t)val);
-        cli_print("Value forced.\r\n");
-        return;
-    } else if ((addr_str[0] == 'b' || addr_str[0] == 'B') &&
-               (addr_str[1] == 'o' || addr_str[1] == 'O') &&
-               (addr_str[2] == 'o' || addr_str[2] == 'O') &&
-               (addr_str[3] == 'l' || addr_str[3] == 'L')) {
-        addr = LE_ADDR_MAKE_BOOL_REG(atoi(&addr_str[4]));
-    } else {
-        addr = (uint16_t)strtoul(addr_str, NULL, 0);
-    }
-
-    le_process_image_set_bool(&cli->vm->image, addr, val != 0);
     cli_print("Value forced.\r\n");
 }
 
