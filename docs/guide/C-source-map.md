@@ -115,15 +115,15 @@ The following files are in `src/compiler/src`.
 | `le_code_block.cpp` | 1,623 | Turns an HDL block into elements |
 | `le_code_block.h` | 121 | Interface of the HDL compiler |
 | `le_compiler_c_api.cpp` | 228 | The C interface |
-| `le_compiler_core.cpp` | 4,206 | Most steps: variables, order, places, instructions, states, checks, and chunks |
+| `le_compiler_core.cpp` | 4,266 | Most steps: variables, order, places, instructions, states, checks, and chunks |
 | `le_compiler_core.h` | 325 | Interface of the compiler core |
 | `le_disasm_core.cpp` | 840 | Makes the listing |
 | `le_disasm_core.h` | 89 | Interface of the disassembler |
 | `le_element_registry.cpp` | 257 | The table of all element types |
 | `le_element_registry.h` | 138 | What the table says about each type |
 | `le_json.h` | 656 | Reads and writes JSON |
-| `le_optimizer.cpp` | 1,333 | The passes of the optimizer |
-| `le_optimizer.h` | 183 | Interface of the optimizer |
+| `le_optimizer.cpp` | 1,403 | The passes of the optimizer |
+| `le_optimizer.h` | 192 | Interface of the optimizer |
 | `le_register_allocator.h` | 232 | Shares places for intermediate results |
 
 The following files are in `src/compiler/include`. The folder `src/compiler/tools` has the small program around them.

@@ -159,6 +159,54 @@ void Optimizer::update_consumer_lists()
     }
 }
 
+void Optimizer::rewire_consumers(const std::string& from, const std::string& to, const std::string& to_port)
+{
+    auto it_from = m_nodes.find(from);
+    if (it_from == m_nodes.end() || from == to) return;
+
+    const std::vector<std::string> consumers = it_from->second.consumers;
+    for (const std::string& cname : consumers) {
+        auto itc = m_nodes.find(cname);
+        if (itc == m_nodes.end() || itc->second.is_dead) continue;
+        for (auto& [port, src] : itc->second.inputs) {
+            if (src != from) continue;
+            src = to;
+            itc->second.input_ports[port] = to_port;
+            // Later steps of the same pass may bypass the new source too, so it has to know this consumer
+            auto it_to = m_nodes.find(to);
+            if (it_to != m_nodes.end()) it_to->second.consumers.push_back(cname);
+        }
+    }
+    it_from->second.consumers.clear();
+}
+
+/** Output port of the source that drives an input port, or "" if it isn't known. */
+static std::string source_port(const OptNode& node, const std::string& port)
+{
+    auto it = node.input_ports.find(port);
+    return (it != node.input_ports.end()) ? it->second : "";
+}
+
+/** Operand of a two-input instruction that a gate input feeds: 0, 1, or -1 for any other port. */
+static int gate_operand(const std::string& port)
+{
+    for (const char* p : {"a", "in_a", "in_0", "input_0", "in", "input"}) if (port == p) return 0;
+    for (const char* p : {"b", "in_b", "in_1", "input_1"}) if (port == p) return 1;
+    return -1;
+}
+
+/**
+ * True if the gate becomes one instruction with both operands in use. Only that instruction has room for
+ * LE_MOD_INVERT_A and LE_MOD_INVERT_B: a gate with one input becomes a MOVE, and a wider one a chain.
+ */
+static bool is_two_input_gate(const OptNode& node)
+{
+    if (node.opcode < LE_OP_AND || node.opcode > LE_OP_NOR || node.inputs.size() != 2) return false;
+    int first = gate_operand(node.inputs.begin()->first);
+    int second = gate_operand(node.inputs.rbegin()->first);
+    return first >= 0 && second >= 0 && first != second;
+}
+
 OptimizationStats Optimizer::run_passes()
 {
     if (m_options.opt_level == LE_OPT_NONE) {
@@ -276,6 +324,7 @@ void Optimizer::pass_dead_code_elimination()
 
 void Optimizer::pass_constant_folding()
 {
+    update_consumer_lists();
     compute_topological_order();
 
     for (const std::string& name : m_execution_order) {
@@ -304,24 +353,6 @@ void Optimizer::pass_constant_folding()
         bool in0_is_const = in0 && in0->is_const;
         bool in1_is_const = in1 && in1->is_const;
 
-        // Helper to forward node consumers to another node
-        auto forward_to = [&](const std::string& target_name) {
-            for (const std::string& cname : node.consumers) {
-                auto itc = m_nodes.find(cname);
-                if (itc != m_nodes.end()) {
-                    for (auto& port_src : itc->second.inputs) {
-                        if (port_src.second == node.name) {
-                            port_src.second = target_name;
-                        }
-                    }
-                }
-            }
-            node.is_dead = true;
-            m_stats.folded_constants++;
-            m_stats.eliminated_instructions++;
-            m_stats.eliminated_registers++;
-        };
-
         // Boolean Gate Constant Folding
         if (node.opcode == LE_OP_NOT && in0_is_const) {
             node.is_const = true;
@@ -331,65 +362,51 @@ void Optimizer::pass_constant_folding()
             m_stats.folded_constants++;
             m_stats.eliminated_instructions++;
             m_stats.eliminated_registers++;
-        } else if (node.opcode == LE_OP_AND) {
-            if (in0_is_const && in1_is_const) {
-                node.is_const = true;
-                node.is_dead = true;
-                node.const_type = "bool";
-                node.const_bool = in0->const_bool && in1->const_bool;
-                m_stats.folded_constants++;
-                m_stats.eliminated_instructions++;
-                m_stats.eliminated_registers++;
-            } else if (in0_is_const && !in0->const_bool) { // AND(false, x) -> false
-                node.is_const = true;
-                node.is_dead = true;
-                node.const_type = "bool";
-                node.const_bool = false;
-                m_stats.folded_constants++;
-                m_stats.eliminated_instructions++;
-                m_stats.eliminated_registers++;
-            } else if (in1_is_const && !in1->const_bool) { // AND(x, false) -> false
-                node.is_const = true;
-                node.is_dead = true;
-                node.const_type = "bool";
-                node.const_bool = false;
-                m_stats.folded_constants++;
-                m_stats.eliminated_instructions++;
-                m_stats.eliminated_registers++;
-            } else if (in0_is_const && in0->const_bool && !in1_name.empty()) { // AND(true, x) -> x
-                forward_to(in1_name);
-            } else if (in1_is_const && in1->const_bool && !in0_name.empty()) { // AND(x, true) -> x
-                forward_to(in0_name);
+        } else if (node.opcode == LE_OP_AND || node.opcode == LE_OP_OR) {
+            // One input at this value decides the result: false for AND, true for OR
+            const bool deciding = (node.opcode == LE_OP_OR);
+            const bool two_inputs = is_two_input_gate(node);
+
+            bool decided = false;
+            std::vector<std::string> variable_ports;
+            for (const auto& [port, src] : node.inputs) {
+                auto its = m_nodes.find(src);
+                if (its == m_nodes.end() || !its->second.is_const) {
+                    variable_ports.push_back(port);
+                    continue;
+                }
+                bool value = its->second.const_bool;
+                if (two_inputs && (node.modifier & (gate_operand(port) == 0 ? LE_MOD_INVERT_A : LE_MOD_INVERT_B))) {
+                    value = !value;
+                }
+                if (value == deciding) decided = true;
             }
-        } else if (node.opcode == LE_OP_OR) {
-            if (in0_is_const && in1_is_const) {
+
+            if (decided || (variable_ports.empty() && !node.inputs.empty())) {
                 node.is_const = true;
                 node.is_dead = true;
                 node.const_type = "bool";
-                node.const_bool = in0->const_bool || in1->const_bool;
+                node.const_bool = decided ? deciding : !deciding;
                 m_stats.folded_constants++;
                 m_stats.eliminated_instructions++;
                 m_stats.eliminated_registers++;
-            } else if (in0_is_const && in0->const_bool) { // OR(true, x) -> true
-                node.is_const = true;
-                node.is_dead = true;
-                node.const_type = "bool";
-                node.const_bool = true;
+            } else if (two_inputs && variable_ports.size() == 1) { // AND(true, x) -> x, OR(false, x) -> x
+                const std::string port = variable_ports.front();
+                const std::string src = node.inputs[port];
+                const std::string src_port = source_port(node, port);
+                if (node.modifier & (gate_operand(port) == 0 ? LE_MOD_INVERT_A : LE_MOD_INVERT_B)) {
+                    node.opcode = LE_OP_NOT;
+                    node.type = "NOT";
+                    node.modifier = 0;
+                    node.inputs = {{"in", src}};
+                    node.input_ports = {{"in", src_port}};
+                } else {
+                    rewire_consumers(node.name, src, src_port);
+                    node.is_dead = true;
+                    m_stats.eliminated_instructions++;
+                    m_stats.eliminated_registers++;
+                }
                 m_stats.folded_constants++;
-                m_stats.eliminated_instructions++;
-                m_stats.eliminated_registers++;
-            } else if (in1_is_const && in1->const_bool) { // OR(x, true) -> true
-                node.is_const = true;
-                node.is_dead = true;
-                node.const_type = "bool";
-                node.const_bool = true;
-                m_stats.folded_constants++;
-                m_stats.eliminated_instructions++;
-                m_stats.eliminated_registers++;
-            } else if (in0_is_const && !in0->const_bool && !in1_name.empty()) { // OR(false, x) -> x
-                forward_to(in1_name);
-            } else if (in1_is_const && !in1->const_bool && !in0_name.empty()) { // OR(x, false) -> x
-                forward_to(in0_name);
             }
         } else if (node.opcode == LE_OP_ADD_F && in0_is_const && in1_is_const) {
             float f = in0->const_float + in1->const_float;
@@ -441,18 +458,20 @@ void Optimizer::pass_constant_folding()
 
 void Optimizer::pass_boolean_simplification()
 {
+    update_consumer_lists();
     compute_topological_order();
 
     struct BoolLit {
         std::string node;
+        std::string port;      // Output port of the node: Q and QD of one counter are different signals
         bool inverted = false;
 
         bool empty() const { return node.empty(); }
         bool operator==(const BoolLit& o) const {
-            return node == o.node && inverted == o.inverted;
+            return node == o.node && port == o.port && inverted == o.inverted;
         }
         bool is_opposite(const BoolLit& o) const {
-            return node == o.node && inverted != o.inverted;
+            return node == o.node && port == o.port && inverted != o.inverted;
         }
     };
 
@@ -466,14 +485,15 @@ void Optimizer::pass_boolean_simplification()
         return {"", ""};
     };
 
-    auto get_port_lit = [&](const OptNode& n, int port_idx, const std::string& src_name) -> BoolLit {
-        if (src_name.empty()) return BoolLit();
+    auto get_port_lit = [&](const OptNode& n, int port_idx, const std::pair<std::string, std::string>& input) -> BoolLit {
+        if (input.second.empty()) return BoolLit();
 
         bool inv = false;
         if (port_idx == 0 && (n.modifier & LE_MOD_INVERT_A)) inv = !inv;
         if (port_idx == 1 && (n.modifier & LE_MOD_INVERT_B)) inv = !inv;
 
-        std::string curr = src_name;
+        std::string curr = input.second;
+        std::string curr_port = source_port(n, input.first);
         std::set<std::string> visited;
 
         while (!curr.empty() && visited.insert(curr).second) {
@@ -491,6 +511,7 @@ void Optimizer::pass_boolean_simplification()
                     if (it->second.modifier & LE_MOD_INVERT_A) {
                         inv = !inv;
                     }
+                    curr_port = source_port(it->second, not_p.first);
                     curr = not_p.second;
                 } else {
                     break;
@@ -502,6 +523,7 @@ void Optimizer::pass_boolean_simplification()
 
         BoolLit lit;
         lit.node = curr;
+        lit.port = curr_port;
         lit.inverted = inv;
         return lit;
     };
@@ -517,35 +539,38 @@ void Optimizer::pass_boolean_simplification()
         m_stats.eliminated_registers++;
     };
 
-    auto forward_to_node = [&](OptNode& node, const std::string& target) {
-        if (node.name == target) return;
-        for (const std::string& cname : node.consumers) {
-            auto itc = m_nodes.find(cname);
-            if (itc != m_nodes.end()) {
-                for (auto& port_src : itc->second.inputs) {
-                    if (port_src.second == node.name) {
-                        port_src.second = target;
-                    }
-                }
-            }
-        }
+    auto forward_to_node = [&](OptNode& node, const BoolLit& target) {
+        if (node.name == target.node) return;
+        rewire_consumers(node.name, target.node, target.port);
         node.is_dead = true;
         m_stats.simplified_boolean_rules++;
         m_stats.eliminated_instructions++;
         m_stats.eliminated_registers++;
     };
 
+    auto replace_input = [&](OptNode& node, const std::string& port, uint8_t invert_flag, const BoolLit& lit) {
+        node.inputs[port] = lit.node;
+        node.input_ports[port] = lit.port;
+        if (lit.inverted) node.modifier |= invert_flag;
+        else node.modifier &= ~invert_flag;
+        auto it_src = m_nodes.find(lit.node);
+        if (it_src != m_nodes.end()) it_src->second.consumers.push_back(node.name);
+        m_stats.simplified_boolean_rules++;
+    };
+
     auto simplify_to_lit = [&](OptNode& node, const BoolLit& lit) {
         if (lit.empty()) return;
         if (!lit.inverted) {
-            forward_to_node(node, lit.node);
+            forward_to_node(node, lit);
         } else {
             // Convert to single NOT gate; inversion folding will fold into consumers if supported
             node.opcode = LE_OP_NOT;
             node.type = "NOT";
             node.modifier = 0;
-            node.inputs.clear();
-            node.inputs["in"] = lit.node;
+            node.inputs = {{"in", lit.node}};
+            node.input_ports = {{"in", lit.port}};
+            auto it_src = m_nodes.find(lit.node);
+            if (it_src != m_nodes.end()) it_src->second.consumers.push_back(node.name);
             m_stats.simplified_boolean_rules++;
         }
     };
@@ -568,8 +593,8 @@ void Optimizer::pass_boolean_simplification()
         auto p1 = find_input_port(node, {"b", "in_b", "in_1", "input_1"});
         if (p0.second.empty() || p1.second.empty()) continue;
 
-        BoolLit L0 = get_port_lit(node, 0, p0.second);
-        BoolLit L1 = get_port_lit(node, 1, p1.second);
+        BoolLit L0 = get_port_lit(node, 0, p0);
+        BoolLit L1 = get_port_lit(node, 1, p1);
         if (L0.empty() || L1.empty()) continue;
 
         // 1. Annihilation: A op ~A
@@ -604,10 +629,10 @@ void Optimizer::pass_boolean_simplification()
                 simplify_to_const(node, false);
                 continue;
             } else if (node.opcode == LE_OP_NAND) {
-                simplify_to_lit(node, {L0.node, !L0.inverted});
+                simplify_to_lit(node, {L0.node, L0.port, !L0.inverted});
                 continue;
             } else if (node.opcode == LE_OP_NOR) {
-                simplify_to_lit(node, {L0.node, !L0.inverted});
+                simplify_to_lit(node, {L0.node, L0.port, !L0.inverted});
                 continue;
             }
         }
@@ -623,8 +648,8 @@ void Optimizer::pass_boolean_simplification()
                     it_sub->second.opcode == LE_OP_AND && it_sub->second.inputs.size() <= 2) {
                     auto sp0 = find_input_port(it_sub->second, {"a", "in_a", "in_0", "input_0", "in", "input"});
                     auto sp1 = find_input_port(it_sub->second, {"b", "in_b", "in_1", "input_1"});
-                    BoolLit sub_L0 = get_port_lit(it_sub->second, 0, sp0.second);
-                    BoolLit sub_L1 = get_port_lit(it_sub->second, 1, sp1.second);
+                    BoolLit sub_L0 = get_port_lit(it_sub->second, 0, sp0);
+                    BoolLit sub_L1 = get_port_lit(it_sub->second, 1, sp1);
 
                     // A | (A & B) -> A
                     if (L0 == sub_L0 || L0 == sub_L1) {
@@ -633,18 +658,12 @@ void Optimizer::pass_boolean_simplification()
                     }
                     // A | (~A & B) -> A | B
                     if (L0.is_opposite(sub_L0) && !sub_L1.empty()) {
-                        node.inputs[p1.first] = sub_L1.node;
-                        if (sub_L1.inverted) node.modifier |= LE_MOD_INVERT_B;
-                        else node.modifier &= ~LE_MOD_INVERT_B;
-                        m_stats.simplified_boolean_rules++;
+                        replace_input(node, p1.first, LE_MOD_INVERT_B, sub_L1);
                         continue;
                     }
                     // A | (B & ~A) -> A | B
                     if (L0.is_opposite(sub_L1) && !sub_L0.empty()) {
-                        node.inputs[p1.first] = sub_L0.node;
-                        if (sub_L0.inverted) node.modifier |= LE_MOD_INVERT_B;
-                        else node.modifier &= ~LE_MOD_INVERT_B;
-                        m_stats.simplified_boolean_rules++;
+                        replace_input(node, p1.first, LE_MOD_INVERT_B, sub_L0);
                         continue;
                     }
                 }
@@ -658,8 +677,8 @@ void Optimizer::pass_boolean_simplification()
                     it_sub->second.opcode == LE_OP_AND && it_sub->second.inputs.size() <= 2) {
                     auto sp0 = find_input_port(it_sub->second, {"a", "in_a", "in_0", "input_0", "in", "input"});
                     auto sp1 = find_input_port(it_sub->second, {"b", "in_b", "in_1", "input_1"});
-                    BoolLit sub_L0 = get_port_lit(it_sub->second, 0, sp0.second);
-                    BoolLit sub_L1 = get_port_lit(it_sub->second, 1, sp1.second);
+                    BoolLit sub_L0 = get_port_lit(it_sub->second, 0, sp0);
+                    BoolLit sub_L1 = get_port_lit(it_sub->second, 1, sp1);
 
                     // (A & B) | A -> A
                     if (L1 == sub_L0 || L1 == sub_L1) {
@@ -668,18 +687,12 @@ void Optimizer::pass_boolean_simplification()
                     }
                     // (~A & B) | A -> B | A
                     if (L1.is_opposite(sub_L0) && !sub_L1.empty()) {
-                        node.inputs[p0.first] = sub_L1.node;
-                        if (sub_L1.inverted) node.modifier |= LE_MOD_INVERT_A;
-                        else node.modifier &= ~LE_MOD_INVERT_A;
-                        m_stats.simplified_boolean_rules++;
+                        replace_input(node, p0.first, LE_MOD_INVERT_A, sub_L1);
                         continue;
                     }
                     // (B & ~A) | A -> B | A
                     if (L1.is_opposite(sub_L1) && !sub_L0.empty()) {
-                        node.inputs[p0.first] = sub_L0.node;
-                        if (sub_L0.inverted) node.modifier |= LE_MOD_INVERT_A;
-                        else node.modifier &= ~LE_MOD_INVERT_A;
-                        m_stats.simplified_boolean_rules++;
+                        replace_input(node, p0.first, LE_MOD_INVERT_A, sub_L0);
                         continue;
                     }
                 }
@@ -696,8 +709,8 @@ void Optimizer::pass_boolean_simplification()
                     it_sub->second.opcode == LE_OP_OR && it_sub->second.inputs.size() <= 2) {
                     auto sp0 = find_input_port(it_sub->second, {"a", "in_a", "in_0", "input_0", "in", "input"});
                     auto sp1 = find_input_port(it_sub->second, {"b", "in_b", "in_1", "input_1"});
-                    BoolLit sub_L0 = get_port_lit(it_sub->second, 0, sp0.second);
-                    BoolLit sub_L1 = get_port_lit(it_sub->second, 1, sp1.second);
+                    BoolLit sub_L0 = get_port_lit(it_sub->second, 0, sp0);
+                    BoolLit sub_L1 = get_port_lit(it_sub->second, 1, sp1);
 
                     // A & (A | B) -> A
                     if (L0 == sub_L0 || L0 == sub_L1) {
@@ -706,18 +719,12 @@ void Optimizer::pass_boolean_simplification()
                     }
                     // A & (~A | B) -> A & B
                     if (L0.is_opposite(sub_L0) && !sub_L1.empty()) {
-                        node.inputs[p1.first] = sub_L1.node;
-                        if (sub_L1.inverted) node.modifier |= LE_MOD_INVERT_B;
-                        else node.modifier &= ~LE_MOD_INVERT_B;
-                        m_stats.simplified_boolean_rules++;
+                        replace_input(node, p1.first, LE_MOD_INVERT_B, sub_L1);
                         continue;
                     }
                     // A & (B | ~A) -> A & B
                     if (L0.is_opposite(sub_L1) && !sub_L0.empty()) {
-                        node.inputs[p1.first] = sub_L0.node;
-                        if (sub_L0.inverted) node.modifier |= LE_MOD_INVERT_B;
-                        else node.modifier &= ~LE_MOD_INVERT_B;
-                        m_stats.simplified_boolean_rules++;
+                        replace_input(node, p1.first, LE_MOD_INVERT_B, sub_L0);
                         continue;
                     }
                 }
@@ -731,8 +738,8 @@ void Optimizer::pass_boolean_simplification()
                     it_sub->second.opcode == LE_OP_OR && it_sub->second.inputs.size() <= 2) {
                     auto sp0 = find_input_port(it_sub->second, {"a", "in_a", "in_0", "input_0", "in", "input"});
                     auto sp1 = find_input_port(it_sub->second, {"b", "in_b", "in_1", "input_1"});
-                    BoolLit sub_L0 = get_port_lit(it_sub->second, 0, sp0.second);
-                    BoolLit sub_L1 = get_port_lit(it_sub->second, 1, sp1.second);
+                    BoolLit sub_L0 = get_port_lit(it_sub->second, 0, sp0);
+                    BoolLit sub_L1 = get_port_lit(it_sub->second, 1, sp1);
 
                     // (A | B) & A -> A
                     if (L1 == sub_L0 || L1 == sub_L1) {
@@ -741,18 +748,12 @@ void Optimizer::pass_boolean_simplification()
                     }
                     // (~A | B) & A -> B & A
                     if (L1.is_opposite(sub_L0) && !sub_L1.empty()) {
-                        node.inputs[p0.first] = sub_L1.node;
-                        if (sub_L1.inverted) node.modifier |= LE_MOD_INVERT_A;
-                        else node.modifier &= ~LE_MOD_INVERT_A;
-                        m_stats.simplified_boolean_rules++;
+                        replace_input(node, p0.first, LE_MOD_INVERT_A, sub_L1);
                         continue;
                     }
                     // (B | ~A) & A -> B & A
                     if (L1.is_opposite(sub_L1) && !sub_L0.empty()) {
-                        node.inputs[p0.first] = sub_L0.node;
-                        if (sub_L0.inverted) node.modifier |= LE_MOD_INVERT_A;
-                        else node.modifier &= ~LE_MOD_INVERT_A;
-                        m_stats.simplified_boolean_rules++;
+                        replace_input(node, p0.first, LE_MOD_INVERT_A, sub_L0);
                         continue;
                     }
                 }
@@ -773,10 +774,10 @@ void Optimizer::pass_boolean_simplification()
                     auto sp1_0 = find_input_port(it1->second, {"a", "in_a", "in_0", "input_0", "in", "input"});
                     auto sp1_1 = find_input_port(it1->second, {"b", "in_b", "in_1", "input_1"});
 
-                    BoolLit P0 = get_port_lit(it0->second, 0, sp0_0.second);
-                    BoolLit Q0 = get_port_lit(it0->second, 1, sp0_1.second);
-                    BoolLit P1 = get_port_lit(it1->second, 0, sp1_0.second);
-                    BoolLit Q1 = get_port_lit(it1->second, 1, sp1_1.second);
+                    BoolLit P0 = get_port_lit(it0->second, 0, sp0_0);
+                    BoolLit Q0 = get_port_lit(it0->second, 1, sp0_1);
+                    BoolLit P1 = get_port_lit(it1->second, 0, sp1_0);
+                    BoolLit Q1 = get_port_lit(it1->second, 1, sp1_1);
 
                     if (!P0.empty() && !Q0.empty() && !P1.empty() && !Q1.empty()) {
                         if (P0 == P1 && Q0.is_opposite(Q1)) {
@@ -806,10 +807,10 @@ void Optimizer::pass_boolean_simplification()
                     auto sp1_0 = find_input_port(it1->second, {"a", "in_a", "in_0", "input_0", "in", "input"});
                     auto sp1_1 = find_input_port(it1->second, {"b", "in_b", "in_1", "input_1"});
 
-                    BoolLit P0 = get_port_lit(it0->second, 0, sp0_0.second);
-                    BoolLit Q0 = get_port_lit(it0->second, 1, sp0_1.second);
-                    BoolLit P1 = get_port_lit(it1->second, 0, sp1_0.second);
-                    BoolLit Q1 = get_port_lit(it1->second, 1, sp1_1.second);
+                    BoolLit P0 = get_port_lit(it0->second, 0, sp0_0);
+                    BoolLit Q0 = get_port_lit(it0->second, 1, sp0_1);
+                    BoolLit P1 = get_port_lit(it1->second, 0, sp1_0);
+                    BoolLit Q1 = get_port_lit(it1->second, 1, sp1_1);
 
                     if (!P0.empty() && !Q0.empty() && !P1.empty() && !Q1.empty()) {
                         if (P0 == P1 && Q0.is_opposite(Q1)) {
@@ -848,7 +849,8 @@ void Optimizer::pass_inversion_folding()
         if (it_in == not_node.inputs.end() && !not_node.inputs.empty()) it_in = not_node.inputs.begin();
         if (it_in == not_node.inputs.end()) continue;
 
-        std::string original_src = it_in->second;
+        const std::string original_src = it_in->second;
+        const std::string original_port = source_port(not_node, it_in->first);
         if (original_src.empty()) continue;
 
         // Check if all consumers support input inversion
@@ -856,9 +858,8 @@ void Optimizer::pass_inversion_folding()
         for (const std::string& cname : not_node.consumers) {
             auto itc = m_nodes.find(cname);
             if (itc == m_nodes.end() || itc->second.is_dead) continue;
-            uint8_t cop = itc->second.opcode;
-            // Pure logic gates that support LE_MOD_INVERT_A / LE_MOD_INVERT_B
-            bool can_invert = (cop >= LE_OP_NOT && cop <= LE_OP_NOR);
+            // Another NOT cancels out, and a two-input gate has LE_MOD_INVERT_A / LE_MOD_INVERT_B
+            bool can_invert = (itc->second.opcode == LE_OP_NOT) ? !itc->second.is_root : is_two_input_gate(itc->second);
             if (!can_invert) {
                 all_consumers_support_invert = false;
                 break;
@@ -868,42 +869,29 @@ void Optimizer::pass_inversion_folding()
         if (!all_consumers_support_invert || not_node.consumers.empty()) continue;
 
         // Fold the inversion into each consumer
-        for (const std::string& cname : not_node.consumers) {
+        const std::vector<std::string> consumers = not_node.consumers;
+        for (const std::string& cname : consumers) {
             auto itc = m_nodes.find(cname);
             if (itc == m_nodes.end() || itc->second.is_dead) continue;
             OptNode& consumer = itc->second;
 
             if (consumer.opcode == LE_OP_NOT) {
                 // Double negation: NOT(NOT(x)) -> x
+                rewire_consumers(consumer.name, original_src, original_port);
                 consumer.is_dead = true;
-                for (const std::string& sub_cname : consumer.consumers) {
-                    auto its = m_nodes.find(sub_cname);
-                    if (its != m_nodes.end()) {
-                        for (auto& p : its->second.inputs) {
-                            if (p.second == consumer.name) {
-                                p.second = original_src;
-                            }
-                        }
-                    }
-                }
                 m_stats.folded_inversions++;
                 m_stats.eliminated_instructions++;
                 m_stats.eliminated_registers++;
                 continue;
             }
 
-            for (auto& port_src : consumer.inputs) {
+            for (const auto& port_src : consumer.inputs) {
                 if (port_src.second == not_node.name) {
-                    port_src.second = original_src;
-                    std::string p = to_lower(port_src.first);
-                    if (p == "a" || p == "in_a" || p == "in" || p == "input" || p == "input_0") {
-                        consumer.modifier ^= LE_MOD_INVERT_A;
-                    } else if (p == "b" || p == "in_b" || p == "input_1") {
-                        consumer.modifier ^= LE_MOD_INVERT_B;
-                    }
+                    consumer.modifier ^= (gate_operand(port_src.first) == 0) ? LE_MOD_INVERT_A : LE_MOD_INVERT_B;
                 }
             }
         }
+        rewire_consumers(not_node.name, original_src, original_port);
 
         // Eliminate the NOT gate
         not_node.is_dead = true;
@@ -934,8 +922,8 @@ static std::string canonical_operand(uint8_t opcode, const std::string& port)
         return port;
     }
 
-    if (is_one_of({"a", "in_a", "in", "input", "input_0"})) return "a";
-    if (is_one_of({"b", "in_b", "input_1"})) return "b";
+    if (is_one_of({"a", "in_a", "in", "input", "in_0", "input_0"})) return "a";
+    if (is_one_of({"b", "in_b", "in_1", "input_1"})) return "b";
     if (opcode == LE_OP_ATAN2_F && port == "y") return "a";
     if (opcode == LE_OP_ATAN2_F && port == "x") return "b";
     if (opcode == LE_OP_POW_F && port == "x") return "a";

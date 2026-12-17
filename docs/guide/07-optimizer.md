@@ -44,7 +44,7 @@ The optimizer goes over the circuit repeatedly until nothing changes, at most fi
 | Remove dead code | Drops elements that no output, register, or timer depends on | `UNUSED` | `--no-dce` |
 | Fold constants | Works out what is already known | `x AND true` becomes `x` | `--no-fold` |
 | Merge duplicates | Keeps one of two elements that do the same | `G1` and `G2` | `--no-cse` |
-| Fold inversions | Lets a gate invert its own input | `NOT_B` | `--no-inversion` |
+| Fold inversions | Lets a gate with two inputs invert its own input | `NOT_B` | `--no-inversion` |
 | Write directly | Lets an element write to its pin, without a `MOVE` | `G4` to `O0` | `--no-direct-dest` |
 | Fuse | Turns a multiplication and an addition into one instruction, `FMA_F` | `PRODUCT` and `SUM` | |
 
@@ -89,7 +89,7 @@ All levels agree in every line, so no pair was merged. The last three lines coul
 The levels differ little in size and speed, unless your circuit has many constants or inverters. The following advice covers most cases:
 
 - **To check a circuit**, compile with `-O0`. There is one instruction for each element, so you can compare the listing with your drawing.
-- **For use**, compile with `-O2`, and test the program that you ship and not the one from `-O0`. A few circuits [give a wrong result at `-O2`](19-limits.md#compiler).
+- **For use**, compile with `-O2`, and test the program that you ship and not the one from `-O0`.
 
 ## What to remember
 
