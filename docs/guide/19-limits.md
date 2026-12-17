@@ -18,8 +18,9 @@ Go through the following list for each circuit that matters:
 2. Read the listing. Each element needs its instruction, and no input may read `FALSE` or `0.0f` by surprise.
 3. Run it on your computer, with inputs that should cause a reaction, and with inputs that shouldn't.
 4. On the board, measure the longest scan.
-5. Make sure that your firmware checks the result of every scan, and turns the outputs off after a failure.
-6. Have something outside the microcontroller that makes the machine safe.
+5. Give each output a [safe value](04-circuits-and-elements.md#safe). Stop the program on the board, and check the pins.
+6. Make sure that your firmware checks the result of every scan.
+7. Have something outside the microcontroller that makes the machine safe.
 
 <a id="compiler"></a>
 

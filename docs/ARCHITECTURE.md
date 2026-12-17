@@ -366,4 +366,5 @@ The repository ships five automated test suites (see root `CMakeLists.txt`):
 | `test_compiler` | Compilation, optimizer passes, multi-output selection, state-image binding, workspace-backed timer execution. |
 | `test_element_assembly` | One fixture per element -> compile + parse disassembly for the exact opcode (see [ELEMENT_FIXTURES.md](ELEMENT_FIXTURES.md)). |
 | `test_host_comms` | Host-side packet framing, command dispatch, capabilities parsing, and UART transport layer. |
+| `test_safe_outputs` | Safe values of outputs, from the circuit file to the process image of a stopped program. |
 | `test_event_recorder` | The event recorder from the circuit file to the downloaded rows: kept signals, triggers, memory limits, and the serial protocol. |

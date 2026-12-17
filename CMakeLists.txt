@@ -194,6 +194,16 @@ target_include_directories(test_event_recorder PRIVATE
 )
 add_test(NAME EventRecorderTests COMMAND test_event_recorder)
 
+# Safe values of outputs
+add_executable(test_safe_outputs tests/test_safe_outputs.cpp)
+target_link_libraries(test_safe_outputs PRIVATE le_host_comms le_compiler LogicElements)
+target_include_directories(test_safe_outputs PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/cli/comms/include
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/compiler/include
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/runtime/include
+)
+add_test(NAME SafeOutputsTests COMMAND test_safe_outputs)
+
 # Compiler C++ unit tests
 add_executable(test_compiler tests/test_compiler.cpp)
 target_link_libraries(test_compiler PRIVATE le_compiler LogicElements)

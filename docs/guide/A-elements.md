@@ -13,9 +13,9 @@ The [element reference](../ELEMENTS.md) in the repository has more text on each 
 | Type | Ports | Properties |
 | --- | --- | --- |
 | `DIGITALINPUT` | `out` | `address`, such as `%IN0` |
-| `DIGITALOUTPUT` | `in` | `address`, such as `%OUT0` |
+| `DIGITALOUTPUT` | `in` | `address`, such as `%OUT0`; `safe_state`: 0 or 1 |
 | `ANALOGINPUT` | `out` | `channel`, or `address`, such as `%AIN0`; `mode`: `raw` or `scaled`; with `scaled`: `raw_min`, `raw_max`, `scale_min`, `scale_max`, `clamp` |
-| `ANALOGOUTPUT` | `in` | `channel`, or `address`, such as `%AOUT0` |
+| `ANALOGOUTPUT` | `in` | `channel`, or `address`, such as `%AOUT0`; `safe_value` |
 | `BOOLREGISTER`, `INTREGISTER`, `FLOATREGISTER`, `COMPLEXREGISTER` | `in`, `out` | `value` at the start, [`alias`](04-circuits-and-elements.md#aliases), [`retentive`](14-storage-and-swaps.md#retained). The compiler chooses the place. |
 | `CONSTANT` | `out` | `dataType`: `bool`, `Int`, or `Float`; `value`: a number, a formula, `true`, or `false` |
 | `TAG` | `in` or `out` | `direction`: `send` or `receive`; `tag_name`. Tags with the same name are a wire without a line. |

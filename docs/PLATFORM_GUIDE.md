@@ -825,22 +825,16 @@ int main(void)
         /* Non-blocking fixed-rate scan gate (drift-free): */
         if (le_vm_scan_due(&vm, now_us))
         {
-            if (vm.running)
-            {
-                /* A. Refresh physical inputs into Process Image (%IN, %AIN) */
-                le_port_read_inputs(&vm.image);
+            /* A. Refresh physical inputs into Process Image (%IN, %AIN) */
+            le_port_read_inputs(&vm.image);
 
-                /* B. Execute LogicElements bytecode instructions */
-                le_vm_step_us(&vm, now_us);
+            /* B. Execute LogicElements bytecode instructions (does nothing while stopped) */
+            le_vm_step_us(&vm, now_us);
 
-                /* C. Flush Process Image outputs (%OUT, %AOUT) to physical relays/LEDs */
-                le_port_write_outputs(&vm.image);
-            }
-            else
-            {
-                /* Safety Interlock: De-energize outputs when VM is stopped */
-                le_port_deenergize_outputs();
-            }
+            /* C. Flush Process Image outputs (%OUT, %AOUT) to physical relays/LEDs.
+             *    Do this while the VM is stopped, too: the outputs then hold their safe values. */
+            if (vm.image.regs) le_port_write_outputs(&vm.image);
+            else le_port_deenergize_outputs(); /* no program */
         }
 
         /* Slack time: Process incoming UART binary packets and interactive CLI */
@@ -967,7 +961,7 @@ py tools/compiler/le_compiler.py circuit.json -b my_board.leconfig -o circuit.le
 | :--- | :--- | :--- |
 | **XMODEM times out with 'C'** | Terminal emulator not sending 128-byte blocks or baud rate mismatch. | Verify serial terminal is set to 115200 8N1. Select "CRC" mode in XMODEM send dialog. |
 | **`[FAIL] CRC32 Mismatch` after upload** | UART dropped bytes or flash erase failed before write. | Ensure UART RX ring buffer is interrupt/DMA driven. Verify sector erase was called at `offset == 0`. |
-| **Outputs glitch during slot reload** | VM continued stepping while new configuration was being activated. | Call `le_port_deenergize_outputs()` or pause VM (`vm.running = false`) during `le_storage_activate_slot()`. |
+| **Outputs glitch during slot reload** | VM continued stepping while new configuration was being activated. | Call `le_port_deenergize_outputs()` or pause the VM with `le_vm_stop()` during `le_storage_activate_slot()`. |
 | **MCU hard faults during flash write** | Flash programming address not aligned or interrupts not disabled. | On RP2040, wrap flash programming in `save_and_disable_interrupts()`. On STM32, check Flash write alignment requirements. |
 | **Memory limits exceeded on small MCU** | Default budget too large for target RAM. | Override `LE_RAM_WORKSPACE_BYTES` and `LE_MAX_CONFIG_SLOTS` with smaller values in your build flags. |
 

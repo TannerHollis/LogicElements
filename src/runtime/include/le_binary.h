@@ -43,6 +43,7 @@ extern "C" {
 #define LE_CHUNK_TAG_SIGN       LE_FOURCC('S', 'I', 'G', 'N')
 #define LE_CHUNK_TAG_BPRP       LE_FOURCC('B', 'P', 'R', 'P')
 #define LE_CHUNK_TAG_EVRC       LE_FOURCC('E', 'V', 'R', 'C')
+#define LE_CHUNK_TAG_SAFE       LE_FOURCC('S', 'A', 'F', 'E')
 
 /* Program Header Flags */
 #define LE_FLAG_AUTOSTART       (1U << 0)
@@ -198,6 +199,15 @@ typedef struct {
 } le_evrc_level_t;
 
 /**
+ * @brief Safe value of one output. The chunk SAFE is a list of these.
+ */
+typedef struct {
+    uint16_t address;           /**< Address of a digital or analog output */
+    uint16_t reserved;          /**< Reserved (0) */
+    uint32_t value;             /**< 0 or 1 for a digital output, the bits of a float for an analog one */
+} le_safe_output_t;
+
+/**
  * @brief Fixed 8-byte instruction format for the virtual machine.
  */
 typedef struct {
@@ -277,6 +287,8 @@ typedef struct {
     uint32_t                     bprp_len;
     const uint8_t*               evrc;
     uint32_t                     evrc_len;
+    const uint8_t*               safe;
+    uint32_t                     safe_len;
 } le_chunked_view_t;
 
 #ifdef __cplusplus
