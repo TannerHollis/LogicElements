@@ -90,6 +90,7 @@ All of these take one signal at `in`, unless the table says otherwise.
 | `PHASOR_1P` | `sample`; `sync`: reference phasor; `freq_hz`: optional | `phasor` |
 | `PHASOR_3P` | `sample_a`, `sample_b`, `sample_c`, `sync`, `freq_hz` | `phasor_a`, `phasor_b`, `phasor_c`. The port `out` is phase C. |
 | `FREQ_EST` | `sample` | `freq_hz`; `valid` |
+| `SYM_COMP` | `a`, `b`, `c`: the phasors of the three phases | `seq_0`: zero, `seq_1`: positive, and `seq_2`: negative sequence, as phasors. The port `out` is the positive sequence. |
 | `RECT2COMPLEX` | `a`: real, `b`: imaginary | A phasor |
 | `POLAR2COMPLEX` | `a`: size, `b`: angle | A phasor |
 | `COMPLEX2RECT` | `in` | `real`, `imag` |
@@ -100,8 +101,6 @@ All of these take one signal at `in`, unless the table says otherwise.
 | `CADD`, `CSUB`, `CMUL`, `CDIV` | `a`, `b` | A phasor |
 
 `PHASOR_1P` and `PHASOR_3P` have the properties `samples_per_cycle`, 16 by default, and `self_sync`. `FREQ_EST` has `nominal_freq_hz`, `min_freq_hz`, `max_freq_hz`, `hysteresis`, and `filter_alpha`. All angles are in radians.
-
-> **Limitation:** `SYM_COMP`, for symmetrical components, can't be used in this version. It compiles, but the scan stops with status -6. Use `CADD` and `CMUL` with a constant phasor for the rotation by 120 degrees.
 
 ## Protection
 

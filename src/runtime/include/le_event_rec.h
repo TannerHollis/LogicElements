@@ -151,6 +151,9 @@ uint32_t le_event_rec_pool_bytes(const le_event_rec_cfg_t* cfg);
 /** @brief Removes every level but keeps counting records, so a new record never reuses a number. */
 void le_event_rec_clear(le_event_rec_t* rec);
 
+/** @brief Drops every record and waits for the next trigger, with the same settings. Not safe while scans run. */
+void le_event_rec_restart(le_event_rec_t* rec);
+
 /**
  * @brief Advances the recorder's clock. Call it on every step, also while the program is stopped.
  * @return Board time in microseconds.

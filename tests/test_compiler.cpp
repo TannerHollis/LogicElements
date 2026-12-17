@@ -14,6 +14,7 @@
 #include <cstring>
 #include <string>
 #include <vector>
+#include <complex>
 
 extern "C" {
     const le_hal_t* le_hal_get_sim(void);
@@ -6453,6 +6454,404 @@ void test_board_properties_compilation()
     }
 }
 
+/* ------------------------------------------------------------------ */
+/* Swap, reset, SYM_COMP, and execution rates, run in the VM           */
+/* ------------------------------------------------------------------ */
+static std::vector<uint8_t> build_circuit(const std::string& elements, const std::vector<std::string>& nets,
+                                          int level = LE_OPT_FULL, int med_div = 0, int slow_div = 0)
+{
+    std::string json = "{\"name\":\"Run\",\"scan_rate_hz\":100,\"elements\":[" + elements + "],\"nets\":[";
+    for (size_t i = 0; i < nets.size(); i++) json += (i ? "," : "") + nets[i];
+    json += "]}";
+    le_compiler_options_t opt = le_compiler_options_init(static_cast<le_opt_level_t>(level));
+    if (med_div > 0) {
+        opt.enable_multi_rate = 1;
+        opt.rate_med_div = (uint16_t)med_div;
+        opt.rate_slow_div = (uint16_t)slow_div;
+    }
+    le_compile_result_t res;
+    le_compile_json_ex(json.c_str(), nullptr, &opt, &res);
+    std::vector<uint8_t> bin;
+    if (res.success == 1) bin.assign(res.binary_data, res.binary_data + res.binary_size);
+    else std::cerr << "    " << (res.error_message ? res.error_message : "compile error") << "\n";
+    le_compile_result_free(&res);
+    return bin;
+}
+
+/* A wire from any output port. */
+static std::string wire(const std::string& src, const std::string& sport, const std::string& dst, const std::string& port)
+{
+    return "{\"output\":{\"name\":\"" + src + "\",\"port\":\"" + sport + "\"},\"inputs\":[{\"name\":\"" + dst +
+           "\",\"port\":\"" + port + "\"}]}";
+}
+
+static bool near_to(float a, float b) { return fabsf(a - b) < 1e-3f * (1.0f + fabsf(b)); }
+
+static const char* const RUN_PINS =
+    "{\"name\":\"D0\",\"type\":\"DIGITALINPUT\",\"address\":\"%I0\"},{\"name\":\"D1\",\"type\":\"DIGITALINPUT\",\"address\":\"%I1\"},"
+    "{\"name\":\"X0\",\"type\":\"ANALOGINPUT\",\"channel\":0,\"mode\":\"raw\"},{\"name\":\"X1\",\"type\":\"ANALOGINPUT\",\"channel\":1,\"mode\":\"raw\"},"
+    "{\"name\":\"Q0\",\"type\":\"DIGITALOUTPUT\",\"address\":\"%Q0\"},{\"name\":\"Q1\",\"type\":\"DIGITALOUTPUT\",\"address\":\"%Q1\"},"
+    "{\"name\":\"Y0\",\"type\":\"ANALOGOUTPUT\",\"address\":\"%AQ0\",\"channel\":0},{\"name\":\"Y1\",\"type\":\"ANALOGOUTPUT\",\"address\":\"%AQ1\",\"channel\":1},";
+
+static void set_ain(le_vm_t& vm, int ch, float v) { le_process_image_set_float(&vm.image, (uint16_t)(LE_REGION_AIN | ch), v); }
+static void set_din(le_vm_t& vm, int ch, bool v) { le_process_image_set_bool(&vm.image, (uint16_t)LE_ADDR_MAKE_DIN(ch), v); }
+static bool get_dout(le_vm_t& vm, int ch) { return le_process_image_get_bool(&vm.image, (uint16_t)LE_ADDR_MAKE_DOUT(ch)); }
+
+/* Runs scans of 10 ms from *t on; returns the first status that isn't OK. */
+static le_status_t run_scans(le_vm_t& vm, uint32_t& t, int n)
+{
+    for (int i = 0; i < n; i++) {
+        t += 10;
+        le_status_t st = le_vm_step(&vm, t);
+        if (st != LE_OK) return st;
+    }
+    return LE_OK;
+}
+
+static std::vector<uint8_t> build_tunable(double limit, double extra, int preset_ms, int count, double kp)
+{
+    /* %Q0: X0 above the limit for longer than the preset. %Q1: count reached. %AQ0: PID. */
+    std::string el = std::string(RUN_PINS) +
+        "{\"name\":\"LIM\",\"type\":\"CONSTANT\",\"dataType\":\"Float\",\"value\":" + std::to_string(limit) + "},"
+        "{\"name\":\"EXT\",\"type\":\"CONSTANT\",\"dataType\":\"Float\",\"value\":" + std::to_string(extra) + "},"
+        "{\"name\":\"GT\",\"type\":\"CMP_GT\"},{\"name\":\"TM\",\"type\":\"TON\",\"preset\":" + std::to_string(preset_ms) + "},"
+        "{\"name\":\"CN\",\"type\":\"CTU\",\"preset\":" + std::to_string(count) + "},"
+        "{\"name\":\"P\",\"type\":\"PID\",\"kp\":" + std::to_string(kp) + ",\"ki\":1.0},"
+        "{\"name\":\"SUM\",\"type\":\"ADD\"}";
+    return build_circuit(el, {
+        wire("X0", "out", "GT", "a"), wire("LIM", "out", "GT", "b"), wire("GT", "out", "TM", "in"), wire("TM", "q", "Q0", "in"),
+        wire("D0", "out", "CN", "cu"), wire("CN", "q", "Q1", "in"),
+        wire("LIM", "out", "P", "a"), wire("X1", "out", "P", "b"), wire("P", "out", "Y0", "in"),
+        wire("X0", "out", "SUM", "a"), wire("EXT", "out", "SUM", "b"), wire("SUM", "out", "Y1", "in")});
+}
+
+void test_swap_uses_new_settings()
+{
+    std::vector<uint8_t> a = build_tunable(100, 7, 2000, 10, 1), b = build_tunable(80, 9, 500, 4, 3);
+    TEST_ASSERT(!a.empty() && !b.empty(), "both programs compile");
+    if (a.empty() || b.empty()) return;
+
+    static le_vm_t vm;
+    le_vm_init(&vm);
+    TEST_ASSERT(le_loader_load(&vm, a.data(), a.size()) == LE_OK, "first program loads");
+    le_vm_start(&vm);
+    uint32_t t = 1000;
+    set_ain(vm, 0, 120.0f);  /* above both limits */
+    set_ain(vm, 1, 90.0f);
+    for (int i = 0; i < 3; i++) {        /* count to 3 */
+        set_din(vm, 0, true);  run_scans(vm, t, 1);
+        set_din(vm, 0, false); run_scans(vm, t, 1);
+    }
+    TEST_ASSERT(run_scans(vm, t, 24) == LE_OK, "300 ms run");
+    TEST_ASSERT(!get_dout(vm, 0) && !get_dout(vm, 1), "nothing is due in the first program");
+    float integral = ((le_pid_state_t*)le_rt_state(LE_BLK_PID, 0))->integral;
+    TEST_ASSERT(integral > 2.0f, "the integral grew");
+
+    TEST_ASSERT(le_loader_swap_online(&vm, b.data(), b.size()) == LE_OK, "swap");
+    set_ain(vm, 0, 120.0f);
+    set_ain(vm, 1, 90.0f);
+    le_timer_state_t* tm = le_process_image_timer(&vm.image, 0);
+    le_counter_state_t* cn = le_process_image_counter(&vm.image, 0);
+    le_pid_state_t* pid = (le_pid_state_t*)le_rt_state(LE_BLK_PID, 0);
+    TEST_ASSERT(tm && tm->preset_ms == 500, "the preset of the timer is the new one");
+    TEST_ASSERT(cn && cn->preset == 4, "the preset of the counter is the new one");
+    TEST_ASSERT(pid && near_to(pid->kp, 3.0f), "the gain is the new one");
+    TEST_ASSERT(cn && cn->count == 3, "the count goes on");
+    TEST_ASSERT(pid && near_to(pid->integral, integral), "the integral goes on");
+
+    TEST_ASSERT(run_scans(vm, t, 19) == LE_OK, "490 ms since the timer started");
+    TEST_ASSERT(near_to(le_pi_get_aout(&vm.image, 1), 129.0f), "the constant is the new one, got " << le_pi_get_aout(&vm.image, 1));
+    TEST_ASSERT(!get_dout(vm, 0), "the new preset isn't over yet");
+    run_scans(vm, t, 2);
+    TEST_ASSERT(get_dout(vm, 0), "the elapsed time counts towards the new preset");
+    set_din(vm, 0, true);
+    run_scans(vm, t, 1);
+    TEST_ASSERT(get_dout(vm, 1), "the fourth pulse reaches the new preset");
+
+    /* 90 lies between the limits: only the old constant would keep it off. */
+    set_ain(vm, 0, 70.0f); run_scans(vm, t, 1);
+    set_ain(vm, 0, 90.0f); run_scans(vm, t, 60);
+    TEST_ASSERT(get_dout(vm, 0), "the limit is the new one");
+}
+
+void test_swap_constant_takes_place_of_working_register()
+{
+    /* The second program has one more constant, so its constants lie where the first one kept a latch or a sum. */
+    std::string el = std::string(RUN_PINS) + "{\"name\":\"S\",\"type\":\"ADD\"},{\"name\":\"M\",\"type\":\"MUL\"}";
+    std::vector<std::string> nets = {wire("X0", "out", "S", "a"), wire("X1", "out", "S", "b"),
+                                     wire("S", "out", "M", "a"), wire("X1", "out", "M", "b"), wire("M", "out", "Y0", "in")};
+    std::vector<uint8_t> a = build_circuit(el, nets, LE_OPT_NONE);
+    el += ",{\"name\":\"K\",\"type\":\"CONSTANT\",\"dataType\":\"Float\",\"value\":5.0},{\"name\":\"L\",\"type\":\"SUB\"}";
+    nets.push_back(wire("X0", "out", "L", "a"));
+    nets.push_back(wire("K", "out", "L", "b"));
+    nets.push_back(wire("L", "out", "Y1", "in"));
+    std::vector<uint8_t> b = build_circuit(el, nets, LE_OPT_NONE);
+    if (a.empty() || b.empty()) { TEST_ASSERT(false, "compile"); return; }
+    static le_vm_t vm;
+    le_vm_init(&vm);
+    le_loader_load(&vm, a.data(), a.size());
+    le_vm_start(&vm);
+    uint32_t t = 0;
+    set_ain(vm, 0, 40.0f); set_ain(vm, 1, 2.0f);
+    run_scans(vm, t, 2);
+    TEST_ASSERT(le_loader_swap_online(&vm, b.data(), b.size()) == LE_OK, "swap");
+    set_ain(vm, 0, 40.0f); set_ain(vm, 1, 2.0f);
+    run_scans(vm, t, 1);
+    TEST_ASSERT(near_to(le_pi_get_aout(&vm.image, 1), 35.0f), "40 - 5 = 35, got " << le_pi_get_aout(&vm.image, 1));
+    TEST_ASSERT(near_to(le_pi_get_aout(&vm.image, 0), 84.0f), "(40 + 2) * 2 = 84");
+}
+
+static std::vector<uint8_t> build_filters(bool second)
+{
+    /* %AQ0: low-pass of 2nd order with a gain of 1. %AQ1: average, plus an overcurrent relay on %Q0. */
+    std::string el = std::string(RUN_PINS) +
+        "{\"name\":\"BQ\",\"type\":\"BIQUAD\"," + (second ? "\"b0\":0.01,\"b1\":0.0,\"b2\":0.0,\"a1\":-1.8,\"a2\":0.81}," : "\"b0\":0.25,\"b1\":0.0,\"b2\":0.0,\"a1\":-1.0,\"a2\":0.25},") +
+        "{\"name\":\"AV\",\"type\":\"MOVING_AVG\",\"window_size\":" + (second ? "4" : "8") + "},"
+        "{\"name\":\"PH\",\"type\":\"RECT2COMPLEX\"},"
+        "{\"name\":\"OC\",\"type\":\"OVERCURRENT_51\",\"pickup\":" + (second ? "2.0" : "1.0") + ",\"time_dial\":10.0,\"curve_type\":\"IEC_VERY\"},"
+        "{\"name\":\"TOT\",\"type\":\"TOTALIZER\",\"time_base_sec\":" + (second ? "60.0" : "1.0") + "},"
+        "{\"name\":\"FT\",\"type\":\"FLOATREGISTER\",\"address\":\"%F0\"}";
+    return build_circuit(el, {
+        wire("X0", "out", "BQ", "in"), wire("BQ", "out", "Y0", "in"), wire("X0", "out", "AV", "in"), wire("AV", "out", "Y1", "in"),
+        wire("X0", "out", "PH", "real"), wire("PH", "out", "OC", "a"), wire("OC", "out", "Q0", "in"),
+        wire("X0", "out", "TOT", "in"), wire("TOT", "out", "FT", "in")});
+}
+
+void test_swap_carries_filters_and_relays()
+{
+    std::vector<uint8_t> a = build_filters(false), b = build_filters(true);
+    if (a.empty() || b.empty()) { TEST_ASSERT(false, "compile"); return; }
+    static le_vm_t vm;
+    le_vm_init(&vm);
+    le_loader_load(&vm, a.data(), a.size());
+    le_vm_start(&vm);
+    uint32_t t = 0;
+    set_ain(vm, 0, 10.0f);
+    run_scans(vm, t, 100);
+    TEST_ASSERT(near_to(le_pi_get_aout(&vm.image, 0), 10.0f), "the filter is settled");
+    le_overcurrent_state_t oc = *(le_overcurrent_state_t*)le_rt_state(LE_BLK_OVERCURRENT, 0);
+    le_totalizer_state_t tot = *(le_totalizer_state_t*)le_rt_state(LE_BLK_TOTALIZER, 0);
+    TEST_ASSERT(oc.accumulator > 0.0f && !oc.tripped && tot.accumulator > 9.0f, "relay and total are under way");
+
+    TEST_ASSERT(le_loader_swap_online(&vm, b.data(), b.size()) == LE_OK, "swap");
+    le_overcurrent_state_t* oc2 = (le_overcurrent_state_t*)le_rt_state(LE_BLK_OVERCURRENT, 0);
+    le_totalizer_state_t* tot2 = (le_totalizer_state_t*)le_rt_state(LE_BLK_TOTALIZER, 0);
+    le_moving_avg_state_t* av = (le_moving_avg_state_t*)le_rt_state(LE_BLK_MOVING_AVG, 0);
+    TEST_ASSERT(oc2->pickup == 2.0f && oc2->accumulator == oc.accumulator, "new pickup, and the relay goes on");
+    TEST_ASSERT(tot2->time_base_sec == 60.0f && tot2->accumulator == tot.accumulator, "new time base, and the total goes on");
+    TEST_ASSERT(av->window_size == 4 && av->count == 0, "another window starts empty");
+    set_ain(vm, 0, 10.0f);
+    for (int i = 0; i < 50; i++) {
+        run_scans(vm, t, 1);
+        TEST_ASSERT(fabsf(le_pi_get_aout(&vm.image, 0) - 10.0f) < 0.02f, "the filter doesn't jump, got " << le_pi_get_aout(&vm.image, 0) << " in scan " << i);
+        TEST_ASSERT(near_to(le_pi_get_aout(&vm.image, 1), 10.0f), "nor does the average");
+    }
+}
+
+void test_swap_keeps_value_from_outside()
+{
+    /* A setpoint that nothing in the circuit drives, but an operator does. */
+    auto build = [&](const char* init) {
+        return build_circuit(std::string(RUN_PINS) + "{\"name\":\"SP\",\"type\":\"FLOATREGISTER\",\"address\":\"%F0\",\"value\":" + init + "}",
+                             {wire("SP", "out", "Y0", "in")});
+    };
+    std::vector<uint8_t> a = build("50.0"), b = build("50.0"), c = build("70.0");
+    if (a.empty() || b.empty() || c.empty()) { TEST_ASSERT(false, "compile"); return; }
+    static le_vm_t vm;
+    le_vm_init(&vm);
+    le_loader_load(&vm, a.data(), a.size());
+    le_vm_start(&vm);
+    uint32_t t = 0;
+    run_scans(vm, t, 1);
+    TEST_ASSERT(near_to(le_pi_get_aout(&vm.image, 0), 50.0f), "starts with its value");
+    le_process_image_set_float(&vm.image, LE_ADDR_MAKE_FLOAT(0), 55.0f);
+    TEST_ASSERT(le_loader_swap_online(&vm, b.data(), b.size()) == LE_OK, "swap");
+    run_scans(vm, t, 1);
+    TEST_ASSERT(near_to(le_pi_get_aout(&vm.image, 0), 55.0f), "the operator's value stays");
+    TEST_ASSERT(le_loader_swap_online(&vm, c.data(), c.size()) == LE_OK, "swap");
+    run_scans(vm, t, 1);
+    TEST_ASSERT(near_to(le_pi_get_aout(&vm.image, 0), 70.0f), "another initial value is a new setting");
+}
+
+void test_swap_keeps_latch()
+{
+    std::string el = std::string(RUN_PINS) + "{\"name\":\"L\",\"type\":\"SR\"}";
+    std::vector<std::string> nets = {wire("D0", "out", "L", "set"), wire("D1", "out", "L", "reset"), wire("L", "out", "Q0", "in")};
+    for (int level : {LE_OPT_NONE, LE_OPT_FULL}) {
+        std::vector<uint8_t> a = build_circuit(el, nets, level);
+        static le_vm_t vm;
+        le_vm_init(&vm);
+        le_loader_load(&vm, a.data(), a.size());
+        le_vm_start(&vm);
+        uint32_t t = 0;
+        set_din(vm, 0, true);  run_scans(vm, t, 1);
+        set_din(vm, 0, false); run_scans(vm, t, 1);
+        std::vector<uint8_t> b = a;
+        TEST_ASSERT(le_loader_swap_online(&vm, b.data(), b.size()) == LE_OK, "swap");
+        run_scans(vm, t, 2);
+        TEST_ASSERT(get_dout(vm, 0), "the latch stays set across a swap, level " << level);
+    }
+}
+
+void test_reset_starts_program_over()
+{
+    std::vector<uint8_t> a = build_tunable(100, 7, 200, 3, 2);
+    if (a.empty()) { TEST_ASSERT(false, "compile"); return; }
+    static le_vm_t vm;
+    le_vm_init(&vm);
+    le_loader_load(&vm, a.data(), a.size());
+    le_vm_start(&vm);
+    uint32_t t = 0;
+    set_ain(vm, 0, 120.0f);
+    set_ain(vm, 1, 90.0f);
+    run_scans(vm, t, 30);
+    set_din(vm, 0, true);
+    run_scans(vm, t, 1);
+    TEST_ASSERT(get_dout(vm, 0), "the timer is over before the reset");
+    float dt = le_rt_scan_dt();
+
+    le_vm_reset(&vm);
+    TEST_ASSERT(!get_dout(vm, 0), "outputs are off after the reset");
+    TEST_ASSERT(vm.running, "the program is still running");
+    TEST_ASSERT(vm.cycle_count == 0, "the scan count starts over");
+    TEST_ASSERT(vm.scan_period_us == 10000 && le_rt_scan_dt() == dt, "the scan rate stays");
+    le_timer_state_t* tm = le_process_image_timer(&vm.image, 0);
+    TEST_ASSERT(tm && tm->preset_ms == 200 && tm->elapsed_ms == 0 && !tm->q, "the timer starts over with its preset");
+    le_counter_state_t* cn = le_process_image_counter(&vm.image, 0);
+    TEST_ASSERT(cn && cn->preset == 3 && cn->count == 0, "the counter starts over with its preset");
+
+    set_ain(vm, 0, 90.0f);
+    TEST_ASSERT(run_scans(vm, t, 30) == LE_OK, "scans run after the reset");
+    TEST_ASSERT(!get_dout(vm, 0), "the limit is still 100, so 90 doesn't count");
+    TEST_ASSERT(near_to(le_pi_get_aout(&vm.image, 1), 97.0f), "constants are back");
+    set_ain(vm, 0, 120.0f);
+    run_scans(vm, t, 10);
+    TEST_ASSERT(!get_dout(vm, 0), "100 ms isn't enough");
+    run_scans(vm, t, 12);
+    TEST_ASSERT(get_dout(vm, 0), "the timer works after the reset");
+}
+
+void test_sym_comp_sequences()
+{
+    const char* names[3][2] = {{"MA", "AA"}, {"MB", "AB"}, {"MC", "AC"}};
+    /* Magnitudes 10, 6, 8 at 0, -120, and +90 degrees. */
+    const float mag[3] = {10, 6, 8}, ang[3] = {0.0f, -2.0943951f, 1.5707963f};
+    std::string el = RUN_PINS;
+    std::vector<std::string> nets;
+    for (int k = 0; k < 3; k++) {
+        std::string p = std::string("P") + "ABC"[k];
+        el += std::string("{\"name\":\"") + names[k][0] + "\",\"type\":\"CONSTANT\",\"dataType\":\"Float\",\"value\":" + std::to_string(mag[k]) + "},";
+        el += std::string("{\"name\":\"") + names[k][1] + "\",\"type\":\"CONSTANT\",\"dataType\":\"Float\",\"value\":" + std::to_string(ang[k]) + "},";
+        el += "{\"name\":\"" + p + "\",\"type\":\"POLAR2COMPLEX\"},";
+        nets.push_back(wire(names[k][0], "out", p, "mag"));
+        nets.push_back(wire(names[k][1], "out", p, "angle"));
+        nets.push_back(wire(p, "out", "S", std::string(1, "abc"[k])));
+    }
+    el += "{\"name\":\"S\",\"type\":\"SYM_COMP\"},{\"name\":\"R0\",\"type\":\"COMPLEX2POLAR\"},{\"name\":\"R1\",\"type\":\"COMPLEX2POLAR\"}";
+    nets.push_back(wire("R0", "mag", "Y0", "in"));
+    nets.push_back(wire("R1", "mag", "Y1", "in"));
+
+    auto seq = [&](int n) {
+        std::complex<float> s(0, 0);
+        for (int k = 0; k < 3; k++) s += std::polar(mag[k], ang[k] + 2.0943951f * (float)(n * k));
+        return std::abs(s) / 3.0f;
+    };
+    for (int level : {LE_OPT_NONE, LE_OPT_BASIC, LE_OPT_FULL}) {
+        for (auto ports : {std::pair<const char*, const char*>{"seq_0", "seq_2"}, {"seq_1", "out"}}) {
+            auto all = nets;
+            all.push_back(wire("S", ports.first, "R0", "in"));
+            all.push_back(wire("S", ports.second, "R1", "in"));
+            std::vector<uint8_t> a = build_circuit(el, all, level);
+            if (a.empty()) { TEST_ASSERT(false, "compile"); return; }
+            static le_vm_t vm;
+            le_vm_init(&vm);
+            le_loader_load(&vm, a.data(), a.size());
+            le_vm_start(&vm);
+            uint32_t t = 0;
+            le_status_t st = run_scans(vm, t, 1);
+            TEST_ASSERT(st == LE_OK, "the scan works at level " << level << ", status " << (int)st);
+            bool first = std::string(ports.first) == "seq_0";
+            float want0 = first ? seq(0) : seq(1), want1 = first ? seq(2) : seq(1);
+            float got0 = le_pi_get_aout(&vm.image, 0), got1 = le_pi_get_aout(&vm.image, 1);
+            TEST_ASSERT(near_to(got0, want0) && near_to(got1, want1),
+                        ports.first << " = " << got0 << " (want " << want0 << "), " << ports.second << " = " << got1 << " (want " << want1 << ")");
+        }
+    }
+}
+
+void test_multi_rate_keeps_sources_and_time()
+{
+    /* 2.0 per second for 10 seconds, in the slow group; its result goes to fast elements. */
+    std::string el = std::string(RUN_PINS) +
+        "{\"name\":\"TOT\",\"type\":\"TOTALIZER\",\"time_base_sec\":1.0},"
+        "{\"name\":\"LIM\",\"type\":\"CONSTANT\",\"dataType\":\"Float\",\"value\":10.0},"
+        "{\"name\":\"GT\",\"type\":\"CMP_GT\"},{\"name\":\"DLY\",\"type\":\"TON\",\"preset\":500},{\"name\":\"NT\",\"type\":\"NOT\"},"
+        "{\"name\":\"MA\",\"type\":\"MUL\"},{\"name\":\"MB\",\"type\":\"ADD\"}";
+    std::vector<std::string> nets = {
+        wire("X0", "out", "TOT", "in"), wire("TOT", "out", "Y0", "in"),
+        wire("TOT", "out", "GT", "a"), wire("LIM", "out", "GT", "b"), wire("GT", "out", "Q0", "in"),
+        wire("D0", "out", "DLY", "in"), wire("DLY", "q", "NT", "in"), wire("NT", "out", "Q1", "in"),
+        wire("X0", "out", "MA", "a"), wire("X1", "out", "MA", "b"), wire("MA", "out", "MB", "a"), wire("TOT", "out", "MB", "b"), wire("MB", "out", "Y1", "in")};
+    for (int level : {LE_OPT_NONE, LE_OPT_BASIC, LE_OPT_FULL}) {
+        std::vector<uint8_t> a = build_circuit(el, nets, level, 5, 20);
+        if (a.empty()) { TEST_ASSERT(false, "compile"); return; }
+        static le_vm_t vm;
+        le_vm_init(&vm);
+        le_loader_load(&vm, a.data(), a.size());
+        le_vm_start(&vm);
+        TEST_ASSERT(vm.rate_fast_count > 0 && vm.rate_fast_count + vm.rate_med_count < vm.instruction_count, "three groups");
+        uint32_t t = 0;
+        set_ain(vm, 0, 2.0f);
+        set_ain(vm, 1, 3.0f);
+        TEST_ASSERT(run_scans(vm, t, 400) == LE_OK, "4 s run");
+        TEST_ASSERT(!get_dout(vm, 0) && get_dout(vm, 1), "below the limit, and the timer is idle");
+        set_din(vm, 0, true);
+        TEST_ASSERT(run_scans(vm, t, 602) == LE_OK, "10 s run");
+        float total = le_pi_get_aout(&vm.image, 0);
+        TEST_ASSERT(fabsf(total - 20.0f) < 0.45f, "2.0 per second for 10 s is 20, got " << total << " at level " << level);
+        TEST_ASSERT(get_dout(vm, 0), "the comparison sees the total, level " << level);
+        TEST_ASSERT(!get_dout(vm, 1), "the gate sees the timer, level " << level);
+        TEST_ASSERT(near_to(le_pi_get_aout(&vm.image, 1), 6.0f + total), "fast arithmetic doesn't disturb the total, level " << level);
+        TEST_ASSERT(le_rt_scan_dt() == 0.01f, "the scan time is back after the slow group");
+    }
+}
+
+void test_multi_rate_groups_dont_share_registers()
+{
+    /* A medium result waits several scans for the slow group; fast results change in between. */
+    std::string el = RUN_PINS;
+    std::vector<std::string> nets;
+    el += "{\"name\":\"M\",\"type\":\"DEADBAND\",\"rate\":\"medium\"},{\"name\":\"N\",\"type\":\"ADD\",\"rate\":\"medium\"},";
+    el += "{\"name\":\"S\",\"type\":\"MUL\",\"rate\":\"slow\"},{\"name\":\"S2\",\"type\":\"ADD\",\"rate\":\"slow\"},";
+    el += "{\"name\":\"F1\",\"type\":\"ADD\"},{\"name\":\"F2\",\"type\":\"MUL\"},{\"name\":\"F3\",\"type\":\"SUB\"}";
+    nets = {wire("X0", "out", "F1", "a"), wire("X1", "out", "F1", "b"), wire("F1", "out", "F2", "a"), wire("X1", "out", "F2", "b"),
+            wire("F2", "out", "M", "in"), wire("M", "out", "N", "a"), wire("X1", "out", "N", "b"),
+            wire("N", "out", "S", "a"), wire("F1", "out", "S", "b"), wire("S", "out", "S2", "a"), wire("N", "out", "S2", "b"),
+            wire("S2", "out", "F3", "a"), wire("F1", "out", "F3", "b"), wire("F3", "out", "Y0", "in")};
+    for (int level : {LE_OPT_NONE, LE_OPT_FULL}) {
+        std::vector<uint8_t> a = build_circuit(el, nets, level, 3, 7);   /* 7 isn't a multiple of 3 */
+        if (a.empty()) { TEST_ASSERT(false, "compile"); return; }
+        static le_vm_t vm;
+        le_vm_init(&vm);
+        le_loader_load(&vm, a.data(), a.size());
+        le_vm_start(&vm);
+        uint32_t t = 0;
+        float n = 0, s2 = 0;
+        bool good = true;
+        for (int c = 0; c < 60; c++) {
+            float x = 1.0f + (float)c, y = 2.0f + (float)(c % 4);
+            set_ain(vm, 0, x);
+            set_ain(vm, 1, y);
+            run_scans(vm, t, 1);
+            float f1 = x + y, got = le_pi_get_aout(&vm.image, 0), want = s2 - f1;   /* the fast group runs first */
+            if (!near_to(got, want)) good = false;
+            if (c % 3 == 0) n = f1 * y + y;
+            if (c % 7 == 0) s2 = n * f1 + n;
+        }
+        TEST_ASSERT(good, "each group sees the last result of the others, level " << level);
+    }
+}
+
 int main()
 {
     std::cout << "=== Running LogicElements Compiler Unit Tests ===\n";
@@ -6538,6 +6937,15 @@ int main()
     RUN_TEST(test_instruction_fusion_fms);
     RUN_TEST(test_chunked_container_emission);
     RUN_TEST(test_multi_rate_compilation_and_execution);
+    RUN_TEST(test_multi_rate_keeps_sources_and_time);
+    RUN_TEST(test_multi_rate_groups_dont_share_registers);
+    RUN_TEST(test_swap_uses_new_settings);
+    RUN_TEST(test_swap_constant_takes_place_of_working_register);
+    RUN_TEST(test_swap_keeps_latch);
+    RUN_TEST(test_swap_carries_filters_and_relays);
+    RUN_TEST(test_swap_keeps_value_from_outside);
+    RUN_TEST(test_reset_starts_program_over);
+    RUN_TEST(test_sym_comp_sequences);
     RUN_TEST(test_cryptographic_signing_api);
     RUN_TEST(test_code_block_basic_arithmetic);
     RUN_TEST(test_code_block_heterogeneous_io);

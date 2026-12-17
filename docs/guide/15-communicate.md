@@ -161,23 +161,23 @@ after scan 11: state 3
 2. It reads a complete record with `READ_EVENT`, piece by piece. Each row starts with the time in microseconds, and the oldest row comes first.
 3. It sends `ARM_EVENT`. Until then, the board keeps the record, and ignores further triggers.
 
-> **Important:** Records are only in RAM. They are gone after a power failure, and after you load or swap a program. They also share the [workspace](08-scan-cycle.md#image) with the program. Each sample takes 8 bytes for the time, and 1 byte for a Boolean signal, 4 for a number, or 8 for a complex number. The example needs 8 × 11 = 88 bytes.
+> **Important:** Records are only in RAM. They are gone after a power failure, and after you load, swap, or reset a program. They also share the [workspace](08-scan-cycle.md#image) with the program. Each sample takes 8 bytes for the time, and 1 byte for a Boolean signal, 4 for a number, or 8 for a complex number. The example needs 8 × 11 = 88 bytes.
 
 The [compiler guide](../COMPILER_GUIDE.md#event-recorder) lists all settings.
 
 ## Reset
 
-> **Caution:** Don't use *reset* to start a program over. It clears the memory, but doesn't load the program again. Every scan after it fails with status -6. This applies to the packet, to `le control reset`, and to `reset` in the terminal.
+*Reset* starts the loaded program over. Outputs go off, timers and counters begin again, and registers get their starting values, also the [retained](14-storage-and-swaps.md#retained) ones. Presets, constants, and the scan rate stay. This applies to the packet, to `le control reset`, and to `reset` in the terminal.
 
-The end of the script shows it:
+The script shows it:
 
 ```output
 Reset                              ACK   00
 Start                              ACK   00
-status of the next scan: -6
+status of the next scan: 0
 ```
 
-To start over, select the active slot again.
+> **Caution:** Reset doesn't stop the program. If it was running, the next scan works with the inputs again, and may turn outputs on. To keep the outputs off, stop the program first.
 
 <a id="terminal"></a>
 
@@ -201,7 +201,7 @@ Treat the port like the inside of the cabinet. Don't connect it to a network or 
 
 - A packet has a start byte, a command, a sequence number, a length, a payload, and a CRC-16.
 - An upload goes to a slot that isn't active, and runs after you select the slot.
-- Don't use reset. Select the slot again instead.
+- Reset starts the loaded program over, with its own settings.
 - To see single scans, record them on the board, and read the record afterward.
 - Whoever reaches the serial port controls the machine.
 

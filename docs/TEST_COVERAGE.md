@@ -14,7 +14,7 @@ circuit compiles into expected bytecode/state.
 | Runtime | `test_c_runtime.c` | 1150 | opcode behavior, loader/CRC, comms/CLI pump, storage, NVRAM, multi-rate, swap, crypto |
 | Compiler | `test_compiler.cpp` | 80 tests | JSON -> bytecode pipeline, optimizer, aliases, code blocks, FMA/FMS fusion, container |
 | Assembly | `test_element_assembly.c` | 83 oracle rows | element -> opcode emission parity |
-| Event recorder | `test_event_recorder.cpp` | 2404 | compile -> load -> scan -> download; kept signals at every `-O` level, triggers, memory limits, damaged packets |
+| Event recorder | `test_event_recorder.cpp` | 2423 | compile -> load -> scan -> download; kept signals at every `-O` level, triggers, memory limits, damaged packets |
 | Host Comms | `test_host_comms.c` | Full pass | host framing, CCITT CRC16, packet serialization |
 
 ## Opcode coverage

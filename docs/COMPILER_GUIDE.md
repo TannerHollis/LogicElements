@@ -364,7 +364,7 @@ An `EVENT_REC_TRIG` element also sets a trigger. Connect the signal to its input
 
 **Memory.** Samples share the workspace with the program. A level needs `length` × (8 + bytes of its channels), where a digital signal takes 1 byte, a number 4, and a complex number 8. The compiler refuses a circuit that doesn't fit the board. A program can have 4 levels with up to 16 signals each.
 
-Records are kept in RAM only. They are lost when the board loses power, loads a program, or swaps to another one. [Reading an event record](COMMUNICATIONS_BOARD_PROFILES.md#reading-an-event-record) describes how to download them.
+Records are kept in RAM only. They are lost when the board loses power, loads or swaps a program, or resets it. [Reading an event record](COMMUNICATIONS_BOARD_PROFILES.md#reading-an-event-record) describes how to download them.
 
 ## Variables in element properties
 
@@ -809,6 +809,11 @@ When multi-rate domain partitioning is enabled (`-m` / `--multi-rate` or `option
 
 The remaining instructions in the payload ($N - \text{fast\_count} - \text{med\_count}$) belong to the Slow domain.
 
+Instructions are generated in data-flow order and then sorted by domain, so every element finds its sources.
+A register that is read in another domain is never reused as a temporary; it holds the last result between runs.
+Each domain runs on its own divisor, and its time-dependent elements get the domain's period (`period * divisor`)
+as their scan time.
+
 ### Non-volatile memory requirements descriptor (`NVMD` Chunk Payload)
 
 When a circuit declares retentive registers or non-volatile event recording requirements (such as Sequence of Events Recorder or Transient Disturbance Recorder), the compiler embeds an `'NVMD'` chunk. Microcontroller runtimes and board HALs consult this chunk to allocate dedicated NVRAM or FRAM sectors.
@@ -1022,7 +1027,8 @@ from the enforced scan period, not the wall clock. To run deterministically:
 3. The VM then steps with `le_vm_set_enforce_fixed_rate(vm, true)` and
    `le_vm_step_us(vm, now_us)` with timestamps advancing by exactly `period_us`
    (or `le_vm_run_scan(vm)` waits to the next boundary via the HAL microsecond
-   clock). `le_vm_step(ms)` remains as the millisecond wrapper.
+   clock). A scan announced by `le_vm_scan_due(vm, now_us)` may start at any time
+   within its period. `le_vm_step(ms)` remains as the millisecond wrapper.
 4. Any off-cadence step returns `LE_ERR_SCAN_JITTER` (host bug surfaced loudly,
    never silent drift).
 

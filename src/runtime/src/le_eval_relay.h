@@ -55,22 +55,9 @@ static inline le_status_t le_eval_pid(const le_instruction_t* inst, uint8_t mod,
 #endif /* LE_ENABLE_DSP */
 
 #if LE_ENABLE_PROTECTION
-static inline le_status_t le_eval_sym_comp(const le_instruction_t* inst, uint8_t mod,
-                                          le_process_image_t* img)
+/** @brief Fortescue transformation of the three phase phasors in @p sc. */
+static inline void le_symcomp_calculate(le_symcomp_state_t* sc)
 {
-    (void)mod;
-    uint16_t sc_idx = inst->modifier & 0x07;
-    uint16_t base_p = (inst->in_a != LE_ADDR_UNUSED) ? (inst->in_a & 0xFF) : 0;
-
-    le_symcomp_state_t* sc = (le_symcomp_state_t*)le_process_image_kind_state(img, LE_BLK_SYMCOMP, sc_idx);
-    if (!sc) return LE_ERR_OUT_OF_BOUNDS;
-    le_phasor_state_t* pa = (le_phasor_state_t*)le_process_image_kind_state(img, LE_BLK_PHASOR, base_p);
-    le_phasor_state_t* pb = (le_phasor_state_t*)le_process_image_kind_state(img, LE_BLK_PHASOR, base_p + 1);
-    le_phasor_state_t* pc = (le_phasor_state_t*)le_process_image_kind_state(img, LE_BLK_PHASOR, base_p + 2);
-    sc->phase_a = pa ? pa->phasor : le_c_make(0, 0);
-    sc->phase_b = pb ? pb->phasor : le_c_make(0, 0);
-    sc->phase_c = pc ? pc->phasor : le_c_make(0, 0);
-
     /* alpha = 1 < 120 deg = -0.5 + j(sqrt(3)/2) */
     const le_complex_t alpha  = { -0.5f,  0.8660254f };
     /* alpha^2 = 1 < 240 deg = -0.5 - j(sqrt(3)/2) */
@@ -87,6 +74,44 @@ static inline le_status_t le_eval_sym_comp(const le_instruction_t* inst, uint8_t
     /* I2 = (A + alpha2*B + alpha*C) / 3 */
     le_complex_t sum2 = le_c_add(sc->phase_a, le_c_add(le_c_mul(alpha2, sc->phase_b), le_c_mul(alpha, sc->phase_c)));
     sc->seq_2 = le_c_scale(sum2, 1.0f / 3.0f);
+}
+
+/** @brief Symmetrical components of any three phasors (block function LE_FUNC_SYM_COMP). */
+static inline le_status_t le_eval_relay_sym_comp(const le_block_desc_t* desc, const uint16_t* args,
+                                                 le_process_image_t* img)
+{
+    if (desc->in_count < 3 || desc->out_count < 3) return LE_ERR_OUT_OF_BOUNDS;
+    le_symcomp_state_t* sc = (le_symcomp_state_t*)le_process_image_kind_state(img, LE_BLK_SYMCOMP, desc->reserved);
+    if (!sc) return LE_ERR_OUT_OF_BOUNDS;
+    sc->phase_a = le_pi_get_complex_fast(img, args[0]);
+    sc->phase_b = le_pi_get_complex_fast(img, args[1]);
+    sc->phase_c = le_pi_get_complex_fast(img, args[2]);
+    le_symcomp_calculate(sc);
+    le_pi_set_complex_fast(img, args[3], sc->seq_0);
+    le_pi_set_complex_fast(img, args[4], sc->seq_1);
+    le_pi_set_complex_fast(img, args[5], sc->seq_2);
+    return LE_OK;
+}
+
+/** @brief Instruction LE_OP_SYM_COMP: reads three PHASOR_1P states in a row, and writes |I1|.
+ *  The compiler uses the block function instead, which takes any phasor. */
+static inline le_status_t le_eval_sym_comp(const le_instruction_t* inst, uint8_t mod,
+                                          le_process_image_t* img)
+{
+    (void)mod;
+    uint16_t sc_idx = inst->modifier & 0x07;
+    uint16_t base_p = (inst->in_a != LE_ADDR_UNUSED) ? (inst->in_a & 0xFF) : 0;
+
+    le_symcomp_state_t* sc = (le_symcomp_state_t*)le_process_image_kind_state(img, LE_BLK_SYMCOMP, sc_idx);
+    if (!sc) return LE_ERR_OUT_OF_BOUNDS;
+    le_phasor_state_t* pa = (le_phasor_state_t*)le_process_image_kind_state(img, LE_BLK_PHASOR, base_p);
+    le_phasor_state_t* pb = (le_phasor_state_t*)le_process_image_kind_state(img, LE_BLK_PHASOR, base_p + 1);
+    le_phasor_state_t* pc = (le_phasor_state_t*)le_process_image_kind_state(img, LE_BLK_PHASOR, base_p + 2);
+    sc->phase_a = pa ? pa->phasor : le_c_make(0, 0);
+    sc->phase_b = pb ? pb->phasor : le_c_make(0, 0);
+    sc->phase_c = pc ? pc->phasor : le_c_make(0, 0);
+
+    le_symcomp_calculate(sc);
 
     /* Write positive sequence magnitude to out */
     le_pi_set_float_fast(img, inst->out, le_c_mag(sc->seq_1));

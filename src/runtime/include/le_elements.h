@@ -169,7 +169,7 @@ typedef struct {
     le_complex_t phase_a;   /**< Phase A input phasor. */
     le_complex_t phase_b;   /**< Phase B input phasor. */
     le_complex_t phase_c;   /**< Phase C input phasor. */
-    le_complex_t seq_0;     /**< Zero sequence component (3*I0). */
+    le_complex_t seq_0;     /**< Zero sequence component (I0). */
     le_complex_t seq_1;     /**< Positive sequence component (I1). */
     le_complex_t seq_2;     /**< Negative sequence component (I2). */
 } le_symcomp_state_t;

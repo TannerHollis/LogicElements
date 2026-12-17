@@ -2058,28 +2058,8 @@ int CompilerCore::compile_ex(const std::string& circuit_json_str,
         return 0;
     };
 
-    std::vector<std::string> eval_order;
-    std::vector<std::string> fast_node_list;
-    std::vector<std::string> med_node_list;
-    std::vector<std::string> slow_node_list;
-    if (options.enable_multi_rate) {
-        for (const std::string& name : orig_eval_order) {
-            int r = get_node_rate(name);
-            if (r == 2) slow_node_list.push_back(name);
-            else if (r == 1) med_node_list.push_back(name);
-            else fast_node_list.push_back(name);
-        }
-        eval_order.reserve(orig_eval_order.size());
-        eval_order.insert(eval_order.end(), fast_node_list.begin(), fast_node_list.end());
-        eval_order.insert(eval_order.end(), med_node_list.begin(), med_node_list.end());
-        eval_order.insert(eval_order.end(), slow_node_list.begin(), slow_node_list.end());
-    } else {
-        eval_order = orig_eval_order;
-    }
-
     uint16_t rate_fast_count = 0;
     uint16_t rate_med_count = 0;
-    int current_rate_domain = 0;
 
     // Populate folded constants into element_outputs
     for (const auto& [node_name, opt_node] : opt_nodes) {
@@ -2146,6 +2126,11 @@ int CompilerCore::compile_ex(const std::string& circuit_json_str,
                 auto it_eff = tag_effective_source.find(actual_src);
                 if (it_eff != tag_effective_source.end()) actual_src = it_eff->second;
                 ref_counts[actual_src]++;
+                /* A group reads the results of another one in later scans too. This extra
+                 * reference is never consumed, so the register isn't reused. */
+                if (options.enable_multi_rate && get_node_rate(actual_src) != get_node_rate(node_name)) {
+                    ref_counts[actual_src]++;
+                }
             }
         }
     }
@@ -2269,23 +2254,22 @@ int CompilerCore::compile_ex(const std::string& circuit_json_str,
         return (it != element_outputs.end()) ? it->second : default_addr;
     };
 
-    for (const std::string& name : eval_order) {
+    /* Multi-rate: instructions are generated in the order of the data flow, so that every
+     * element finds its sources, and are then sorted by rate group. Between scans, a group
+     * finds the last results of the others in their registers. */
+    std::vector<uint8_t> instruction_rate;
+    int current_rate = 0;
+
+    for (const std::string& name : orig_eval_order) {
         if (options.enable_multi_rate) {
-            int node_rate = get_node_rate(name);
-            if (current_rate_domain == 0 && node_rate > 0) {
-                rate_fast_count = static_cast<uint16_t>(instructions.size());
-                current_rate_domain = node_rate;
-            }
-            if (current_rate_domain == 1 && node_rate == 2) {
-                rate_med_count = static_cast<uint16_t>(instructions.size()) - rate_fast_count;
-                current_rate_domain = 2;
-            }
+            instruction_rate.resize(instructions.size(), static_cast<uint8_t>(current_rate));
+            current_rate = std::clamp(get_node_rate(name), 0, 2);
+            m_reg_alloc.set_temp_group(current_rate);
         }
 
         auto it_opt = opt_nodes.find(name);
         if (it_opt == opt_nodes.end()) continue;
         const auto& opt_node = it_opt->second;
-        m_reg_alloc.set_dedicated(recorded_elements.count(name) != 0);
 
         // Skip dead nodes (DCE, constant folded, folded NOTs, CSE duplicates)
         // and direct destination eliminated outputs/registers
@@ -2555,7 +2539,7 @@ int CompilerCore::compile_ex(const std::string& circuit_json_str,
         else if (type == "PHASOR_1P" || type == "LE_PHASOR_1P" || type == "LE_1P_WINDING") { opcode = LE_OP_BLOCK; uses_protection = true; }
         else if (type == "PHASOR_3P" || type == "LE_PHASOR_3P") { opcode = LE_OP_BLOCK; uses_protection = true; }
         else if (type == "FREQ_EST" || type == "LE_FREQ_EST" || type == "FREQ_TRACKER" || type == "LE_FREQ_TRACKER" || type == "ANSI_81" || type == "LE_ANSI_81") { opcode = LE_OP_BLOCK; uses_protection = true; }
-        else if (type == "SYM_COMP" || type == "LE_SYM_COMP") { opcode = LE_OP_SYM_COMP; uses_protection = true;
+        else if (type == "SYM_COMP" || type == "LE_SYM_COMP") { opcode = LE_OP_BLOCK; uses_protection = true;
             if (state_descs.find(LE_BLK_SYMCOMP) == state_descs.end()) state_descs[LE_BLK_SYMCOMP] = 1; }
         else if (type == "DIST_21" || type == "LE_DIST_21") { opcode = LE_OP_DIST_21; uses_protection = true;
             if (state_descs.find(LE_BLK_21) == state_descs.end()) state_descs[LE_BLK_21] = 1; }
@@ -2891,6 +2875,40 @@ if (type == "PHASE_COMP" || type == "TRANSFORM_33" || type == "TCOMP" || type ==
             }
             push_block(LE_FUNC_PHASE_COMP, args, static_cast<uint8_t>(n_in), 3,
                        static_cast<uint8_t>(state_instances[LE_BLK_PHASE_COMP].size() - 1));
+            continue;
+        }
+
+        if (type == "SYM_COMP" || type == "LE_SYM_COMP") {
+            /* Symmetrical components: three complex phasors in -> zero, positive, and
+             * negative sequence out, as complex phasors. The main output is the
+             * positive sequence. */
+            std::vector<uint16_t> args;
+            for (const auto& ports : {std::vector<std::string>{"a", "phase_a", "ia", "in_a", "ca", "input_0"},
+                                      std::vector<std::string>{"b", "phase_b", "ib", "in_b", "cb", "input_1"},
+                                      std::vector<std::string>{"c", "phase_c", "ic", "in_c", "cc", "input_2"}}) {
+                std::string src = find_port(ports);
+                args.push_back(block_src_addr(src, LE_CONST_ZERO_C));
+                consume_input(src);
+            }
+
+            le_symcomp_state_t sc{};
+            append_state(LE_BLK_SYMCOMP, &sc, sizeof(sc));
+
+            for (int k = 0; k < 3; k++) {
+                int t = -1;
+                uint16_t o = acquire_temp_complex(t);
+                std::string n = std::to_string(k);
+                for (const char* p : {"seq_", "i", "s"}) element_outputs_port[name][p + n] = o;
+                element_outputs_port[name][k == 0 ? "zero" : k == 1 ? "positive" : "negative"] = o;
+                if (k == 1) {
+                    node_temp_idx[name] = t;
+                    node_temp_type[name] = TempType::Complex;
+                    element_outputs[name] = o;
+                }
+                args.push_back(o);
+            }
+            push_block(LE_FUNC_SYM_COMP, args, 3, 3,
+                       static_cast<uint8_t>(state_instances[LE_BLK_SYMCOMP].size() - 1));
             continue;
         }
 
@@ -3798,12 +3816,17 @@ if (type == "FREQ_EST" || type == "LE_FREQ_EST" || type == "FREQ_TRACKER" || typ
     }
 
     if (options.enable_multi_rate) {
-        if (current_rate_domain == 0) {
-            rate_fast_count = static_cast<uint16_t>(instructions.size());
-            rate_med_count = 0;
-        } else if (current_rate_domain == 1) {
-            rate_med_count = static_cast<uint16_t>(instructions.size()) - rate_fast_count;
+        instruction_rate.resize(instructions.size(), static_cast<uint8_t>(current_rate));
+        std::vector<le_instruction_t> sorted;
+        sorted.reserve(instructions.size());
+        for (uint8_t rate = 0; rate <= 2; rate++) {
+            for (size_t i = 0; i < instructions.size(); i++) {
+                if (instruction_rate[i] == rate) sorted.push_back(instructions[i]);
+            }
+            if (rate == 0) rate_fast_count = static_cast<uint16_t>(sorted.size());
+            if (rate == 1) rate_med_count = static_cast<uint16_t>(sorted.size() - rate_fast_count);
         }
+        instructions = std::move(sorted);
     }
 
     if (!recorder.assign(element_outputs, element_outputs_port)) {
@@ -3944,6 +3967,7 @@ if (type == "FREQ_EST" || type == "LE_FREQ_EST" || type == "FREQ_TRACKER" || typ
                     case LE_FUNC_DIFF_87:   return 2u + 4u * (uint32_t)bc.in_count;         /* N phasor sum */
                     case LE_FUNC_DIST_21:   return 10;
                     case LE_FUNC_PHASE_COMP: return 18;
+                    case LE_FUNC_SYM_COMP:  return 18;
                     case LE_FUNC_OVERCURRENT_51: return 8;                 /* phasor mag + integrate */
                     default: return 4;      /* custom node / future builtin */
                 }

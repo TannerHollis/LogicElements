@@ -6,7 +6,7 @@ A controller that is late is wrong. Filters and relays also depend on *when* eac
 >
 > - How to calculate the time budget of a circuit.
 > - What happens when a scan comes late.
-> - What multi-rate execution does, and why to be careful with it.
+> - What multi-rate execution does, and what changes with it.
 
 <a id="budget"></a>
 
@@ -76,11 +76,12 @@ A scan at any other time then returns status -9, and doesn't run. The script `ch
 on time: 0 0  1 us late: -9
 ```
 
-This is strict on purpose: the time that you pass has to be the time when the scan was *due*, and not the time when your code got around to it. The function `le_vm_run_scan` does this for you. It waits for the next due time, and runs one scan.
+This is strict on purpose: the time that you pass has to be the time when the scan was *due*, and not the time when your code got around to it. There are two ways to call scans that are accepted:
 
-> **Important:** Don't combine the enforced rate with `le_vm_scan_due`. That function already stores the new due time, so the scan after it looks a period too early, and every scan fails with -9. Use either the [main loop with `le_vm_scan_due`](08-scan-cycle.md#loop), or the enforced rate with `le_vm_run_scan`.
+- **Wait for the due time.** `le_vm_run_scan` waits for the next due time, and runs one scan.
+- **Ask whether a scan is due.** In the [main loop with `le_vm_scan_due`](08-scan-cycle.md#loop), the scan may start a little late, because the loop was busy with something else. It's accepted if it starts before the next one is due. A scan that comes later returns -9, because at least one period was missed.
 
-After a scan that was skipped, all later ones fail too, because they're no longer one period after the last good one. Treat -9 as a fault: turn the outputs off, and call `le_vm_set_enforce_fixed_rate` again to start over.
+Without `le_vm_scan_due`, all scans after a skipped one fail too, because they're no longer one period after the last good one. Treat -9 as a fault: turn the outputs off, and call `le_vm_set_enforce_fixed_rate` again to start over.
 
 <a id="multi-rate"></a>
 
@@ -92,25 +93,26 @@ Not everything needs the full rate. With the option `-m`, the compiler sorts ins
 
 Gates and relays are fast, filters and timers are medium, and totalizers, counters, and bus transfers are slow. You can set the divisors with `--med-div` and `--slow-div`, and move an element with the property `"rate"`.
 
-> **Caution:** Don't use `-m` in this version without checking every value. The script adds up a flow of 2.0 per second for 10 s, once normally and once with `-m`. The correct total is 20:
->
-> ```
-> 2.0 per second for 10 s, every scan: 19.998
-> 2.0 per second for 10 s, multi-rate: 0.000
-> ```
+The script adds up a flow of 2.0 per second for 10 s, once normally and once with `-m` and a divisor of 100. Both come close to 20:
 
-Two problems come together here:
+```output
+2.0 per second for 10 s, every scan: 19.998
+2.0 per second for 10 s, multi-rate: 19.800
+```
 
-- **Order.** The compiler puts all fast instructions before the slow ones. The output is fast and its source is slow, so the output no longer finds its source, and is connected to the constant 0. The disassembly shows `MOVE_F 0.0f -> %AOUT[0]`.
-- **Time.** The slow totalizer still calculates with the period of a fast scan. With a divisor of 100, it reaches only a hundredth of the total, 0.198.
+Neither of them is exactly 20, because the totalizer starts to count with its second run. That costs one period: $2.0 \cdot 9.999 = 19.998$ for a period of 1 ms, and $2.0 \cdot 9.9 = 19.8$ for a period of 100 ms.
 
-Without `-m`, the total is 19.998 and not 20, because the totalizer starts to count with the second scan. $2.0 \cdot 9.999 = 19.998$.
+Three things are different from a program with one rate:
+
+- **Time.** A medium or slow element gets the time since its own last run, and not the time of one scan. Settings *per scan*, such as the slope of a `RATE_LIMITER`, count its own runs.
+- **Order.** The fast group runs first. A fast element that reads a slow one gets the result of the last time that the slow group ran.
+- **The first scan.** The slow results don't exist yet, so a fast element reads 0 for them. If a comparison on such a value sets a latch, check the first scan.
 
 ## What to remember
 
 - The estimate is 1.5 times the cycles times the time per cycle. Check it against a measurement on your board.
 - Set `scan_rate_hz`, so that both the compiler and the board check the budget.
-- Turn on the enforced rate for circuits with phasors and relays, and run the scans with `le_vm_run_scan`.
-- Leave multi-rate execution off.
+- Turn on the enforced rate for circuits with phasors and relays, and check the status of every scan.
+- With multi-rate execution, a fast element sees the last result of a slow one.
 
 Next, [Timers, filters, and control](11-timers-and-control.md) uses the scan to work with time.

@@ -46,10 +46,10 @@ The five suites cover the following:
 
 | Suite | Checks | What it covers |
 | --- | ---: | --- |
-| `CRuntimeTests` | 1196 | Every instruction, loading, storage, packets, and the virtual machine |
-| `CompilerTests` | 103 | Compiling circuits, the optimizer, HDL blocks, and error messages |
+| `CRuntimeTests` | 1210 | Every instruction, loading, storage, packets, and the virtual machine |
+| `CompilerTests` | 112 | Compiling circuits, the optimizer, HDL blocks, and error messages |
 | `HostCommsTests` | 5 | Packets on the side of the computer |
-| `EventRecorderTests` | 2404 | Recording signals, from the circuit to the rows that the computer reads |
+| `EventRecorderTests` | 2423 | Recording signals, from the circuit to the rows that the computer reads |
 | `ElementAssemblyTests` | 83 | One circuit for each element, and the instruction that it has to give |
 
 All of them passed on Windows when this chapter was written. [Test coverage](../TEST_COVERAGE.md) has more detail, with slightly older numbers. The tests run on a computer with a simulated board. None of them tests a port, a real clock, or real flash memory.

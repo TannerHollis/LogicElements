@@ -10,6 +10,8 @@
 #include <string.h>
 #include <ctype.h>
 
+extern volatile uint16_t g_last_exec_pc; /* le_opcodes.c */
+
 le_status_t le_vm_init(le_vm_t* vm)
 {
     if (!vm) return LE_ERR_NULL_PTR;
@@ -29,6 +31,12 @@ le_status_t le_vm_load_program(le_vm_t* vm, const le_instruction_t* instructions
 
     vm->instructions = instructions;
     vm->instruction_count = count;
+    /* The initial values belong to the previous program. The loader sets the new ones. */
+    vm->init_regs = NULL;
+    vm->init_regs_len = 0;
+    vm->init_state = NULL;
+    vm->init_state_len = 0;
+    vm->regs_len = 0;
     return LE_OK;
 }
 
@@ -41,19 +49,44 @@ le_status_t le_vm_load_blocks(le_vm_t* vm, const le_block_desc_t* blocks, uint16
     return LE_OK;
 }
 
+/**
+ * @brief Runs the instructions [first, end) of one rate group, if the group is due.
+ *
+ * The group runs in every div-th scan, so for its elements div periods have passed
+ * since their last call. Integrators and filters get that time as their scan time.
+ */
+static le_status_t le_vm_run_group(le_vm_t* vm, uint16_t first, uint16_t end, uint16_t div, uint32_t now_ms)
+{
+    if (first >= end || div == 0 || (vm->cycle_count % div) != 0) return LE_OK;
+
+    float dt = le_rt_scan_dt();
+    if (div > 1) le_rt_set_scan_dt(dt * (float)div);
+    le_status_t status = le_exec_program(vm->instructions + first, (uint16_t)(end - first),
+                                         &vm->image, now_ms, vm->blocks, vm->block_count);
+    if (div > 1) le_rt_set_scan_dt(dt);
+    if (first > 0) g_last_exec_pc = (uint16_t)(g_last_exec_pc + first); /* diagnostics count from the program start */
+    return status;
+}
+
 le_status_t le_vm_step_us(le_vm_t* vm, uint32_t now_us)
 {
     if (!vm) return LE_ERR_NULL_PTR;
 
     /* Fixed-rate cadence enforcement: every scan must land EXACTLY one period
      * after the previous one. Any skip/retry is a host bug (silent drift would
-     * corrupt DSP/phasing/timing-dependent logic). */
+     * corrupt DSP/phasing/timing-dependent logic).
+     * le_vm_scan_due has already moved last_scan_us to the boundary of the scan it
+     * announced. That scan may start late, but not after its period is over. */
+    bool granted = (vm->scan_granted != 0);
+    vm->scan_granted = 0;
     if (vm->enforce_fixed_rate && vm->scan_period_us > 0) {
-        if (vm->last_scan_us != 0 && now_us != vm->last_scan_us + vm->scan_period_us) {
+        bool on_time = granted ? ((uint32_t)(now_us - vm->last_scan_us) < vm->scan_period_us)
+                               : (vm->last_scan_us == 0 || now_us == vm->last_scan_us + vm->scan_period_us);
+        if (!on_time) {
             vm->last_step_status = LE_ERR_SCAN_JITTER;
             return LE_ERR_SCAN_JITTER;
         }
-        vm->last_scan_us = now_us;
+        if (!granted) vm->last_scan_us = now_us;
     }
 
     uint32_t now_ms = now_us / 1000u;
@@ -85,24 +118,19 @@ le_status_t le_vm_step_us(le_vm_t* vm, uint32_t now_us)
         return LE_OK;
     }
 
-    /* Multi-rate domain prescaling (Phase 4.2): partition instruction budget */
-    uint16_t exec_count = vm->instruction_count;
+    /* Multi-rate domain prescaling (Phase 4.2): each group has its own divisor. */
+    le_status_t status;
     if (vm->rate_fast_count > 0 && vm->rate_fast_count < vm->instruction_count) {
-        bool run_slow = (vm->rate_slow_div > 0) && ((vm->cycle_count % vm->rate_slow_div) == 0);
-        bool run_med  = (vm->rate_med_div > 0)  && ((vm->cycle_count % vm->rate_med_div) == 0);
-        if (run_slow) {
-            exec_count = vm->instruction_count;
-        } else if (run_med) {
-            exec_count = vm->rate_fast_count + vm->rate_med_count;
-            if (exec_count > vm->instruction_count) exec_count = vm->instruction_count;
-        } else {
-            exec_count = vm->rate_fast_count;
-        }
+        uint16_t med_end = (uint16_t)(vm->rate_fast_count + vm->rate_med_count);
+        if (med_end > vm->instruction_count) med_end = vm->instruction_count;
+        status = le_vm_run_group(vm, 0, vm->rate_fast_count, 1, now_ms);
+        if (status == LE_OK) status = le_vm_run_group(vm, vm->rate_fast_count, med_end, vm->rate_med_div, now_ms);
+        if (status == LE_OK) status = le_vm_run_group(vm, med_end, vm->instruction_count, vm->rate_slow_div, now_ms);
+    } else {
+        status = le_exec_program(vm->instructions, vm->instruction_count,
+                                 &vm->image, now_ms,
+                                 vm->blocks, vm->block_count);
     }
-
-    le_status_t status = le_exec_program(vm->instructions, exec_count,
-                                         &vm->image, now_ms,
-                                         vm->blocks, vm->block_count);
     vm->last_step_status = status;
     if (status != LE_OK) {
         return status;
@@ -138,6 +166,7 @@ le_status_t le_vm_set_scan_period_us(le_vm_t* vm, uint32_t period_us)
     if (!vm) return LE_ERR_NULL_PTR;
     vm->scan_period_us = period_us;
     vm->last_scan_us = 0;
+    vm->scan_granted = 0;
     le_rt_set_scan_dt((period_us > 0) ? ((float)period_us / 1000000.0f) : LE_DEFAULT_SCAN_DT_SEC);
     return LE_OK;
 }
@@ -168,12 +197,14 @@ bool le_vm_scan_due(le_vm_t* vm, uint32_t now_us)
 
     if (vm->last_scan_us == 0) {
         vm->last_scan_us = now_us;
+        vm->scan_granted = 1;
         return true;
     }
 
     uint32_t next = vm->last_scan_us + vm->scan_period_us;
     if ((int32_t)(now_us - next) >= 0) {
         vm->last_scan_us = next;
+        vm->scan_granted = 1;
         return true;
     }
 
@@ -185,6 +216,7 @@ void le_vm_set_enforce_fixed_rate(le_vm_t* vm, bool enable)
     if (!vm) return;
     vm->enforce_fixed_rate = enable ? 1 : 0;
     vm->last_scan_us = 0;
+    vm->scan_granted = 0;
 }
 
 le_status_t le_vm_run_scan(le_vm_t* vm)
@@ -215,20 +247,29 @@ void le_vm_stop(le_vm_t* vm)
 void le_vm_reset(le_vm_t* vm)
 {
     if (!vm) return;
-    /* Clear the shared RAM workspace (register arena + any bound state slice),
-     * the process image descriptor, and the runtime state tables. */
+    /* Clear the shared RAM workspace: register arena + state slice. */
     memset(vm->ram_workspace, 0, sizeof(vm->ram_workspace));
-    le_process_image_init(&vm->image);
-    le_rt_reset(); /* zeroes bound slice (if any) + clears kind bases */
+    if (vm->regs_len > 0) {
+        /* The program stays loaded, so its memory layout stays too. Only the values start over. */
+        if (vm->init_regs) memcpy(vm->ram_workspace, vm->init_regs, vm->init_regs_len);
+        if (vm->init_state) memcpy(vm->ram_workspace + vm->regs_len, vm->init_state, vm->init_state_len);
 #if LE_ENABLE_EVENT_REC
-    le_event_rec_clear(&vm->event_rec); /* its samples were in the workspace */
+        le_event_rec_restart(&vm->event_rec);
 #endif
+    } else {
+        le_process_image_init(&vm->image);
+        le_rt_reset(); /* zeroes bound slice (if any) + clears kind bases */
+#if LE_ENABLE_EVENT_REC
+        le_event_rec_clear(&vm->event_rec);
+#endif
+    }
     vm->cycle_count = 0;
     vm->pulse_count = 0;
     for (uint8_t i = 0; i < LE_MAX_PULSES; i++) {
         vm->pulses[i].active = false;
     }
     vm->last_scan_us = 0;
+    vm->scan_granted = 0;
     vm->observed_worst_us = 0;
     vm->scan_overruns = 0;
 }

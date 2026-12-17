@@ -617,12 +617,51 @@ static void test_program_without_recorder()
     CHECK(b.step());
 }
 
-static void test_reset_stops_recording()
+static void test_reset_waits_for_a_new_trigger()
 {
     Bench b;
-    REQUIRE(b.compile(wire(R"({"trigger":"IN0","levels":[{"length":4,"registers":["IN0"]}]})")) && b.load());
+    REQUIRE(b.compile(wire(R"({"trigger":"IN0","levels":[{"length":4,"pre_trigger":1,"registers":["IN0"]}]})")) && b.load());
+    auto pulse = [&] {
+        b.input(0, false);
+        b.step();
+        b.step();
+        b.input(0, true);
+        for (int i = 0; i < 6; i++) b.step();
+    };
+    pulse();
+    const uint32_t first = b.status().record_id;
+    CHECK(first != 0);
     le_vm_reset(&b.vm);
-    CHECK(b.status().level_count == 0);
+    CHECK(b.status().state == LE_EVENT_REC_ARMED && b.status().sample_count == 0);
+    b.input(0, true); /* on right after the reset, which is no edge */
+    b.step();
+    CHECK(b.status().state == LE_EVENT_REC_ARMED);
+    pulse();
+    Record rec;
+    REQUIRE(download(b, 0, rec));
+    CHECK(rec.status.record_id == first + 1);
+    CHECK(rec.rows.size() == 4 && rec.rows[0][0] == 0 && rec.rows[1][0] == 1);
+}
+
+static void test_swap_starts_the_new_recorder()
+{
+    Bench b;
+    REQUIRE(b.compile(wire(R"({"trigger":"IN0","levels":[{"length":40,"registers":["IN0"]}]})")) && b.load());
+    for (int i = 0; i < 10; i++) b.step();
+    const std::vector<uint8_t> running = b.program; /* the old program must stay in memory */
+    REQUIRE(le_loader_load(&b.vm, running.data(), running.size()) == LE_OK);
+    le_vm_start(&b.vm);
+    REQUIRE(b.compile(wire(R"({"trigger":"IN1","levels":[{"length":4,"pre_trigger":0,"registers":["IN1","OUT0"]}]})")));
+    REQUIRE(le_loader_swap_online(&b.vm, b.program.data(), b.program.size()) == LE_OK);
+    CHECK(b.status().trigger_address == LE_ADDR_MAKE_DIN(1) && b.status().capacity == 4);
+    b.input(0, true);
+    b.input(1, false);
+    b.step();
+    b.input(1, true);
+    for (int i = 0; i < 5; i++) b.step();
+    Record rec;
+    REQUIRE(download(b, 0, rec));
+    CHECK((rec.rows[0] == std::vector<double>{1.0, 1.0}));
 }
 
 static void test_clock()
@@ -696,7 +735,8 @@ int main()
     test_board_limits();
     test_damaged_settings_are_refused();
     test_program_without_recorder();
-    test_reset_stops_recording();
+    test_reset_waits_for_a_new_trigger();
+    test_swap_starts_the_new_recorder();
     test_clock();
     test_complex_channel();
 #endif

@@ -35,9 +35,7 @@ The following problems were all seen in a run.
 | `%IN3` in the `address` of a pin is ignored, and so is `%OUT3` | Write `%I3` and `%Q3` | [Chapter 4](04-circuits-and-elements.md#addresses) |
 | The property `alpha` of `LPF` and `DERIVATIVE` has no effect | Connect a constant to the port `alpha` | [Chapter 11](11-timers-and-control.md#filters) |
 | `PID` doesn't know the ports `sp` and `pv` in the way that older documents describe | Connect the setpoint to `a`, and the measured value to `b` | [Chapter 11](11-timers-and-control.md#pid) |
-| `SYM_COMP` compiles, but writes its result to a wrong place. The scan stops with status -6. | Build the components from `CADD` and `CMUL` | [Elements](A-elements.md#phasors) |
 | The port `out` of `PHASOR_3P` gives phase C | Use `phasor_a`, `phasor_b`, and `phasor_c` | [Elements](A-elements.md#phasors) |
-| With `-m`, an output can lose its source, and a `TOTALIZER` counts too slowly | Don't use `-m` | [Chapter 10](10-timing.md#multi-rate) |
 | A custom node with a number below 128 runs a built-in function. The profile for the STM32F401 has such numbers. | Use 128 to 255 | [Chapter 16](16-custom-nodes.md#describe) |
 | A register with `retentive` but without `id` isn't kept | Write the name as `name` and as `id` | [Chapter 14](14-storage-and-swaps.md#retained) |
 
@@ -45,12 +43,9 @@ The following problems were all seen in a run.
 
 ## Problems in the runtime
 
-The following problems were seen in a run:
+The following problem was seen in a run:
 
-- **A swap keeps the old settings.** Presets, gains, pickups, and constants of the new program are overwritten with the old ones. Select the slot instead, with the machine stopped. [Chapter 14](14-storage-and-swaps.md#takes-over) has the measurements.
-- **Reset breaks the program.** After `reset`, every scan fails with status -6, until you select the slot again. [Chapter 15](15-communicate.md#reset) shows it.
 - **Force is a single write.** The program or the port overwrites the value in the next scan. See [chapter 8](08-scan-cycle.md#force).
-- **The enforced rate and `le_vm_scan_due` don't work together.** Every scan fails with status -9. Use `le_vm_run_scan`, as in [chapter 10](10-timing.md#late).
 
 The following ones come from reading the code, and weren't tried:
 
@@ -114,7 +109,7 @@ The serial port has no password. Whoever reaches it controls the machine. [Chapt
 ## What to remember
 
 - Read the listing. This finds most of the problems of the compiler.
-- To change a setting, select a new program. Don't swap it in.
+- A swap finds timers and registers by their number. Keep them in order, or select the new program instead.
 - Nothing here was tested on a real board, so your own tests count.
 
 This was the last chapter. The appendixes are for looking things up, starting with the [elements](A-elements.md).

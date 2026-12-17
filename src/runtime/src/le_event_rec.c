@@ -299,6 +299,18 @@ void le_event_rec_clear(le_event_rec_t* rec)
     rec->last_record_id = last_record_id;
 }
 
+void le_event_rec_restart(le_event_rec_t* rec)
+{
+    if (!rec) return;
+    for (uint8_t i = 0; i < rec->active_levels; i++) {
+        le_event_rec_level_t* lvl = &rec->levels[i];
+        memset(&lvl->state, 0, sizeof(lvl->state));
+        lvl->record_id = 0;
+        lvl->trigger_seen = 0; /* a trigger that is on after the reset is no edge */
+    }
+    rec->is_dirty = false;
+}
+
 uint32_t le_event_rec_pool_bytes(const le_event_rec_cfg_t* cfg)
 {
     uint32_t total = 0;
