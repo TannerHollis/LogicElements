@@ -1,4 +1,5 @@
 #include "le_compiler_core.h"
+#include "le_event_recorder.h"
 #include "le_formula.h"
 #include "le_disasm_core.h"
 #include "le_optimizer.h"
@@ -317,7 +318,7 @@ bool CompilerCore::parse_register_addr(const std::string& in, uint16_t* out)
     std::string rest = s.substr(j);
 
     auto all_digits = [](const std::string& t) -> bool {
-        if (t.empty()) return false;
+        if (t.empty() || t.size() > 9) return false; /* more digits don't fit in an int */
         for (char c : t) if (c < '0' || c > '9') return false;
         return true;
     };
@@ -1090,6 +1091,8 @@ bool CompilerCore::validate_board_limits(
     bool uses_serial_bus,
     bool uses_dsp,
     size_t total_bin_size,
+    bool uses_event_recorder,
+    uint32_t record_bytes,
     std::vector<std::string>& out_errors)
 {
     bool board_valid = true;
@@ -1102,6 +1105,10 @@ bool CompilerCore::validate_board_limits(
         if (has_nvmd) {
             board_valid = false;
             out_errors.push_back("Version Compatibility Error: Dynamic NVRAM manifest is not supported when targeting container version " + std::to_string(board.effective_target_version) + " (introduced in v13).");
+        }
+        if (uses_event_recorder) {
+            board_valid = false;
+            out_errors.push_back("Version Compatibility Error: The event recorder is not supported when targeting container version " + std::to_string(board.effective_target_version) + " (introduced in v13).");
         }
     }
 
@@ -1223,12 +1230,13 @@ bool CompilerCore::validate_board_limits(
             total_state_bytes += (int)sz * sit->second;
         }
 
-        uint32_t total_ram_needed = arena_bytes + static_cast<uint32_t>(total_state_bytes);
+        uint32_t total_ram_needed = arena_bytes + static_cast<uint32_t>(total_state_bytes) + record_bytes;
         if (total_ram_needed > static_cast<uint32_t>(workspace_bytes)) {
             board_valid = false;
             out_errors.push_back("Board Validation Error: Circuit requires " + std::to_string(total_ram_needed) +
                 " bytes of RAM (" + std::to_string(arena_bytes) + " bytes packed registers + " +
-                std::to_string(total_state_bytes) + " bytes element state), but target board '" + dev_name +
+                std::to_string(total_state_bytes) + " bytes element state" +
+                (record_bytes > 0 ? " + " + std::to_string(record_bytes) + " bytes event recorder samples" : "") + "), but target board '" + dev_name +
                 "' has a " + std::to_string(workspace_bytes) + "-byte RAM workspace.");
         }
 
@@ -1257,6 +1265,11 @@ bool CompilerCore::validate_board_limits(
                 std::to_string(config_slots) + " slots + " + std::to_string(nvmd.ser_bytes) + " bytes SER log + " +
                 std::to_string(nvmd.event_bytes) + " bytes Event Recorder), but target board '" + dev_name +
                 "' only supports " + std::to_string(total_nvram_avail) + " bytes.");
+        }
+
+        if (uses_event_recorder && !features.get("event_recorder").as_bool(true)) {
+            board_valid = false;
+            out_errors.push_back("Board Validation Error: Circuit uses the event recorder, but target board '" + dev_name + "' doesn't support it.");
         }
 
         bool prot_enabled = features.get("protection").as_bool(true);
@@ -1487,6 +1500,16 @@ int CompilerCore::compile_ex(const std::string& circuit_json_str,
         return -1;
     }
 
+    // Find the signals to record while the HDL blocks still have their outputs. This adds temporary
+    // nets that lead nowhere, so it has to come after the check.
+    EventRecorderPlan recorder;
+    if (!recorder.prepare(circuit_doc, alias_to_addr)) {
+        out_result->success = 0;
+        out_result->error_message = (char*)std::malloc(recorder.error().size() + 1);
+        std::strcpy(out_result->error_message, recorder.error().c_str());
+        return -1;
+    }
+
     // Expand any CODE_BLOCK elements before compiling
     CodeBlockResult cb_result = CodeBlockExpander::expand(circuit_doc, &resolved_board_props);
     if (!cb_result.success) {
@@ -1495,6 +1518,15 @@ int CompilerCore::compile_ex(const std::string& circuit_json_str,
         std::strcpy(out_result->error_message, cb_result.error_message.c_str());
         return -1;
     }
+
+    if (!recorder.locate(circuit_doc)) {
+        out_result->success = 0;
+        out_result->error_message = (char*)std::malloc(recorder.error().size() + 1);
+        std::strcpy(out_result->error_message, recorder.error().c_str());
+        return -1;
+    }
+    std::set<std::string> recorded_elements;
+    for (const auto& kv : recorder.pinned()) recorded_elements.insert(kv.first);
 
     const auto& elements = circuit_doc.get("elements").as_array();
     const auto& nets = circuit_doc.get("nets").as_array();
@@ -1747,6 +1779,11 @@ int CompilerCore::compile_ex(const std::string& circuit_json_str,
         }
     }
 
+    // Some outputs only get a register when something uses them, and recording counts
+    for (const auto& [element, ports] : recorder.pinned()) {
+        used_output_ports[element].insert(ports.begin(), ports.end());
+    }
+
     // Map TAG senders and receivers
     std::map<std::string, std::string> tag_source_node;
     for (const auto& el : elements) {
@@ -1777,6 +1814,7 @@ int CompilerCore::compile_ex(const std::string& circuit_json_str,
     std::vector<std::string> warning_list;
     warning_list.insert(warning_list.end(), cb_result.warnings.begin(), cb_result.warnings.end());
     warning_list.insert(warning_list.end(), oscillator_warnings.begin(), oscillator_warnings.end());
+    warning_list.insert(warning_list.end(), recorder.warnings().begin(), recorder.warnings().end());
 
     for (const auto& el : elements) {
         if (!el.is_object()) continue;
@@ -1798,7 +1836,7 @@ int CompilerCore::compile_ex(const std::string& circuit_json_str,
 
     // Step 3: Run Compiler Optimizer (Passes: DCE, Constant Folding, Inversion Folding, CSE, Direct Destination)
     Optimizer optimizer(options);
-    optimizer.build_ir(elements, nets, alias_to_addr, custom_nodes, feedback_state_nodes);
+    optimizer.build_ir(elements, nets, alias_to_addr, custom_nodes, feedback_state_nodes, recorded_elements);
     OptimizationStats stats = optimizer.run_passes();
 
     const auto& opt_nodes = optimizer.get_nodes();
@@ -1920,6 +1958,9 @@ int CompilerCore::compile_ex(const std::string& circuit_json_str,
             }
         }
     }
+
+    // One more user that never finishes: a recorded signal keeps its register until the end of the scan
+    for (const std::string& element : recorded_elements) ref_counts[element]++;
 
     auto consume_input = [&](const std::string& src) {
         if (src.empty()) return;
@@ -3615,6 +3656,13 @@ if (type == "FREQ_EST" || type == "LE_FREQ_EST" || type == "FREQ_TRACKER" || typ
         instructions = std::move(sorted);
     }
 
+    if (!recorder.assign(element_outputs, element_outputs_port)) {
+        out_result->success = 0;
+        out_result->error_message = (char*)std::malloc(recorder.error().size() + 1);
+        std::strcpy(out_result->error_message, recorder.error().c_str());
+        return -1;
+    }
+
     // Step 5: Pack Binary Payload
     size_t payload_bytes = instructions.size() * sizeof(le_instruction_t);
     std::vector<uint8_t> payload_vec(payload_bytes);
@@ -3758,6 +3806,7 @@ if (type == "FREQ_EST" || type == "LE_FREQ_EST" || type == "FREQ_TRACKER" || typ
     for (const le_instruction_t& inst : instructions) {
         abstract_cycles += cost_of_instruction(inst);
     }
+    abstract_cycles += recorder.abstract_cycles();
     const uint16_t TIMING_SAFETY_MARGIN_PCT = 150; /* 1.5x worst-case safety */
 
     /* Timing descriptor appended after the alias table. */
@@ -3875,6 +3924,13 @@ if (type == "FREQ_EST" || type == "LE_FREQ_EST" || type == "FREQ_TRACKER" || typ
     header.reserved = 0;
     header.crc32 = crc;
 
+    if (!recorder.check_pins(header)) {
+        out_result->success = 0;
+        out_result->error_message = (char*)std::malloc(recorder.error().size() + 1);
+        std::strcpy(out_result->error_message, recorder.error().c_str());
+        return -1;
+    }
+
     size_t total_bin_size = sizeof(le_header_t) + total_payload;
     std::vector<uint8_t> full_bin(total_bin_size);
     std::memcpy(full_bin.data(), &header, sizeof(le_header_t));
@@ -3946,7 +4002,9 @@ if (type == "FREQ_EST" || type == "LE_FREQ_EST" || type == "FREQ_TRACKER" || typ
         std::vector<uint8_t> bprp_chunk = serialize_bprp(resolved_board_props_list);
         const uint8_t* pbprp = !bprp_chunk.empty() ? bprp_chunk.data() : nullptr;
         size_t pbprp_size = bprp_chunk.size();
-        size_t max_chunked = total_bin_size + primg_size + pbprp_size + 4096;
+        std::vector<uint8_t> evrc_chunk;
+        if (recorder.active()) evrc_chunk = recorder.serialize();
+        size_t max_chunked = total_bin_size + primg_size + pbprp_size + evrc_chunk.size() + 4096;
         std::vector<uint8_t> chunked_bin(max_chunked);
         size_t chunked_size = 0;
         le_rate_desc_t rate_desc;
@@ -3961,6 +4019,10 @@ if (type == "FREQ_EST" || type == "LE_FREQ_EST" || type == "FREQ_TRACKER" || typ
                                                            primg, primg_size,
                                                            pbprp, pbprp_size,
                                                            chunked_bin.data(), max_chunked, &chunked_size);
+        if (cst == LE_OK && !evrc_chunk.empty()) {
+            cst = le_loader_append_chunk(chunked_bin.data(), &chunked_size, max_chunked,
+                                         LE_CHUNK_TAG_EVRC, evrc_chunk.data(), evrc_chunk.size());
+        }
         if (cst == LE_OK) {
             le_container_header_t* cont = reinterpret_cast<le_container_header_t*>(chunked_bin.data());
             if (cont->version != effective_target_version) {
@@ -3989,7 +4051,7 @@ if (type == "FREQ_EST" || type == "LE_FREQ_EST" || type == "FREQ_TRACKER" || typ
         aout_map.size(), max_aout_idx,
         total_bool_regs, total_float_regs, total_int_regs, total_complex_regs,
         state_descs, uses_protection, uses_serial_bus, uses_dsp,
-        total_bin_size, validation_errors);
+        total_bin_size, recorder.active(), recorder.sample_bytes(), validation_errors);
 
     /* Fixed-rate achievability (circuit-owned scan rate): the estimated worst-case
      * scan (compiler cost x board ns/cycle x safety margin) must fit inside the

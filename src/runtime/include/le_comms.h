@@ -64,6 +64,25 @@ extern "C" {
  *  Device ACKs with the slot index on success, or NACKs if the slot is invalid
  *  or fails to load. */
 #define LE_CMD_SELECT_SLOT      0x15
+/** @brief Query a level of the event recorder. Payload: [index: u8], from 0. */
+#define LE_CMD_GET_EVENT_STATUS 0x50
+/** @brief Read part of a completed record.
+ *  Payload: [index: u8] [record_id: u32] [offset: u32].
+ *  NACKs once that record was replaced, so parts of two records never mix. */
+#define LE_CMD_READ_EVENT       0x51
+/** @brief Drop a completed record and wait for the next trigger.
+ *  Payload: [index: u8], or LE_EVENT_ALL_LEVELS. */
+#define LE_CMD_ARM_EVENT        0x52
+/** @brief Response to LE_CMD_GET_EVENT_STATUS: @ref le_event_rec_status_t. */
+#define LE_CMD_EVENT_STATUS     0xD0
+/** @brief Response to LE_CMD_READ_EVENT: [index: u8] [record_id: u32] [offset: u32] [data].
+ *  Without data, the offset is at the end of the record. */
+#define LE_CMD_EVENT_DATA       0xD1
+
+/** @brief Level index that stands for every level in LE_CMD_ARM_EVENT. */
+#define LE_EVENT_ALL_LEVELS     0xFF
+/** @brief Bytes in front of the data in LE_CMD_EVENT_DATA, and the size of LE_CMD_READ_EVENT. */
+#define LE_EVENT_DATA_HEADER    9
 
 /* ========================================================================== */
 /* Hardware feature flags                                                     */
@@ -85,6 +104,8 @@ extern "C" {
 #define LE_CAP_DSP              (1U << 6)
 /** @brief Indicates hardware Floating-Point Unit (FPU) is present and enabled. */
 #define LE_CAP_FPU              (1U << 7)
+/** @brief Indicates the board records waveforms and answers the LE_CMD_*_EVENT* commands. */
+#define LE_CAP_EVENT_REC        (1U << 8)
 
 #pragma pack(push, 1)
 /**

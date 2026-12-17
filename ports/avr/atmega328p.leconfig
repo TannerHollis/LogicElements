@@ -15,6 +15,7 @@
     "complex": true,
     "analog": true,
     "dsp": true,
+    "event_recorder": false,
     "serial_bus": true,
     "i2c_devices": 1,
     "spi_devices": 1

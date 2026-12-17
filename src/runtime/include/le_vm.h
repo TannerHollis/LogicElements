@@ -8,6 +8,7 @@
 
 #include "le_types.h"
 #include "le_process_image.h"
+#include "le_event_rec.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -74,6 +75,10 @@ typedef struct {
     const uint8_t*            init_state;        /**< Initial state image (SIMG chunk). */
     uint32_t                  init_state_len;    /**< Bytes at init_state. */
     uint32_t                  regs_len;          /**< Bytes of the register arena (0 = no program loaded by the loader). */
+
+#if LE_ENABLE_EVENT_REC
+    le_event_rec_t            event_rec;         /**< Waveform recorder. Its samples live at the end of ram_workspace. */
+#endif
 } le_vm_t;
 
 /**
@@ -166,7 +171,8 @@ void le_vm_stop(le_vm_t* vm);
  *
  * Copies the initial register and state images of the program back, so that
  * constants, presets, and gains are there for the next scan. Outputs go off,
- * timers and counters start over, and pending pulses end. The scan rate and the
+ * timers and counters start over, and pending pulses end. The event recorder drops its
+ * records and waits for the next trigger. The scan rate and the
  * running flag stay as they are. Retained registers get their initial values too.
  *
  * Without a program from the loader, all registers and states are unbound.

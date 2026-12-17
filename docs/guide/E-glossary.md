@@ -49,8 +49,10 @@ The numbers come from a standard list of protection functions. The following one
 | PID | Controller with a proportional, an integral, and a derivative part | [11](11-timers-and-control.md#pid) |
 | PLC | Programmable logic controller | [2](02-at-a-glance.md) |
 | Port | The code for one board. Also one input or output of an element. | [13](13-port-a-board.md), [4](04-circuits-and-elements.md) |
+| Pre-trigger | Samples in a record from before the trigger | [15](15-communicate.md#records) |
 | Process image | Table with the values of all signals | [8](08-scan-cycle.md#image) |
 | Program | The compiled circuit, a `.lebin` file | [9](09-program-file.md) |
+| Record | Values of signals from many scans around a trigger | [15](15-communicate.md#records) |
 | Register | Place for a value. In an HDL block, a variable that lasts over scans. | [8](08-scan-cycle.md#regions), [5](05-hdl-blocks.md#registers) |
 | Restraint current | Sum of the sizes of all currents into a zone | [12](12-protection.md#differential) |
 | Retained | Kept when the power goes off | [14](14-storage-and-swaps.md#retained) |

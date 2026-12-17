@@ -641,6 +641,7 @@ std::string disassemble_binary(const uint8_t* bin_data, size_t bin_len, int user
     const le_rate_desc_t* p_rate = nullptr;
     const uint8_t* p_sign = nullptr;
     uint32_t sign_len = 0;
+    le_event_rec_cfg_t recorder{};
 
     if (magic == LE_BIN_MAGIC) {
         le_chunked_view_t view;
@@ -669,6 +670,7 @@ std::string disassemble_binary(const uint8_t* bin_data, size_t bin_len, int user
         p_rate = view.rate;
         p_sign = view.sign;
         sign_len = view.sign_len;
+        if (view.evrc) le_event_rec_parse_chunk(view.evrc, (size_t)view.evrc_len, &recorder);
         if (view.blck && view.blck_bytes > 0) {
             size_t boff = 0;
             const uint8_t* bptr = (const uint8_t*)view.blck;
@@ -744,6 +746,19 @@ std::string disassemble_binary(const uint8_t* bin_data, size_t bin_len, int user
         out << "Execution Rates:     Fast: " << p_rate->rate_fast_count << " insts (1x)  Medium: "
             << p_rate->rate_med_count << " insts (" << p_rate->rate_med_div << "x div)  Slow: "
             << slow_count << " insts (" << p_rate->rate_slow_div << "x div)\n";
+    }
+
+    for (int i = 0; i < recorder.active_levels; i++) {
+        const le_event_level_cfg_t& lvl = recorder.levels[i];
+        auto address = [&](uint16_t a) { return format_address(a, user_bool_count, user_float_count, user_int_count); };
+        static const char* const edges[] = { "", "rising", "falling", "both" };
+        out << "Event Recorder:      Level " << (int)lvl.level_id << ": " << lvl.capacity << " samples ("
+            << lvl.pre_trigger << " before the trigger), 1 every " << lvl.rate_div << " scan(s), "
+            << le_event_rec_calc_level_bytes(&lvl) << " bytes of RAM\n"
+            << "                     Trigger: " << address(lvl.trigger_address) << " " << edges[lvl.trigger_edge & 3]
+            << "  Signals:";
+        for (int c = 0; c < lvl.channel_count; c++) out << " " << address(lvl.channels[c]);
+        out << "\n";
     }
 
     if (p_sign && sign_len >= 64) {

@@ -286,7 +286,8 @@ allowing several independent programs to be stored and switched live.
 `le_nvram` provides persistent storage for:
 1. **Retentive process-image registers** (`%B`, `%I`, `%F`, `%C`), dynamically partitioned and isolated per configuration slot so program setpoints never collide.
 2. **Sequence of Events (SER)** transition logs with microsecond timestamps.
-3. **Event Recorder (Oscillography)** waveform fault captures.
+3. **Event Recorder (Oscillography)** waveform fault captures, for firmware that sets the recorder up itself. Records that a circuit configures stay in the RAM workspace.
+
 The loaded `.lebin` circuit designates required retentive registers, SER depth, and oscillography records. The runtime validates that these fit within `LE_NVRAM_TOTAL_BYTES` and dynamically writes offsets into the NVRAM manifest at boot. Supports direct byte-addressable NVRAM (FRAM, EEPROM, battery SRAM) or plain Flash via a built-in log-structured wear-leveling journal.
 
 ---
@@ -357,7 +358,7 @@ See [PORTS.md](PORTS.md) and [PLATFORM_GUIDE.md](PLATFORM_GUIDE.md) for porting.
 
 ## Testing
 
-The repository ships four automated test suites (see root `CMakeLists.txt`):
+The repository ships five automated test suites (see root `CMakeLists.txt`):
 
 | Suite | Coverage |
 | :--- | :--- |
@@ -365,3 +366,4 @@ The repository ships four automated test suites (see root `CMakeLists.txt`):
 | `test_compiler` | Compilation, optimizer passes, multi-output selection, state-image binding, workspace-backed timer execution. |
 | `test_element_assembly` | One fixture per element -> compile + parse disassembly for the exact opcode (see [ELEMENT_FIXTURES.md](ELEMENT_FIXTURES.md)). |
 | `test_host_comms` | Host-side packet framing, command dispatch, capabilities parsing, and UART transport layer. |
+| `test_event_recorder` | The event recorder from the circuit file to the downloaded rows: kept signals, triggers, memory limits, and the serial protocol. |

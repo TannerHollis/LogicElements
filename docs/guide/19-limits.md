@@ -65,10 +65,12 @@ The following limits belong to the concept, and the defaults can be changed in `
 | Points of `LUT_1D` | 16 |
 | Samples per period of a phasor | 64 |
 | Pulses at the same time | 8 |
+| [Records of signals](15-communicate.md#records) | 4 at the same time, with up to 16 signals each |
 
 Other limits can't be changed with a setting:
 
 - All numbers are 32-bit. A floating-point value has about seven digits. A `TOTALIZER` that has reached a large sum no longer notices small additions.
+- Records of signals are in RAM only, and are lost with the power.
 - There is one program, and one scan rate. There are no tasks with priorities.
 - There are no subroutines, and no loops that depend on data.
 - The virtual machine has no protection against electromagnetic interference, and no redundancy.

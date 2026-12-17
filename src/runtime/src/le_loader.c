@@ -157,6 +157,10 @@ le_status_t le_loader_parse_chunks(const uint8_t* buffer, size_t size, le_chunke
                 out_view->bprp = payload;
                 out_view->bprp_len = chk->length;
                 break;
+            case LE_CHUNK_TAG_EVRC:
+                out_view->evrc = payload;
+                out_view->evrc_len = chk->length;
+                break;
 #if LE_ENABLE_CRYPTO
             case LE_CHUNK_TAG_SIGN:
                 out_view->sign = payload;
@@ -223,6 +227,18 @@ le_status_t le_loader_validate_signed(const uint8_t* buffer, size_t size,
             return LE_ERR_CAPACITY;
         }
 
+#if LE_ENABLE_EVENT_REC
+        if (view.evrc) {
+            le_event_rec_cfg_t rec_cfg;
+            le_status_t rec_status = le_event_rec_parse_chunk(view.evrc, view.evrc_len, &rec_cfg);
+            if (rec_status != LE_OK) return rec_status;
+            uint32_t used = (uint32_t)le_process_image_regs_len(header) + (uint32_t)header->state_img_len;
+            if (used + le_event_rec_pool_bytes(&rec_cfg) > (uint32_t)LE_RAM_WORKSPACE_BYTES) {
+                return LE_ERR_CAPACITY;
+            }
+        }
+#endif
+
         if (out_header) {
             memcpy(out_header, header, sizeof(le_header_t));
         }
@@ -262,6 +278,10 @@ le_status_t le_loader_load_signed(le_vm_t* vm, const uint8_t* buffer, size_t siz
 
     const le_header_t* header = view.head;
 
+#if LE_ENABLE_EVENT_REC
+    le_event_rec_clear(&vm->event_rec); /* the new program reuses the memory of its samples */
+#endif
+
     status = le_vm_load_program(vm, view.inst, header->instruction_count);
     if (status != LE_OK) return status;
 
@@ -285,7 +305,24 @@ le_status_t le_loader_load_signed(le_vm_t* vm, const uint8_t* buffer, size_t siz
         vm->init_regs_len = (uint32_t)copy_len;
     }
 
-    le_rt_bind((uint8_t*)vm->ram_workspace + regs_len, LE_RAM_WORKSPACE_BYTES - regs_len);
+    uint32_t record_bytes = 0;
+#if LE_ENABLE_EVENT_REC
+    if (view.evrc) {
+        /* Records go at the end of the workspace, behind the element state */
+        le_event_rec_cfg_t rec_cfg;
+        status = le_event_rec_parse_chunk(view.evrc, view.evrc_len, &rec_cfg);
+        if (status != LE_OK) return status;
+        record_bytes = le_event_rec_pool_bytes(&rec_cfg);
+        if (record_bytes > LE_RAM_WORKSPACE_BYTES - regs_len) return LE_ERR_CAPACITY;
+        uint32_t last_record_id = vm->event_rec.last_record_id;
+        le_event_rec_init(&vm->event_rec, &rec_cfg,
+                          (uint8_t*)vm->ram_workspace + LE_RAM_WORKSPACE_BYTES - record_bytes,
+                          record_bytes, LE_EVENT_REC_NO_NVRAM);
+        vm->event_rec.last_record_id = last_record_id;
+    }
+#endif
+
+    le_rt_bind((uint8_t*)vm->ram_workspace + regs_len, LE_RAM_WORKSPACE_BYTES - regs_len - record_bytes);
     le_rt_reset();
     if (header->state_img_len > 0 && view.simg) {
         if ((uint32_t)header->state_img_len > le_rt_workspace_bytes()) {
@@ -420,6 +457,10 @@ le_status_t le_loader_load_micro(le_vm_t* vm, const uint8_t* buffer, size_t size
     }
 
     if (!head || !inst) return LE_ERR_INVALID_HEADER;
+
+#if LE_ENABLE_EVENT_REC
+    le_event_rec_clear(&vm->event_rec); /* this loader doesn't support recording */
+#endif
 
     le_status_t status = le_vm_load_program(vm, inst, head->instruction_count);
     if (status != LE_OK) return status;
@@ -573,6 +614,32 @@ le_status_t le_loader_convert_to_chunked_all(const uint8_t* flat_bin, size_t fla
     cont->header_crc32 = le_crc32((const uint8_t*)cont, sizeof(le_container_header_t));
 
     *out_size = write_off;
+    return LE_OK;
+}
+
+le_status_t le_loader_append_chunk(uint8_t* container, size_t* size, size_t max_size,
+                                   uint32_t tag, const uint8_t* payload, size_t payload_len)
+{
+    if (!container || !size || (!payload && payload_len > 0)) return LE_ERR_NULL_PTR;
+    if (*size < sizeof(le_container_header_t)) return LE_ERR_OUT_OF_BOUNDS;
+    le_container_header_t* cont = (le_container_header_t*)container;
+    if (cont->magic != LE_BIN_MAGIC_V2) return LE_ERR_INVALID_MAGIC;
+    size_t needed = *size + sizeof(le_chunk_header_t) + payload_len;
+    if (needed > max_size) return LE_ERR_OUT_OF_BOUNDS;
+
+    le_chunk_header_t chk;
+    chk.tag = tag;
+    chk.length = (uint32_t)payload_len;
+    chk.crc32 = le_crc32(payload, payload_len);
+    chk.flags = 0;
+    memcpy(container + *size, &chk, sizeof(chk));
+    if (payload_len > 0) memcpy(container + *size + sizeof(chk), payload, payload_len);
+
+    cont->chunk_count++;
+    cont->total_size = (uint32_t)needed;
+    cont->header_crc32 = 0;
+    cont->header_crc32 = le_crc32((const uint8_t*)cont, sizeof(le_container_header_t));
+    *size = needed;
     return LE_OK;
 }
 

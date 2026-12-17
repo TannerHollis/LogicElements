@@ -56,6 +56,7 @@ const ElementNames NAMES[] = {
     {"COMPLEXREGISTER", "", "", "value real imag", "", true, Inputs::Any},
     {"CONSTANT", "", "", "", "value"},
     {"TAG", "", "", "", "direction tag_name", true, Inputs::Any},
+    {"EVENT_REC_TRIG", "trig,trigger," LE_IN_A, "", "target_level", "trigger_edge"},
 
     {"AND OR XOR NAND NOR", "", "", "", "", true, Inputs::Gate},
     {"MOVE MOVE_I MOVE_F MOVE_C NOT NEG NEG_I WORD_NOT ABS SQRT SIN COS TAN ASIN ACOS ATAN EXP LOG LOG10", LE_IN_A, ""},
@@ -309,6 +310,8 @@ bool CompilerCore::check_circuit(JsonValue& circuit_doc, const std::map<std::str
                 type = "TAG";
             } else if (type == "LE_CONSTANT") {
                 type = "CONSTANT";
+            } else if (type == "LE_EVENT_REC_TRIG") {
+                type = "EVENT_REC_TRIG";
             } else if (type == "PHASOR_1P_SELF_SYNC") {
                 type = "PHASOR_1P";
                 el["self_sync"] = JsonValue(1.0);
@@ -319,6 +322,7 @@ bool CompilerCore::check_circuit(JsonValue& circuit_doc, const std::map<std::str
             if (!names) {
                 std::vector<std::string> known = ElementRegistry::type_names();
                 known.push_back("CONSTANT");
+                known.push_back("EVENT_REC_TRIG");
                 known.push_back("HDL_BLOCK");
                 for (const auto& cn : custom_nodes) known.push_back(cn.first);
                 const std::string h = hint(raw_type, known);

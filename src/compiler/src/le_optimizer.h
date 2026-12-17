@@ -108,7 +108,8 @@ public:
         const std::vector<JsonValue>& nets,
         const std::map<std::string, std::string>& alias_to_addr,
         const std::map<std::string, CustomNodeInfo>& custom_nodes,
-        const std::set<std::string>& feedback_state_nodes = {}
+        const std::set<std::string>& feedback_state_nodes = {},
+        const std::set<std::string>& kept_nodes = {}
     );
 
     /**

@@ -92,7 +92,7 @@ The first four regions are copies of the pins, and [your circuit says which pin 
 
 ### Memory
 
-The process image shares its memory with the state of timers and filters. This block is called the *workspace*. With the default settings, the workspace has 2048 bytes. If a program needs more, the loader refuses it with status -5.
+The process image shares its memory with the state of timers and filters. This block is called the *workspace*. [Records of signals](15-communicate.md#records) are at its end. With the default settings, the workspace has 2048 bytes. If a program needs more, the loader refuses it with status -5.
 
 Boolean values take one bit each. An access to an address outside its region stops the scan with status -6.
 

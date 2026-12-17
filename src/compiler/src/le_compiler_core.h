@@ -320,6 +320,8 @@ public:
         bool uses_serial_bus,
         bool uses_dsp,
         size_t total_bin_size,
+        bool uses_event_recorder,
+        uint32_t record_bytes,
         std::vector<std::string>& out_errors
     );
 

@@ -31,6 +31,21 @@ LogicElements provides a low-overhead binary framing protocol:
 | `0x40` | `LE_CMD_FORCE_IO` | Force digital input/output high/low for testing |
 | `0x41` | `LE_CMD_PULSE` | Pulse a register for a duration — payload `[addr:u16][duration_ms:u32]` |
 | `0x42` | `LE_CMD_GET_TIMING` | Query VM execution timing metrics (measured scan duration, max duration, cycle count) |
+| `0x50` | `LE_CMD_GET_EVENT_STATUS` | Query a level of the event recorder — payload `[index:u8]` |
+| `0xD0` | `LE_CMD_EVENT_STATUS` | State of the level and layout of its record (`le_event_rec_status_t`, 80 bytes) |
+| `0x51` | `LE_CMD_READ_EVENT` | Read part of a completed record — payload `[index:u8][record_id:u32][offset:u32]` |
+| `0xD1` | `LE_CMD_EVENT_DATA` | The same 9 bytes, followed by up to 119 bytes of the record |
+| `0x52` | `LE_CMD_ARM_EVENT` | Drop a completed record and wait for the next trigger — payload `[index:u8]`, `0xFF` for all levels |
+
+### Reading an event record
+
+A board that can record sets `LE_CAP_EVENT_REC` in its feature flags. Other firmware answers these commands with NACK `0xFF`.
+
+1. Send `LE_CMD_GET_EVENT_STATUS` for index 0. `level_count` tells how many levels the program has.
+2. When `state` is 3 (complete), read `sample_count` × `row_bytes` bytes with `LE_CMD_READ_EVENT`, starting at offset 0. Use the `record_id` from the status. The board answers with NACK once another record has replaced that one, so a download never mixes two records.
+3. Send `LE_CMD_ARM_EVENT`. Until then the board keeps the record and ignores further triggers.
+
+Rows come oldest first. Each one starts with the board time in microseconds (`uint64_t`), followed by the channels without padding: 1 byte for a digital signal, `int32_t` for an integer register, two `float` values for a complex register, and one `float` for anything else. `trigger_row` is the first row at or after the trigger. The host library does all of this in `le_host_event_status`, `le_host_event_read`, `le_host_event_value`, and `le_host_event_arm`.
 
 During runtime slack time, calling `le_comms_cli_pump(&comms, &cli, hal)` automatically extracts packets with `0xAA` sync headers and routes them through the binary packet parser while forwarding human keystrokes to the interactive CLI.
 

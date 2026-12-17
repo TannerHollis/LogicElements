@@ -33,7 +33,8 @@ void Optimizer::build_ir(const std::vector<JsonValue>& elements,
                          const std::vector<JsonValue>& nets,
                          const std::map<std::string, std::string>& alias_to_addr,
                          const std::map<std::string, CustomNodeInfo>& custom_nodes,
-                         const std::set<std::string>& feedback_state_nodes)
+                         const std::set<std::string>& feedback_state_nodes,
+                         const std::set<std::string>& kept_nodes)
 {
     m_nodes.clear();
     m_execution_order.clear();
@@ -56,6 +57,7 @@ void Optimizer::build_ir(const std::vector<JsonValue>& elements,
             node.is_feedback_state = true;
         }
         node.is_hdl_reg = el.get("hdl_reg").as_bool(false);
+        if (kept_nodes.count(name)) node.is_root = true;
 
         // Classify roots and stateful elements using central ElementRegistry
         std::string tag_dir = (type.find("TAG") != std::string::npos) ? to_lower(el.get("direction").as_string()) : "";

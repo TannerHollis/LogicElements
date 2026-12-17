@@ -62,6 +62,7 @@ set(LE_COMPILER_SOURCES
     src/compiler/src/le_code_block.cpp
     src/compiler/src/le_optimizer.cpp
     src/compiler/src/le_compiler_core.cpp
+    src/compiler/src/le_event_recorder.cpp
     src/compiler/src/le_disasm_core.cpp
     src/compiler/src/le_compiler_c_api.cpp
 )
@@ -182,6 +183,16 @@ target_include_directories(test_host_comms PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/src/runtime/include
 )
 add_test(NAME HostCommsTests COMMAND test_host_comms)
+
+# Event recorder tests, from the circuit file to the downloaded record
+add_executable(test_event_recorder tests/test_event_recorder.cpp)
+target_link_libraries(test_event_recorder PRIVATE le_host_comms le_compiler LogicElements)
+target_include_directories(test_event_recorder PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/cli/comms/include
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/compiler/include
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/runtime/include
+)
+add_test(NAME EventRecorderTests COMMAND test_event_recorder)
 
 # Compiler C++ unit tests
 add_executable(test_compiler tests/test_compiler.cpp)

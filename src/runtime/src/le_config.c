@@ -481,9 +481,14 @@ void le_config_stream_profile_json(le_json_write_fn write_fn, void* user_data)
     write_fn("    \"complex\": false,\n", user_data);
 #endif
 #if LE_ENABLE_DSP
-    write_fn("    \"dsp\": true\n", user_data);
+    write_fn("    \"dsp\": true,\n", user_data);
 #else
-    write_fn("    \"dsp\": false\n", user_data);
+    write_fn("    \"dsp\": false,\n", user_data);
+#endif
+#if LE_ENABLE_EVENT_REC
+    write_fn("    \"event_recorder\": true\n", user_data);
+#else
+    write_fn("    \"event_recorder\": false\n", user_data);
 #endif
     write_fn("  },\n", user_data);
 

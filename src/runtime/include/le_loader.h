@@ -183,6 +183,20 @@ le_status_t le_loader_convert_to_chunked_all(const uint8_t* flat_bin, size_t fla
                                              uint8_t* out_buf, size_t max_out_size, size_t* out_size);
 
 /**
+ * @brief Adds a chunk to the end of a chunked container. Do this before signing it.
+ *
+ * @param container Container to extend in place.
+ * @param size Size of the container in bytes. Receives the new size.
+ * @param max_size Capacity of @p container.
+ * @param tag Chunk tag, such as LE_CHUNK_TAG_EVRC.
+ * @param payload Chunk contents.
+ * @param payload_len Size of @p payload in bytes.
+ * @return Returns @ref LE_OK on success, or an error code from @ref le_status_t.
+ */
+le_status_t le_loader_append_chunk(uint8_t* container, size_t* size, size_t max_size,
+                                   uint32_t tag, const uint8_t* payload, size_t payload_len);
+
+/**
  * @brief Signs an extensible chunked container (LEB2) by appending a "SIGN" chunk (Phase 4.4).
  *
  * @param in_container Pointer to input container buffer (must be LEB2 format).
