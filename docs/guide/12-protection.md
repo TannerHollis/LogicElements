@@ -169,13 +169,6 @@ Two properties handle faults that are so close that the voltage collapses. Below
 
 > **Limitation:** An element measures one voltage and one current. For a real line with three phases, you need the right combination of voltage and current for each type of fault. You have to build these combinations yourself, from `CADD`, `CSUB`, and `CMUL`.
 
-<a id="ports"></a>
-
-## Connect phasors safely
-
-If you build a phasor with `RECT2COMPLEX`, connect its inputs as `a` and `b`. With `real` and `imag`, the optimizer can [merge two different phasors](07-optimizer.md#wrong-merges) into one. A differential element behind them then sees the same current twice, and a distance element sees an
-impedance of 1.
-
 ## What to remember
 
 - A phasor needs a whole number of samples per period, and an even scan rate. Its size is the peak.

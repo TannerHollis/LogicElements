@@ -107,4 +107,4 @@ To bring the runtime to your own hardware, start with [Port a board](docs/guide/
 LogicElements is available under the MIT license.
 
 > [!IMPORTANT]
-> LogicElements isn't a certified safety controller or protective relay, and the numbers in the guide come from a computer and not from a microcontroller. In this version, compile with `--no-cse`, because the optimizer can otherwise merge two different elements. Before a circuit controls something real, read [Limits and known problems](docs/guide/19-limits.md).
+> LogicElements isn't a certified safety controller or protective relay, and the numbers in the guide come from a computer and not from a microcontroller. Before a circuit controls something real, read [Limits and known problems](docs/guide/19-limits.md).

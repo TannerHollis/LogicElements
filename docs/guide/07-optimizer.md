@@ -1,12 +1,12 @@
 # The optimizer
 
-People draw circuits to be understood, and that costs instructions. The optimizer removes what the result doesn't need. This chapter shows what it does on a circuit that was drawn wastefully, and two cases in which it goes too far.
+People draw circuits to be understood, and that costs instructions. The optimizer removes what the result doesn't need. This chapter shows what it does on a circuit that was drawn wastefully, and how it tells duplicates from elements that only look alike.
 
 > **In this chapter:** You learn the following:
 >
 > - Which changes the optimizer makes.
 > - How to choose a level.
-> - When it merges elements that are different, and how to prevent that.
+> - When two elements count as the same.
 
 <a id="example"></a>
 
@@ -54,59 +54,47 @@ The optimizer goes over the circuit repeatedly until nothing changes, at most fi
 
 Elements with a memory, such as timers, latches, and filters, are never merged and never removed.
 
-<a id="wrong-merges"></a>
+<a id="duplicates"></a>
 
-## When it merges too much
+## What counts as a duplicate
 
-To find duplicates, the optimizer writes down a description of each element: its type, and what its inputs are connected to. Two elements with the same description count as the same.
+To find duplicates, the optimizer writes down a description of each element. Two elements with the same description give the same result, so one of them can go. The description has the following parts:
 
-The description only covers inputs with certain names: `a`, `b`, `c`, `in`, `sel`, and a few more. If you connect an input under another name, it's missing from the description. Then two elements with *different* inputs look the same, and one of them disappears.
+- The type of the element.
+- Every connected input: the name of its port, what it's connected to, and whether it's inverted.
+- Every property, such as `dataType`. Only names, comments, and positions in the drawing don't count.
 
-The script `ch07_merging.py` compiles six circuits with two elements each, and compares the outputs at three levels:
+The order of the inputs matters, except where it doesn't change the result. So `a + b` and `b + a` are duplicates, but `a - b` and `b - a` aren't.
+
+A port can have several names. For gates and arithmetic, `a` and `in_a` count as the same port. For block calls, such as `CLAMP` and `RECT2COMPLEX`, the names have to match. If they don't, the optimizer keeps both elements. That costs an instruction, but the result stays right.
+
+The script `ch07_merging.py` checks this with six circuits. Each one has two elements that look alike but differ in one input or setting. The script compares the outputs at three levels:
 
 ```output
 two outputs                            -O0     -O1     -O2
-sqrt(4) and sqrt(9), port x            2  3    2  3    2  2
+sqrt(4) and sqrt(9), port x            2  3    2  3    2  3
 sqrt(4) and sqrt(9), port in           2  3    2  3    2  3
-30 limited to 10 and to 20             10  20    10  20    10  10
+30 limited to 10 and to 20             10  20    10  20    10  20
 zones of 8 and 12 ohms, at 10 ohms     0  1    0  1    0  1
 51 pickups of 20 and 2 A, at 10 A      0  1    0  1    0  1
 87 pickups of 50 and 0.3, at 10 A      0  1    0  1    0  1
 ```
 
-Two of them go wrong at `-O2`. In the first line, the second square root gives 2 instead of 3, because its input is connected as `x`. In the third line, two `CLAMP` elements limit the same signal to 10 and to 20, and both end up with 10. For `CLAMP` there is no good name: the limits are only known as `min` and `max`.
+All levels agree in every line, so no pair was merged. The last three lines couldn't go wrong in any case: protection elements have a memory, so two zones or two pickups on the same phasors always stay separate.
 
-> **Important:** The compiler gives no sign of this. Until it's fixed, do one of the following:
->
-> - Compile with `--no-cse`. This turns off the pass that merges, and keeps the others.
-> - Connect inputs only as `a`, `b`, `c`, and `in`, and use at most one `CLAMP` per signal.
-
-The last three lines are good news. Protection elements have a memory, so two zones or two pickups on the same phasors stay separate.
-
-The following elements are at risk if you use the names in the table:
-
-| Element | Names that the merge doesn't see | Use instead |
-| --- | --- | --- |
-| `SQRT`, `SIN`, and other functions | `x` | `in` |
-| `RECT2COMPLEX` | `real`, `imag` | `a`, `b` |
-| `ATAN2`, `POW` | `x`, `y` | `a`, `b` |
-| `CLAMP` | `value`, `min`, `max` | `in`, and `--no-cse` |
-
-For `RECT2COMPLEX`, the effect is serious. Two phasors made from four inputs under the names `real` and `imag` become one, and a differential relay behind them then compares a current with itself.
-
-> **Try it:** `ATAN2` has a second problem. With inputs named `y` and `x`, it uses `x` as its first input and 0 as its second, at every level. Connect them as `a` for y and `b` for x, and compare the disassembly.
+> **Try it:** In the third circuit, connect `TEN` to the `max` of both `CLAMP` elements. Now they're duplicates. Compare the disassembly at `-O0` and `-O2`.
 
 ## Choose a level
 
 The levels differ little in size and speed, unless your circuit has many constants or inverters. The following advice covers most cases:
 
 - **To check a circuit**, compile with `-O0`. There is one instruction for each element, so you can compare the listing with your drawing.
-- **For use**, compile with `-O2 --no-cse`, and test the program that you ship and not the one from `-O0`.
+- **For use**, compile with `-O2`, and test the program that you ship and not the one from `-O0`. A few circuits [give a wrong result at `-O2`](19-limits.md#compiler).
 
 ## What to remember
 
 - The optimizer removes dead code, folds constants and inversions, merges duplicates, and writes directly to pins.
-- It recognizes duplicates by certain names of inputs. Other names can make two different elements look the same.
-- Use `a`, `b`, `c`, and `in`, and compile with `--no-cse` if you have more than one `CLAMP`.
+- Two elements are duplicates if their type, all their inputs, and all their properties match.
+- Elements with a memory are never merged.
 
 Next, [The scan cycle](08-scan-cycle.md) moves to the microcontroller, and runs the instructions.

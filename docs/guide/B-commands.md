@@ -30,7 +30,7 @@ The form is `le compile <circuit.json> [options]`.
 | `-c <file>` | Also write the program as a C array, to build into firmware |
 | `-d <file>` | Also write the listing |
 | `-O0`, `-O1`, `-O2`, `-Os` | [Level of optimization](07-optimizer.md). `-O2` is the default. |
-| `--no-cse` | Don't merge duplicates. Recommended in this version. |
+| `--no-cse` | Don't merge [duplicates](07-optimizer.md#duplicates) |
 | `--no-dce`, `--no-fold`, `--no-inversion`, `--no-direct-dest` | Turn off one other pass |
 | `-m`, `--med-div <n>`, `--slow-div <n>` | [Multi-rate execution](10-timing.md#multi-rate), with the divisors 48 and 480 by default |
 | `--sign <file.sk>` | Sign the program |

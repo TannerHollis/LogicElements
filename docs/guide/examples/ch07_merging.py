@@ -1,4 +1,4 @@
-"""Pairs of different elements that the default optimization level merges into one."""
+"""Pairs of elements that look alike but differ, so that no optimization level may merge them."""
 import cmath
 import math
 

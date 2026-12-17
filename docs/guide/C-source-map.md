@@ -15,7 +15,7 @@ The following table names the files to open for common changes, the most importa
 | A phasor or a relay | `src/runtime/src/le_eval_relay.h`, then `le_elements.h` | [12](12-protection.md) |
 | A new element | `le_opcode_defs.h`, then the other files in [chapter 17](17-build-test-extend.md#add-an-element) | [17](17-build-test-extend.md#add-an-element) |
 | Which names of ports an element knows | `src/compiler/src/le_compiler_core.cpp` | [4](04-circuits-and-elements.md) |
-| What counts as a duplicate | `pass_common_subexpression_elimination` in `src/compiler/src/le_optimizer.cpp` | [7](07-optimizer.md#wrong-merges) |
+| What counts as a duplicate | `expression_signature` in `src/compiler/src/le_optimizer.cpp` | [7](07-optimizer.md#duplicates) |
 | The language of HDL blocks | `src/compiler/src/le_cb_parser.h`, then `le_code_block.cpp` | [5](05-hdl-blocks.md) |
 | The estimated cost of an instruction | `cost_of_instruction` in `src/compiler/src/le_compiler_core.cpp` | [10](10-timing.md#budget) |
 | The program file | `src/runtime/include/le_binary.h`, then `le_loader.c` and `le_compiler_core.cpp` | [9](09-program-file.md) |

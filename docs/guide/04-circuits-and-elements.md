@@ -46,8 +46,8 @@ A net connects one output to one or more inputs. Both ends name an element and a
 
 Most inputs have several names. For example, the first input of a comparison can be `a`, `in`, or `x`.
 
-> **Important:** Use the names `a`, `b`, `c`, and `in` where an element offers them. The compiler accepts the other names, but its optimizer doesn't know all of them, and can then
-> [merge two different elements](07-optimizer.md#wrong-merges).
+> **Tip:** Use the same name for a port throughout a circuit. The result is the same with every name, but the optimizer can miss a
+> [duplicate](07-optimizer.md#duplicates) if two elements use different ones.
 
 ## Addresses
 

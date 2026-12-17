@@ -7,6 +7,9 @@
 #include "le_element_registry.h"
 #include <algorithm>
 #include <cctype>
+#include <initializer_list>
+#include <iomanip>
+#include <limits>
 #include <sstream>
 
 namespace LogicElements {
@@ -912,6 +915,122 @@ void Optimizer::pass_inversion_folding()
     update_consumer_lists();
 }
 
+/**
+ * Name of the operand that an input port feeds, so that "a" and "in_a" count as the same port.
+ * Only lists aliases that the instruction emitter treats alike for that opcode. Every other port
+ * keeps its own name, which can miss a merge but never joins two different elements.
+ */
+static std::string canonical_operand(uint8_t opcode, const std::string& port)
+{
+    auto is_one_of = [&](std::initializer_list<const char*> names) {
+        return std::find(names.begin(), names.end(), port) != names.end();
+    };
+
+    if (opcode == LE_OP_BLOCK) return port;
+    if (opcode == LE_OP_MUX) {
+        if (is_one_of({"a", "in_a", "in0", "input_0"})) return "a";
+        if (is_one_of({"b", "in_b", "in1", "input_1"})) return "b";
+        if (is_one_of({"sel", "select", "selector", "s", "in_sel"})) return "sel";
+        return port;
+    }
+
+    if (is_one_of({"a", "in_a", "in", "input", "input_0"})) return "a";
+    if (is_one_of({"b", "in_b", "input_1"})) return "b";
+    if (opcode == LE_OP_ATAN2_F && port == "y") return "a";
+    if (opcode == LE_OP_ATAN2_F && port == "x") return "b";
+    if (opcode == LE_OP_POW_F && port == "x") return "a";
+    if (opcode == LE_OP_POW_F && port == "y") return "b";
+    if ((opcode == LE_OP_FMA_F || opcode == LE_OP_FMS_F) &&
+        is_one_of({"c", "in_c", "in_2", "input_2", "acc", "addend"})) return "c";
+    return port;
+}
+
+/** Writes a property value without losing digits, so that close numbers stay different. */
+static void append_property_value(std::ostream& os, const JsonValue& value)
+{
+    if (value.is_number()) {
+        os << value.num_val;
+    } else if (value.is_array()) {
+        os << '[';
+        for (const auto& item : value.arr_val) { append_property_value(os, item); os << ','; }
+        os << ']';
+    } else if (value.is_object()) {
+        os << '{';
+        for (const auto& [key, item] : value.obj_val) {
+            os << std::quoted(key) << ':';
+            append_property_value(os, item);
+            os << ',';
+        }
+        os << '}';
+    } else {
+        os << value.dump();
+    }
+}
+
+/**
+ * Describes everything that decides the result of a node: operation, inputs, and properties.
+ * Two nodes with the same signature compute the same value, so one of them can go.
+ */
+static std::string expression_signature(const OptNode& node)
+{
+    // Every connected input: its name, and the element and output port that drive it
+    std::map<std::string, std::string> operands;
+    auto collect_operands = [&](bool canonical) {
+        operands.clear();
+        for (const auto& [port, src] : node.inputs) {
+            auto it_p = node.input_ports.find(port);
+            std::string src_port = (it_p != node.input_ports.end()) ? it_p->second : "";
+            std::ostringstream driver;
+            driver << std::quoted(src) << '.' << std::quoted(src_port);
+            operands[canonical ? canonical_operand(node.opcode, port) : port] = driver.str();
+        }
+        return operands.size() == node.inputs.size();
+    };
+
+    uint8_t modifier = node.modifier;
+    if (!collect_operands(true)) {
+        // Two ports feed one operand, and the emitter picks one of them: compare the names as they are
+        collect_operands(false);
+    } else {
+        bool is_commutative = (node.opcode == LE_OP_AND || node.opcode == LE_OP_OR ||
+                               node.opcode == LE_OP_XOR || node.opcode == LE_OP_NAND ||
+                               node.opcode == LE_OP_NOR || node.opcode == LE_OP_ADD_F ||
+                               node.opcode == LE_OP_MUL_F || node.opcode == LE_OP_ADD_I ||
+                               node.opcode == LE_OP_MUL_I || node.opcode == LE_OP_WORD_AND ||
+                               node.opcode == LE_OP_WORD_OR || node.opcode == LE_OP_WORD_XOR);
+        auto it_a = operands.find("a");
+        auto it_b = operands.find("b");
+        if (is_commutative && it_a != operands.end() && it_b != operands.end()) {
+            // An inversion belongs to its operand, so it has to move along: !x AND y is not !y AND x
+            if (modifier & LE_MOD_INVERT_A) it_a->second += '!';
+            if (modifier & LE_MOD_INVERT_B) it_b->second += '!';
+            modifier = static_cast<uint8_t>(modifier & ~(LE_MOD_INVERT_A | LE_MOD_INVERT_B));
+            if (it_a->second > it_b->second) std::swap(it_a->second, it_b->second);
+        }
+    }
+
+    std::ostringstream ss;
+    ss.precision(std::numeric_limits<double>::max_digits10);
+    ss << static_cast<int>(node.opcode) << ':' << static_cast<int>(modifier) << ':' << std::quoted(node.type);
+    for (const auto& [operand, src] : operands) {
+        ss << '|' << std::quoted(operand) << '=' << src;
+    }
+
+    // Every property counts, such as dataType and rate, except the ones that only describe the drawing.
+    // Leaving out an unknown property could merge different elements; keeping it only misses a merge.
+    static const std::set<std::string> ignored = {
+        "name", "type", "alias", "comment", "desc", "description", "label", "position", "x", "y"
+    };
+    if (node.raw_json.is_object()) {
+        for (const auto& [key, value] : node.raw_json.as_object()) {
+            if (ignored.count(key)) continue;
+            ss << '#' << std::quoted(key) << '=';
+            append_property_value(ss, value);
+        }
+    }
+    return ss.str();
+}
+
 void Optimizer::pass_common_subexpression_elimination()
 {
     update_consumer_lists();
@@ -925,44 +1044,7 @@ void Optimizer::pass_common_subexpression_elimination()
 
         if (node.opcode == LE_OP_NOP) continue;
 
-        auto find_input = [&](const std::vector<std::string>& ports) -> std::pair<std::string, std::string> {
-            for (const auto& p : ports) {
-                auto pit = node.inputs.find(p);
-                if (pit != node.inputs.end()) {
-                    auto it_p = node.input_ports.find(p);
-                    std::string sport = (it_p != node.input_ports.end()) ? it_p->second : "";
-                    return {pit->second, sport};
-                }
-            }
-            return {"", ""};
-        };
-
-        auto in0 = find_input({"a", "in_a", "in", "input", "input_0", "in0"});
-        auto in1 = find_input({"b", "in_b", "input_1", "in1"});
-        auto in_sel = find_input({"sel", "select", "selector", "s", "in_sel"});
-        auto in2 = find_input({"c", "in_c", "in_2", "input_2", "acc", "addend"});
-
-        std::string in0_str = in0.first.empty() ? "" : (in0.first + ":" + in0.second);
-        std::string in1_str = in1.first.empty() ? "" : (in1.first + ":" + in1.second);
-        std::string in_sel_str = in_sel.first.empty() ? "" : (in_sel.first + ":" + in_sel.second);
-        std::string in2_str = in2.first.empty() ? "" : (in2.first + ":" + in2.second);
-
-        // Commutative sorting
-        bool is_commutative = (node.opcode == LE_OP_AND || node.opcode == LE_OP_OR ||
-                               node.opcode == LE_OP_XOR || node.opcode == LE_OP_NAND ||
-                               node.opcode == LE_OP_NOR || node.opcode == LE_OP_ADD_F ||
-                               node.opcode == LE_OP_MUL_F || node.opcode == LE_OP_ADD_I ||
-                               node.opcode == LE_OP_MUL_I || node.opcode == LE_OP_WORD_AND ||
-                               node.opcode == LE_OP_WORD_OR || node.opcode == LE_OP_WORD_XOR);
-        if (is_commutative && in0_str > in1_str) {
-            std::swap(in0_str, in1_str);
-        }
-
-        std::ostringstream ss;
-        ss << static_cast<int>(node.opcode) << ":" << static_cast<int>(node.modifier)
-           << ":" << node.type
-           << ":" << in0_str << ":" << in1_str << ":" << in_sel_str << ":" << in2_str;
-        std::string sig = ss.str();
+        std::string sig = expression_signature(node);
 
         auto sit = signature_to_node.find(sig);
         if (sit != signature_to_node.end()) {

@@ -59,7 +59,7 @@ Compile with the profile of the board:
 
 ```powershell
 build/guide/tools/le.exe compile docs/guide/examples/feeder.json `
-    -b ports/stm32/stm32f401.leconfig -o build/feeder.lebin --no-cse
+    -b ports/stm32/stm32f401.leconfig -o build/feeder.lebin
 ```
 
 The script reports what matters for the board:

@@ -1,6 +1,6 @@
 # Elements
 
-This appendix lists the elements with their ports and main properties. The names of the ports were tried with the compiler, one by one. Where an element has several names for a port, the table gives the one that [works best with the optimizer](07-optimizer.md#wrong-merges).
+This appendix lists the elements with their ports and main properties. The names of the ports were tried with the compiler, one by one. Where an element has several names for a port, the table gives one of them.
 
 The [element reference](../ELEMENTS.md) in the repository has more text on each element. Where it disagrees with this appendix on a name of a port, use this one.
 
@@ -53,10 +53,10 @@ The [element reference](../ELEMENTS.md) in the repository has more text on each 
 | `ADD_I`, `SUB_I`, `MUL_I`, `DIV_I` | `a`, `b` | An integer. Dividing by 0 gives 0. |
 | `ABS`, `NEG`, `SQRT`, `EXP`, `LOG`, `LOG10` | `in` | `LOG` is the natural logarithm |
 | `SIN`, `COS`, `TAN`, `ASIN`, `ACOS`, `ATAN` | `in` | Angles in radians |
-| `ATAN2` | `a`: y, `b`: x | The angle, in radians |
-| `POW` | `a`: base, `b`: exponent | |
+| `ATAN2` | `a` or `y`, `b` or `x` | The angle of the point (x, y), in radians |
+| `POW` | `a` or `x`: base, `b` or `y`: exponent | |
 | `FMA`, `FMS` | `a`, `b`, `c` | `c + a * b`, and `c - a * b` |
-| `CLAMP` | `in`, `min`, `max` | The input, kept between both limits. Compile with `--no-cse`. |
+| `CLAMP` | `in`, `min`, `max` | The input, kept between both limits |
 | `CMP_GT`, `CMP_GE`, `CMP_LT`, `CMP_LE`, `CMP_EQ`, `CMP_NE` | `a`, `b` | One bit, such as `a > b` for `CMP_GT` |
 
 <a id="filters"></a>
