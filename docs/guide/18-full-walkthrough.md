@@ -28,7 +28,7 @@ The pickup has to be above the load, with some room. 5 A is 1.67 times the load.
 
 At 20 A, the multiple of the pickup is $M = 20/5 = 4$. With the curve IEC very inverse from [chapter 12](12-protection.md#overcurrent), the time is as follows:
 
-$$t = D \cdot \frac{13.5}{M - 1} = D \cdot 4.5\ \text{s} \tag{1}$$
+$$t = D \cdot \frac{13.5}{M - 1} = D \cdot 4.5\ \text{s} \qquad \text{(18.1)}$$
 
 For at most 2.5 s, the time dial $D$ can be up to 0.55. The relay uses 0.5, which gives 2.25 s.
 

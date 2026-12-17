@@ -293,6 +293,7 @@ class Chapter:
         text = path.read_text(encoding="utf-8").replace("\r\n", "\n")
         # GitHub doesn't know {#name} and {small}, so the chapters write them in HTML, which it doesn't show.
         text = re.sub(r'^<a id="([\w-]+)"></a>\n\n(#+ .*)$', r"\2 {#\1}\n\n", text, flags=re.M)
+        text = re.sub(r"\\qquad \\text\{\(\w+\.(\d+)\)\}\$\$", r"\\tag{\1}$$", text)  # GitHub can't place a \tag
         text = re.sub(r"<!-- (small|medium) -->", r"{\1}", text)
         self.body = self.blocks(text.split("\n"))
         if not self.title:

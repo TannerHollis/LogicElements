@@ -17,7 +17,7 @@ calculation by hand.
 
 A *phasor* describes a sine wave with one complex number: its size and its angle. `PHASOR_1P` calculates it from the last $N$ samples, with one term of a discrete Fourier transform:
 
-$$X = \frac{2}{N} \sum_{k=0}^{N-1} x_k\, e^{-j 2\pi k/N} \tag{1}$$
+$$X = \frac{2}{N} \sum_{k=0}^{N-1} x_k\, e^{-j 2\pi k/N} \qquad \text{(12.1)}$$
 
 The factor of 2 makes the size of the phasor the *peak* of the wave. To get the effective value, divide by $\sqrt{2}$.
 
@@ -33,7 +33,7 @@ With `"self_sync": true`, the element gives its own angle as the reference. With
 
 An overcurrent element trips faster when the current is higher. Its time depends on the multiple $M$ of the setting `pickup`:
 
-$$t = D \left( \frac{A}{M^p - 1} + B \right), \qquad M = \frac{|I|}{\text{pickup}} \tag{2}$$
+$$t = D \left( \frac{A}{M^p - 1} + B \right), \qquad M = \frac{|I|}{\text{pickup}} \qquad \text{(12.2)}$$
 
 $D$ is the time dial, and $A$, $B$, and $p$ come from the curve. The following table lists the standard curves. Choose one with `curve_type`, such as `IEC_VERY`.
 
@@ -92,7 +92,7 @@ What flows into a healthy transformer or bus flows out again. A differential ele
 
 Real current transformers aren't perfect, and their error grows with the current. So the element compares the operate current with a threshold that rises with the *restraint* current, the sum of the sizes:
 
-$$I_\text{op} = \left| \sum I_k \right|, \qquad I_\text{rt} = \sum |I_k|, \qquad I_\text{op} > \begin{cases} 0.3 + 0.25\, I_\text{rt} & I_\text{rt} \le 1.5 \\ 0.3 + 0.25 \cdot 1.5 + 0.6\,(I_\text{rt} - 1.5) & I_\text{rt} > 1.5 \end{cases} \tag{3}$$
+$$I_\text{op} = \left| \sum I_k \right|, \qquad I_\text{rt} = \sum |I_k|, \qquad I_\text{op} > \begin{cases} 0.3 + 0.25\, I_\text{rt} & I_\text{rt} \le 1.5 \\ 0.3 + 0.25 \cdot 1.5 + 0.6\,(I_\text{rt} - 1.5) & I_\text{rt} > 1.5 \end{cases} \qquad \text{(12.3)}$$
 
 The numbers are the defaults of `o87p`, `slp1`, `irs1`, and `slp2`.
 
@@ -129,7 +129,7 @@ A distance element divides voltage by current. The result is an impedance, and o
 
 `DIST_21` uses a *mho* zone: a circle through the origin. Its diameter is the `reach`, at the angle `line_angle`. For an impedance with the angle $\varphi$, the edge of the circle is here:
 
-$$|Z|_\text{edge} = Z_r \cos(\varphi - \theta) \tag{4}$$
+$$|Z|_\text{edge} = Z_r \cos(\varphi - \theta) \qquad \text{(12.4)}$$
 
 ### Worked example: an impedance at 45 degrees
 

@@ -38,7 +38,7 @@ Set the time with `preset`, which takes a number or a [formula](04-circuits-and-
 
 The low-pass filter `LPF` moves its output a part of the way to its input in each scan:
 
-$$y_k = y_{k-1} + \alpha\,(x_k - y_{k-1}) \tag{1}$$
+$$y_k = y_{k-1} + \alpha\,(x_k - y_{k-1}) \qquad \text{(11.1)}$$
 
 A small $\alpha$ smooths more, and reacts more slowly. To choose it for a time constant $\tau$ and a period $T$, use $\alpha = T/(\tau + T)$.
 
@@ -94,7 +94,7 @@ RMS of a 10 V peak, 50 Hz sine over 20 samples: 7.0711, by hand 7.0711
 
 A `PID` compares a setpoint with a measured value, and adjusts its output until they agree. It adds three parts:
 
-$$u = K_p\,e + K_i \int e\,dt + K_d\,\frac{de}{dt}, \qquad e = \text{setpoint} - \text{measured value} \tag{2}$$
+$$u = K_p\,e + K_i \int e\,dt + K_d\,\frac{de}{dt}, \qquad e = \text{setpoint} - \text{measured value} \qquad \text{(11.2)}$$
 
 The properties are `kp`, `ki`, and `kd`, and the limits `out_min` and `out_max`. The integral stays within the same limits, so it doesn't run away while the output is at its end.
 
