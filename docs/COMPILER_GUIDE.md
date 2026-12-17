@@ -326,7 +326,7 @@ The compiler ingests standard circuit JSON containing `name`, optional `board_pr
 | `OVERCURRENT_51`, `DIST_21`, `DIFF_87`, `PHASE_COMP` | Protection Relay | Phasors / Enable | Trip / Comp | Relay settings (`pickup`, `time_dial`, `reach`, `o87p`, etc.) |
 | `RECT2POLAR`, `POLAR2RECT`, `RECT2COMPLEX`, `COMPLEX2RECT` | Conversion | Inputs | Outputs | None |
 | `I2C`, `SPI` | Serial Bus | Clock / Data | Out | `addr`, `cs_pin`, `poll_rate_ms`, etc. |
-| `CUSTOM` | Board Ext | Dynamic | Dynamic | `custom_type`, `function_id` |
+| `CUSTOM` | Board Ext | Dynamic | Dynamic | `custom_type`, or `function_id` (from 0) |
 
 ---
 
@@ -499,7 +499,9 @@ Target board profiles define physical microcontroller limits and configuration:
     "analog": true,
     "dsp": true,
     "event_recorder": true,
-    "serial_bus": true
+    "serial_bus": true,
+    "i2c_devices": 4,
+    "spi_devices": 4
   },
   "properties": [
     {
@@ -534,7 +536,7 @@ Target board profiles define physical microcontroller limits and configuration:
       "type_id": "STM32_PWM_Gen",
       "display_name": "PWM Generator",
       "category": "STM32 Peripherals",
-      "function_id": 1,
+      "function_id": 0,
       "inputs": [ { "name": "Enable", "type": "bool", "default": false }, { "name": "DutyCycle", "type": "float", "default": 50.0 } ],
       "outputs": [ { "name": "Active", "type": "bool" } ]
     }

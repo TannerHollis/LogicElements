@@ -73,7 +73,7 @@ static const le_custom_port_t s_stepper_outputs[] = {
 
 const le_custom_node_t g_board_custom_nodes[] = {
     {
-        .func_id      = 1,
+        .func_id      = 0,
         .type_id      = "RP2040_PIO_Stepper",
         .display_name = "PIO Stepper Driver",
         .category     = "RP2040 Peripherals",

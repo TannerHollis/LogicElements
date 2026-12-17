@@ -52,7 +52,7 @@ extern "C" {
 #define LE_CMD_IMAGE_DATA       0xA0
 /** @brief Runtime execution control command (start, stop, reset). */
 #define LE_CMD_CONTROL          0x30
-/** @brief Force input or output override command for testing. */
+/** @brief Sets a signal once. The program can change it in the next scan. */
 #define LE_CMD_FORCE_IO         0x40
 /** @brief Pulse a register (by process-image address) for a duration.
  *  Payload: [addr: uint16_t] [duration_ms: uint32_t]. */

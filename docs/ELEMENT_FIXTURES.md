@@ -35,7 +35,7 @@ are wired explicitly.
 | `CLAMP`, `RECT2POLAR`, `POLAR2RECT`, `PHASOR_SHIFT` | conversions/math -> opcode once |
 | `LATCH_set` / `LATCH_reset` | LATCH dominant=Set/Reset -> `SR` / `RS` |
 | `TAG` | full send+receive pair -> single `MOVE` |
-| `CUSTOM` | local-fallback custom node (func_id>=0x80) -> `BLOCK` |
+| `CUSTOM` | local-fallback custom node (`function_id` from 0) -> `BLOCK` |
 
 ## Running
 

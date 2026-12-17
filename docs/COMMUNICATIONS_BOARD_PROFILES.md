@@ -28,7 +28,7 @@ LogicElements provides a low-overhead binary framing protocol:
 | `0x15` | `LE_CMD_SELECT_SLOT` | Activate a stored config slot into the VM — payload `[slot:u8]` |
 | `0x20` | `LE_CMD_GET_IMAGE` | Requests snapshot of `%IN`, `%OUT`, `%B` for live UI watch window |
 | `0x30` | `LE_CMD_CONTROL` | START (1), STOP (2), RESET (3) execution |
-| `0x40` | `LE_CMD_FORCE_IO` | Force digital input/output high/low for testing |
+| `0x40` | `LE_CMD_FORCE_IO` | Set a signal once. The program can change it in the next scan |
 | `0x41` | `LE_CMD_PULSE` | Pulse a register for a duration — payload `[addr:u16][duration_ms:u32]` |
 | `0x42` | `LE_CMD_GET_TIMING` | Query VM execution timing metrics (measured scan duration, max duration, cycle count) |
 | `0x50` | `LE_CMD_GET_EVENT_STATUS` | Query a level of the event recorder — payload `[index:u8]` |

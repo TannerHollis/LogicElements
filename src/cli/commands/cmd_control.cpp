@@ -12,11 +12,11 @@ static void print_control_usage(const char* prog)
 {
     std::cout << "Usage: " << prog << " --port <port> <action> [args] [options]\n\n"
               << "Actions:\n"
-              << "  start                  Start PLC virtual machine scan loop\n"
-              << "  stop                   Stop PLC virtual machine execution\n"
-              << "  reset                  Reset PLC memory and restore initial state\n"
+              << "  start                  Run the program on the board\n"
+              << "  stop                   Stop the program\n"
+              << "  reset                  Clear the memory and restore the initial state\n"
               << "  select <slot>          Activate a stored configuration slot\n"
-              << "  force <addr> <0|1>     Force a digital input/output to high or low\n"
+              << "  set <addr> <0|1>       Set a signal once. The program can change it in the next scan\n"
               << "  pulse <addr> <ms>      Pulse a register high for a specified millisecond duration\n\n"
               << "Options:\n"
               << "  -p, --port <port>      Target serial port (e.g. COM3 or /dev/ttyUSB0) [REQUIRED]\n"
@@ -35,7 +35,7 @@ int cmd_control(int argc, char* argv[])
     uint32_t baud_rate = 115200;
     std::string action;
     uint16_t addr = 0;
-    uint8_t force_val = 0;
+    uint8_t set_val = 0;
     uint8_t select_slot = 0;
     uint32_t duration_ms = 1000;
 
@@ -51,11 +51,14 @@ int cmd_control(int argc, char* argv[])
         } else if (action.empty() && arg[0] != '-') {
             action = arg;
             if (action == "force") {
+                std::cerr << "[ERROR] 'force' is called 'set' now, because it sets a signal once and doesn't hold it.\n";
+                return 1;
+            } else if (action == "set") {
                 if (i + 2 < argc) {
                     addr = (uint16_t)std::stoul(argv[++i]);
-                    force_val = (uint8_t)std::stoul(argv[++i]);
+                    set_val = (uint8_t)std::stoul(argv[++i]);
                 } else {
-                    std::cerr << "[ERROR] 'force' requires <addr> and <0|1>.\n";
+                    std::cerr << "[ERROR] 'set' requires <addr> and <0|1>.\n";
                     return 1;
                 }
             } else if (action == "pulse") {
@@ -83,7 +86,7 @@ int cmd_control(int argc, char* argv[])
     }
 
     if (action.empty()) {
-        std::cerr << "[ERROR] No action specified (start, stop, reset, select, force, pulse).\n";
+        std::cerr << "[ERROR] No action specified (start, stop, reset, select, set, pulse).\n";
         print_control_usage(argv[0]);
         return 1;
     }
@@ -97,19 +100,19 @@ int cmd_control(int argc, char* argv[])
     int rc = -1;
     if (action == "start") {
         rc = le_host_control(client, 1, 1000);
-        if (rc == 0) std::cout << "[OK] PLC execution STARTED.\n";
+        if (rc == 0) std::cout << "[OK] Program started.\n";
     } else if (action == "stop") {
         rc = le_host_control(client, 2, 1000);
-        if (rc == 0) std::cout << "[OK] PLC execution STOPPED.\n";
+        if (rc == 0) std::cout << "[OK] Program stopped.\n";
     } else if (action == "reset") {
         rc = le_host_control(client, 3, 1000);
-        if (rc == 0) std::cout << "[OK] PLC execution RESET.\n";
+        if (rc == 0) std::cout << "[OK] Program reset.\n";
     } else if (action == "select") {
         rc = le_host_activate_slot(client, select_slot, 1000);
         if (rc == 0) std::cout << "[OK] Activated config slot " << (int)select_slot << ".\n";
-    } else if (action == "force") {
-        rc = le_host_force_io(client, addr, force_val, 1000);
-        if (rc == 0) std::cout << "[OK] Forced register " << addr << " to " << (int)force_val << ".\n";
+    } else if (action == "set") {
+        rc = le_host_force_io(client, addr, set_val, 1000);
+        if (rc == 0) std::cout << "[OK] Set register " << addr << " to " << (int)set_val << ".\n";
     } else if (action == "pulse") {
         rc = le_host_pulse(client, addr, duration_ms, 1000);
         if (rc == 0) std::cout << "[OK] Pulsed register " << addr << " for " << duration_ms << " ms.\n";

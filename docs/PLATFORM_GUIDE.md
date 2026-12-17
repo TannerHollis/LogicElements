@@ -547,7 +547,7 @@ Allows technicians to use any standard serial terminal (such as PuTTY, TeraTerm,
 | `run` / `stop` | Start or pause PLC scan execution | `run` |
 | `reset` | Clear process image memory (`%IN`, `%OUT`, `%B`, `%F`) | `reset` |
 | `io` | Print live table of digital inputs, outputs, and coils | `io` |
-| `force <addr> <v>`| Force input or output high or low for field testing | `force %IN0 1` |
+| `set <addr> <v>`| Set a signal once. The program can change it in the next scan | `set %IN0 1` |
 | `upload <s> [xmodem]`| Upload `.lebin` using secure XMODEM-CRC transfer | `upload 0 xmodem` |
 | `upload <s> hex` | Upload `.lebin` by pasting ASCII hexadecimal string | `upload 0 hex` |
 
@@ -653,7 +653,7 @@ static le_status_t hal_pwm_handler(const uint16_t* args, int in_count, int out_c
 
 const le_custom_node_t g_board_custom_nodes[] = {
     {
-        .func_id      = 0x81,
+        .func_id      = 0,
         .type_id      = "BOARD_PWM",
         .display_name = "PWM Controller",
         .category     = "Hardware",
@@ -924,7 +924,7 @@ Example `my_board.leconfig`:
   "custom_nodes": [
     {
       "type": "BOARD_PWM",
-      "func_id": 1,
+      "function_id": 0,
       "category": "Hardware",
       "description": "Hardware PWM duty cycle generator",
       "inputs": ["DUTY", "ENABLE"],
@@ -957,7 +957,7 @@ py tools/compiler/le_compiler.py circuit.json -b my_board.leconfig -o circuit.le
 
 - **Pin aliases**: The schematic can use symbolic names (`ESTOP_BUTTON`, `MOTOR_CONTACTOR`), and the compiler maps them to `%IN0` and `%OUT0`.
 - **Constraint checks**: Rejects circuits using more I/O than the board possesses or referencing opcodes not enabled on the board.
-- **Custom node resolution**: Resolves schematic blocks of type `BOARD_PWM` into `LE_OP_BLOCK` calls with a custom function id (>= `LE_FUNC_CUSTOM_BASE (0x80)`).
+- **Custom node resolution**: Resolves schematic blocks of type `BOARD_PWM` into `LE_OP_BLOCK` calls of the function with that number. Functions count from 0.
 
 ---
 

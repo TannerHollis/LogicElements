@@ -137,7 +137,7 @@ The following table provides the typical Flash (ROM) and static RAM footprint fo
 | **Program Storage Manager** | *(Standard loader)* | ~1.6 KB | 0 B *(XIP)* / $(N+1)\times S$ *(RAM)* | Multi-slot flash/EEPROM manager, atomic staging with hidden phantom slot, sector pre-erase, page programming, and CRC32 verification. |
 | **Operational NVRAM & Journal** | `LE_NVRAM_BACKEND` | ~2.2 KB | ~80 B | Retentive register persistence, Sequence of Events (SER) log, Transient Disturbance Recorder (oscillography), circular sector wear-leveling journal. |
 | **Serial Comms Protocol** | *(Optional comms)* | ~2.8 KB | ~320 B | Framed packet transport (`le_comms.c`), CCITT CRC-16 validation, live program streaming, process-image telemetry streaming, force/override I/O. |
-| **Interactive Terminal CLI** | *(Optional CLI)* | ~3.1 KB | ~128 B | ASCII debug shell (`help`, `status`, `caps`, `image`, `force`, `release`, `pulse`, `slot`, `start`, `stop`, `reset`, `timing`). Stripped in production. |
+| **Interactive Terminal CLI** | *(Optional CLI)* | ~3.1 KB | ~128 B | ASCII debug shell (`help`, `status`, `caps`, `image`, `set`, `pulse`, `slot`, `start`, `stop`, `reset`, `timing`). Stripped in production. |
 | **Ed25519 Cryptographic Auth** | `LE_ENABLE_CRYPTO` | ~4.2 KB | ~256 B *(stack)* | Constant-time Ed25519 digital signature verification (`le_crypto.c`). Blocks execution of unsigned or tampered `.lebin` containers. |
 | **Multi-Rate Execution Engine** | `LE_ENABLE_MULTI_RATE` | ~0.4 KB | ~16 B | Hardware timer prescaler partitioning instructions into Fast (1x tick), Medium (div), and Slow (div) execution domains. |
 | **Symbolic Aliases & Pulse** | `LE_ENABLE_ALIASES` | ~0.7 KB | ~32 B | Dynamic named alias lookup and millisecond/second timed register pulse engine. |
@@ -183,8 +183,9 @@ The disassembler renders a block call with its operand list, e.g. a MUX:
 [0000]  MUX          BLK[0]     fn:0x01   -> 3->1 [%IN[2] %IN[0] %IN[1] | %OUT[0]]
 ```
 
-Built-in block functions live below `LE_FUNC_CUSTOM_BASE (0x80)`; custom node
-function ids `>= 0x80` are dispatched to the board HAL `ext_call`:
+Built-in block functions live below `LE_FUNC_CUSTOM_BASE (0x80)`. The functions of a
+board count from 0; the compiler adds the base, and the runtime removes it before it
+calls the board HAL `ext_call`:
 
 | Func | Name | Signature |
 | :--- | :--- | :--- |

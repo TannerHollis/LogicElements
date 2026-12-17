@@ -162,7 +162,7 @@ typedef enum {
     LE_OP_RESERVED_7F       = 0x7F,
 
     /* 0x80 - 0x9F: Extended + Digital Signal Processing (DSP) & Filters */
-    LE_OP_EXT_CALL          = 0x80,  /**< Calls a board-specific custom node or BSP routine (modifier = function_id). */
+    LE_OP_EXT_CALL          = 0x80,  /**< Calls a board-specific custom node or BSP routine (modifier = LE_FUNC_CUSTOM_BASE + function number). */
     LE_OP_RESERVED_81       = 0x81,
     LE_OP_RESERVED_82       = 0x82,
     LE_OP_RESERVED_83       = 0x83,
@@ -439,7 +439,10 @@ typedef enum {
 #define LE_FUNC_RESERVED_7D      0x7D
 #define LE_FUNC_RESERVED_7E      0x7E
 #define LE_FUNC_RESERVED_7F      0x7F
-#define LE_FUNC_CUSTOM_BASE      0x80   /* func_id >= this dispatches to the HAL ext_call */
+/* Functions of the board. A program holds LE_FUNC_CUSTOM_BASE + n for function n. Only the compiler and
+ * the virtual machine use this offset: circuits, profiles, and firmware count their functions from 0. */
+#define LE_FUNC_CUSTOM_BASE      0x80
+#define LE_CUSTOM_FUNCTION_COUNT 128    /* n = 0 to 127 */
 
 #ifdef __cplusplus
 }

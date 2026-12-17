@@ -113,8 +113,8 @@ const ElementNames NAMES[] = {
     {"POLAR2RECT", "a,mag,in_a,magnitude,in b,angle,in_b,ang", "real imag", "", "", false},
     {"PHASOR_SHIFT", "a,real,in_a,in b,imag,in_b delta_rad,delta,angle", "real imag", "", "", false},
 
-    {"I2C", LE_IN_A " " LE_IN_B, "", "addr poll_rate_ms poll_tx_len poll_rx_len data_dest_addr"},
-    {"SPI", LE_IN_A " " LE_IN_B, "", "cs_pin poll_rate_ms poll_len data_dest_addr"},
+    {"I2C", LE_IN_A " " LE_IN_B, "", "addr poll_rate_ms poll_tx_len poll_rx_len", "data_dest_addr"},
+    {"SPI", LE_IN_A " " LE_IN_B, "", "cs_pin poll_rate_ms poll_len", "data_dest_addr"},
 };
 
 /* Values that a property can have. Anything else would be cut off, or replaced by the default. */
@@ -434,6 +434,8 @@ bool CompilerCore::check_circuit(JsonValue& circuit_doc, const std::map<std::str
                     errors.push_back(who + ": unknown custom node '" + custom_type + "'. Compile with the board profile that describes it.");
                 }
                 if (el.contains("function_id")) evaluate_property(el["function_id"], who + ", property 'function_id'");
+                const std::string id_error = custom_function_error(el);
+                if (!id_error.empty()) errors.push_back(who + " " + id_error);
                 info.any_output = true;
                 continue;
             }
@@ -638,6 +640,20 @@ bool CompilerCore::check_circuit(JsonValue& circuit_doc, const std::map<std::str
             } else {
                 check_input(to->second, target, input.get("port").as_string(to->second.exact_case ? "" : "input_0"), from_signal);
             }
+        }
+    }
+
+    /* Where a bus element stores what it receives. Nothing else may write there. */
+    for (const JsonValue& el : circuit_doc.get("elements").as_array()) {
+        const std::string type = upper(el.get("type").as_string());
+        if ((type != "I2C" && type != "SPI") || !el.contains("data_dest_addr")) continue;
+        const std::string who = "Element '" + el.get("name").as_string() + "', property 'data_dest_addr'";
+        const std::string target = el.get("data_dest_addr").as_string();
+        const auto found = by_name.find(target);
+        if (found == by_name.end() || (found->second.type != "BOOLREGISTER" && found->second.type != "FLOATREGISTER")) {
+            errors.push_back(who + " needs the name of a FLOATREGISTER or BOOLREGISTER, where the received data goes.");
+        } else if (!found->second.driven_by.empty()) {
+            errors.push_back(who + ": the register '" + target + "' also has a net at its input, from '" + found->second.driven_by.begin()->second + "'. Use one of them.");
         }
     }
 

@@ -57,9 +57,9 @@ def main():
     # Assertions to ensure custom nodes were compiled properly
     disasm = compiler.disassembly_text
     assert "BLOCK" in disasm, "Disassembly must contain EXT_CALL opcodes"
-    assert "fn:0x81" in disasm or "BLOCK(0x81)" in disasm, "Disassembly must contain PWM function call"
-    assert "fn:0x82" in disasm or "BLOCK(0x82)" in disasm, "Disassembly must contain Encoder function call"
-    assert "fn:0x83" in disasm or "BLOCK(0x83)" in disasm, "Disassembly must contain Filter function call"
+    assert "custom 0" in disasm, "Disassembly must contain PWM function call"
+    assert "custom 1" in disasm, "Disassembly must contain Encoder function call"
+    assert "custom 2" in disasm, "Disassembly must contain Filter function call"
 
     print("[PASS] Verified all custom nodes compiled to hardware LE_OP_BLOCK calls!")
 

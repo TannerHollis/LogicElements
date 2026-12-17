@@ -107,10 +107,10 @@ function id and a block-table index; the node's operand list lives in a
 
 ```
 Byte:   0           1           2       3       4       5       6       7
-      [  0xA0    ][  func_id  ][  block-desc index ][     unused      ]
-      (opcode)  ( >= 0x80 )   (in_a: index into    (in_b & out unused;
-      0xA0 =      custom-      the block-table      operands live in the
-      LE_OP_      node id)      descriptor)         descriptor args)
+      [  0xA0    ][ 0x80 + id ][  block-desc index ][     unused      ]
+      (opcode)  (id = your    (in_a: index into    (in_b & out unused;
+      0xA0 =     function_id)  the block-table      operands live in the
+      LE_OP_                    descriptor)         descriptor args)
       BLOCK
 ```
 
@@ -119,13 +119,13 @@ Byte:   0           1           2       3       4       5       6       7
 | Field | Size | Description |
 | :--- | :--- | :--- |
 | `opcode` | 1 byte | `0xA0` (`LE_OP_BLOCK`). |
-| `modifier` / `func_id` | 1 byte | Function identifier. Custom-node ids are `>= LE_FUNC_CUSTOM_BASE (0x80)`; the runtime dispatches those to the HAL `ext_call`. |
+| `modifier` | 1 byte | Your `function_id` plus `LE_FUNC_CUSTOM_BASE` (0x80). The compiler adds the offset and the runtime removes it, so circuits, profiles, and firmware never see it. |
 | `in_a` | 2 bytes | Index into the **block-table** (`le_block_desc_t`). The descriptor lists `in_count` inputs then `out_count` outputs as 16-bit process-image addresses. |
 | `in_b` | 2 bytes | Unused for block calls (`LE_ADDR_UNUSED`). |
 | `out` | 2 bytes | Unused for block calls (`LE_ADDR_UNUSED`); outputs are written to the descriptor's output addresses. |
 
 The disassembler renders a custom node's call with its function id and arity,
-for example `[0000] BLOCK BLK[0] fn:0x81 -> 0->1 [ | T_B[0]]`.
+for example `[0000] BLOCK custom 1 BLK[0] -> 0->1 [ | T_B[0]]`.
 
 ## Board profile specification (`.leconfig`)
 
@@ -146,7 +146,7 @@ To make custom nodes available to desktop design tools and the compiler, define 
       "display_name": "PWM Timer Output",
       "category": "Hardware",
       "description": "Configures hardware timer TIM1 Channel 1 PWM duty cycle (0.0 to 100.0 percent).",
-      "function_id": 1,
+      "function_id": 0,
       "c_header": "board_pwm.h",
       "inputs": [
         { "name": "DUTY", "type": "float" },
@@ -161,7 +161,7 @@ To make custom nodes available to desktop design tools and the compiler, define 
       "display_name": "Quadrature Encoder Reader",
       "category": "Motion",
       "description": "Reads hardware quadrature encoder counter TIM3 with reset strobe.",
-      "function_id": 2,
+      "function_id": 1,
       "c_header": "board_encoder.h",
       "inputs": [
         { "name": "RESET", "type": "bool" }
@@ -180,7 +180,7 @@ To make custom nodes available to desktop design tools and the compiler, define 
 - `display_name`: Human-readable label displayed in graphical UI component palettes.
 - `category`: Category group in the UI palette (such as `"Hardware"`, `"Motion"`, `"Sensors"`, or `"DSP"`).
 - `description`: Text describing node behavior and electrical characteristics.
-- `function_id`: Numeric identifier (`1` to `255`) passed directly to `ext_call()` in firmware.
+- `function_id`: Number of the function in your firmware. Count from `0` (up to `127`). `ext_call()` gets the same number.
 - `c_header`: Optional C header file (for example, `"board_pwm.h"`). When generating standalone C code via `le_compile -c output.h`, the compiler automatically inserts an `#include` directive for this header.
 - `inputs`: Array of input pin descriptors containing `"name"` and `"type"` (`"bool"`, `"float"`, or `"int"`). Up to two inputs are mapped directly to `in_a` and `in_b`.
 - `outputs`: Array of output pin descriptors containing `"name"` and `"type"`. The primary output maps directly to `out`.
@@ -227,7 +227,7 @@ Use the following helper functions declared in `src/runtime/include/le_process_i
 
 ### Recipe 1: Hardware PWM timer output controller
 
-This recipe implements function ID `0x81` (`BOARD_PWM`). It reads a float duty cycle from `args[0]`, a boolean enable flag from `args[1]`, updates the hardware timer compare register, and writes an active indicator flag to `args[in_count]`:
+This recipe implements function 0 (`BOARD_PWM`). It reads a float duty cycle from `args[0]`, a boolean enable flag from `args[1]`, updates the hardware timer compare register, and writes an active indicator flag to `args[in_count]`:
 
 ```c
 #include "stm32f4xx_hal.h"
@@ -243,7 +243,7 @@ static le_status_t hal_ext_call(uint8_t func_id, const uint16_t* args, int in_co
     }
 
     switch (func_id) {
-    case 0x81: { /* BOARD_PWM */
+    case 0: { /* BOARD_PWM */
         if (in_count < 2 || out_count < 1) return LE_ERR_OUT_OF_BOUNDS;
         /* args[0]: float duty cycle address (%F or %AIN), args[1]: boolean enable (%B or %IN) */
         float duty = le_process_image_get_float(img, args[0]);
@@ -285,7 +285,7 @@ static le_status_t hal_ext_call(uint8_t func_id, const uint16_t* args, int in_co
 
 ### Recipe 2: Hardware quadrature encoder reader
 
-This recipe implements function ID `0x82` (`BOARD_ENCODER`). It checks `args[0]` for a reset strobe, reads the 32-bit hardware encoder counter, and writes the position as a float to `args[in_count]`:
+This recipe implements function 1 (`BOARD_ENCODER`). It checks `args[0]` for a reset strobe, reads the 32-bit hardware encoder counter, and writes the position as a float to `args[in_count]`:
 
 ```c
 extern TIM_HandleTypeDef htim3;
@@ -295,7 +295,7 @@ static le_status_t hal_ext_call(uint8_t func_id, const uint16_t* args, int in_co
     if (!img || !args) return LE_ERR_NULL_PTR;
 
     switch (func_id) {
-    case 0x82: { /* BOARD_ENCODER */
+    case 1: { /* BOARD_ENCODER */
         if (in_count < 1 || out_count < 1) return LE_ERR_OUT_OF_BOUNDS;
 
         /* Check reset input */
@@ -324,7 +324,7 @@ static le_status_t hal_ext_call(uint8_t func_id, const uint16_t* args, int in_co
 
 ### Recipe 3: Fast exponential smoothing / DSP filter
 
-This recipe implements function ID `0x83` (`BOARD_FILTER`). It applies single-pole exponential smoothing:
+This recipe implements function 2 (`BOARD_FILTER`). It applies single-pole exponential smoothing:
 $$y[n] = y[n-1] + \alpha \cdot (x[n] - y[n-1])$$
 
 ```c
@@ -336,7 +336,7 @@ static le_status_t hal_ext_call(uint8_t func_id, const uint16_t* args, int in_co
     if (!img || !args) return LE_ERR_NULL_PTR;
 
     switch (func_id) {
-    case 0x83: { /* BOARD_FILTER */
+    case 2: { /* BOARD_FILTER */
         if (in_count < 1 || out_count < 1) return LE_ERR_OUT_OF_BOUNDS;
 
         float raw_val = le_process_image_get_float(img, args[0]);
@@ -375,7 +375,7 @@ static le_status_t pwm_handler(const uint16_t* args, int in_count, int out_count
 
 const le_custom_node_t g_board_custom_nodes[] = {
     {
-        .func_id      = 0x81,
+        .func_id      = 0,
         .type_id      = "BOARD_PWM",
         .display_name = "PWM Controller",
         .category     = "Actuators",
@@ -416,7 +416,7 @@ LE> nodes
 [
   {
     "type": "BOARD_PWM",
-    "func_id": 1,
+    "function_id": 0,
     "category": "Hardware",
     "description": "Hardware PWM duty cycle generator (0..100%)",
     "inputs": ["DUTY", "ENABLE"],
@@ -510,10 +510,10 @@ py tools/compiler/le_compiler.py circuit.json -b my_board.leconfig -o circuit.le
 ### Compiler resolution process
 
 1. **Board matching**: The compiler matches the element `type: "BOARD_PWM"` against the entries in the target `my_board.leconfig`.
-2. **Function ID assignment**: The compiler extracts `func_id` (`1`) and writes it to the instruction's `modifier` byte.
+2. **Function ID assignment**: The compiler takes the `function_id` (`0`) and adds 0x80, which marks it as a function of the board, in the instruction's `modifier` byte.
 3. **Port mapping**: The compiler maps schematic pin names (`duty`, `enable`, `active`) to the input and output operands `in_a`, `in_b`, and `out`.
 4. **Side effect preservation**: Custom nodes are registered in the intermediate representation as having hardware side effects. This prevents dead code elimination from pruning them, even if their outputs do not drive downstream logic gates.
-5. **Instruction generation**: The compiler emits an `LE_OP_BLOCK` (`0xA0`) call with a custom function id (>= `0x80`) and a block descriptor carrying the node's operands.
+5. **Instruction generation**: The compiler emits an `LE_OP_BLOCK` (`0xA0`) call for the custom function and a block descriptor carrying the node's operands.
 
 ---
 
@@ -538,7 +538,7 @@ Instruction Count:   1
 ------------------------------------------------------------
 INDEX   OPCODE         IN_A         IN_B         OUT         
 ------------------------------------------------------------
-[0000]  BLOCK          BLK[0]       fn:0x81      -> 2->1 [%F[0] %IN[0] | %OUT[0]]     
+[0000]  BLOCK          BLK[0]       custom 0     -> 2->1 [%F[0] %IN[0] | %OUT[0]]     
 ============================================================
 ```
 

@@ -89,7 +89,7 @@
       "display_name": "PWM Generator",
       "category": "STM32 Peripherals",
       "description": "Hardware PWM signal generator using TIM2",
-      "function_id": 1,
+      "function_id": 0,
       "color": "#1565C0",
       "inputs": [
         {"name": "Enable", "type": "bool", "default": false},
@@ -107,7 +107,7 @@
       "display_name": "Quadrature Encoder",
       "category": "STM32 Peripherals",
       "description": "Hardware TIM3 quadrature encoder interface",
-      "function_id": 2,
+      "function_id": 1,
       "color": "#00838F",
       "inputs": [
         {"name": "Reset", "type": "bool", "default": false}

@@ -97,7 +97,7 @@ const size_t g_board_property_count = 0;
 const le_custom_node_t g_board_custom_nodes[] = {
     /* Example:
     {
-        .func_id      = 1,
+        .func_id      = 0,
         .type_id      = "MY_BOARD_PWM",
         .display_name = "Board PWM",
         .category     = "Peripherals",

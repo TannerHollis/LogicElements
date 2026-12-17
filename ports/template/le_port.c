@@ -468,26 +468,26 @@ static bool port_nvram_erase_sector(uint32_t sector_idx, uint32_t phys_addr)
 static bool port_i2c_write(uint8_t addr_7bit, const uint8_t* tx_data, size_t len)
 {
     (void)addr_7bit; (void)tx_data; (void)len;
-    return true; /* TODO: perform I2C write */
+    return false; /* TODO: perform I2C write, and return true if it worked */
 }
 
 static bool port_i2c_read(uint8_t addr_7bit, uint8_t* rx_data, size_t len)
 {
     (void)addr_7bit; (void)rx_data; (void)len;
-    return true; /* TODO: perform I2C read */
+    return false; /* TODO: perform I2C read, and return true if it worked */
 }
 
 static bool port_i2c_write_read(uint8_t addr_7bit, const uint8_t* tx_data, size_t tx_len,
                                 uint8_t* rx_data, size_t rx_len)
 {
     (void)addr_7bit; (void)tx_data; (void)tx_len; (void)rx_data; (void)rx_len;
-    return true; /* TODO: perform I2C write-then-read */
+    return false; /* TODO: perform I2C write-then-read, and return true if it worked */
 }
 
 static bool port_spi_transfer(uint8_t cs_pin, const uint8_t* tx_data, uint8_t* rx_data, size_t len)
 {
     (void)cs_pin; (void)tx_data; (void)rx_data; (void)len;
-    return true; /* TODO: perform SPI transfer with chip-select control */
+    return false; /* TODO: perform SPI transfer with chip-select control, and return true if it worked */
 }
 #endif
 

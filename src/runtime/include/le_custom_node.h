@@ -54,7 +54,7 @@ typedef struct {
  * This allows arbitrary arity with zero memory waste and supports C99 compound literals inline.
  */
 typedef struct le_custom_node_s {
-    uint8_t                 func_id;        /**< Numeric function identifier (1..255 or 0x80..0xFF) */
+    uint8_t                 func_id;        /**< Number of the function, from 0 to 127. The board profile uses the same number. */
     const char*             type_id;        /**< Unique schematic type string, e.g. "BOARD_PWM" */
     const char*             display_name;   /**< Human-readable name, e.g. "Hardware PWM" */
     const char*             category;       /**< Palette category, e.g. "Motion", "DSP", "Math" */
@@ -87,8 +87,7 @@ extern const size_t g_board_custom_node_count;
 /**
  * @brief Finds a custom node descriptor by numeric function identifier.
  *
- * Matches either exact `func_id` or normalized 0x80-offset values across
- * entries registered in @ref g_board_custom_nodes.
+ * Looks for the number in the entries of @ref g_board_custom_nodes.
  *
  * @param func_id Numeric function identifier to search for.
  * @return Pointer to matching @ref le_custom_node_t, or `NULL` if not found.

@@ -66,7 +66,7 @@ circuit compiles into expected bytecode/state.
 | NVRAM wear leveling | test_nvram_journal_compaction - circular sector rollover, monotonic sequence, crash recovery |
 | Dynamic NVRAM | test_circuit_driven_dynamic_nvram - circuit-driven dynamic partitioning, bounds checks, manifest offsets |
 | NVRAM slot isolation | test_nvram_slot_isolation - independent retentive register setpoints per config slot |
-| CLI surface | test_cli_new_surface - force mnemonics, pulse durations, junk input |
+| CLI surface | test_cli_new_surface - set mnemonics, pulse durations, junk input |
 | Multi-rate prescaling | test_multi_rate_prescalers - harmonic multi-rate execution, clock dividers, phase offsets |
 | Online program swap | test_online_program_swap - bump-free online program swap preserving live register state |
 | Word & integer ops | test_word_and_int_opcodes - bit-parallel word logic, 32-bit math, shifts, bit-reversal |

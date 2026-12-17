@@ -157,7 +157,7 @@ The tables call the two inputs `a` and `b`, and the output `out`. Codes that are
 
 ## Block functions
 
-A block call can have many inputs and outputs. The following functions are built in. Numbers from `0x80` belong to [custom nodes](16-custom-nodes.md).
+A block call can have many inputs and outputs. The following functions are built in. Your own functions are the [custom nodes](16-custom-nodes.md). In the program, `0x80` is added to their numbers, so that they never meet the built-in ones.
 
 | Number | Function | Inputs | Outputs |
 | --- | --- | --- | --- |

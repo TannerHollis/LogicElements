@@ -4,7 +4,7 @@ from itertools import product
 from bench import Bench, le_compiler
 
 board = {"device": {"name": "Simulator"},
-         "custom_nodes": [{"type_id": "VOTE_2OO3", "function_id": 132,
+         "custom_nodes": [{"type_id": "VOTE_2OO3", "function_id": 3,
                            "inputs": [{"name": n, "type": "bool"} for n in "ABC"], "outputs": [{"name": "Out", "type": "bool"}]}]}
 circuit = {"name": "Vote",
            "elements": [*({"name": f"S{i}", "type": "DIGITALINPUT", "address": f"%IN{i}"} for i in range(3)),

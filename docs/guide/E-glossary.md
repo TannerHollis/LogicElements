@@ -30,7 +30,6 @@ The numbers come from a standard list of protection functions. The following one
 | Disassembler | Tool that shows the instructions in a program | [3](03-guided-tour.md) |
 | Ed25519 | Method for signatures with a secret and a public key | [9](09-program-file.md#sign) |
 | Element | One box of a circuit, such as a gate or a timer | [4](04-circuits-and-elements.md) |
-| Force | Set a signal once from outside | [8](08-scan-cycle.md#force) |
 | HAL | Hardware abstraction layer, the table of functions in a port | [13](13-port-a-board.md#hal) |
 | HDL | Hardware description language, for blocks of code | [5](05-hdl-blocks.md) |
 | Latch | Element that remembers a bit | [3](03-guided-tour.md) |
@@ -59,6 +58,7 @@ The numbers come from a standard list of protection functions. The following one
 | RMS | Root mean square, the effective value of an alternating signal | [11](11-timers-and-control.md#filters) |
 | Scan | One pass over all instructions | [8](08-scan-cycle.md#scan) |
 | Select | Load the program in a slot from its start | [14](14-storage-and-swaps.md#swap) |
+| Set | Give a signal a value once from outside | [8](08-scan-cycle.md#set) |
 | Slot | Place for one program in storage | [14](14-storage-and-swaps.md#slots) |
 | State image | Starting state of all timers, filters, and relays, with their settings | [6](06-compiler.md#settings) |
 | Swap | Replace the program between two scans, and keep the state | [14](14-storage-and-swaps.md#swap) |

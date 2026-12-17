@@ -941,7 +941,8 @@ le_status_t le_exec_program(const le_instruction_t* instructions, uint16_t count
         case LE_OP_RESERVED_7F:
             return LE_ERR_UNKNOWN_OPCODE;
         LE_OP_LBL(LE_OP_EXT_CALL) case LE_OP_EXT_CALL: {
-            uint8_t func_id = mod; /* function ID passed in modifier */
+            if (mod < LE_FUNC_CUSTOM_BASE) return LE_ERR_UNKNOWN_OPCODE;
+            uint8_t func_id = (uint8_t)(mod - LE_FUNC_CUSTOM_BASE); /* functions of the board count from 0 */
             const uint16_t args[3] = { inst->in_a, inst->in_b, inst->out };
             if (g_le_hal && g_le_hal->ext_call)
             {

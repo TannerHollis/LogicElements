@@ -2,16 +2,16 @@
 <rect width="100%" height="100%" fill="#fff"/>
 <rect x="10" y="16" width="190" height="62" fill="#fff" stroke="#1f2328" stroke-width="1.1"/>
 <text x="105" y="37.43" font-size="12" fill="#1f2328" text-anchor="middle" font-weight="600">Board profile</text>
-<text x="105" y="51.56" font-size="10.2" fill="#1f2328" text-anchor="middle">type VOTE_2OO3, number 0x84,</text>
+<text x="105" y="51.56" font-size="10.2" fill="#1f2328" text-anchor="middle">type VOTE_2OO3, number 3,</text>
 <text x="105" y="65.33" font-size="10.2" fill="#1f2328" text-anchor="middle">inputs A, B, C, output Out</text>
 <rect x="240" y="16" width="190" height="62" fill="#fff" stroke="#1f2328" stroke-width="1.1"/>
 <text x="335" y="37.43" font-size="12" fill="#1f2328" text-anchor="middle" font-weight="600">Compiler</text>
 <text x="335" y="51.56" font-size="10.2" fill="#1f2328" text-anchor="middle">checks the ports, and writes</text>
-<text x="335" y="65.33" font-size="10.2" fill="#1f2328" text-anchor="middle">a call to number 0x84</text>
+<text x="335" y="65.33" font-size="10.2" fill="#1f2328" text-anchor="middle">a call to your function 3</text>
 <rect x="470" y="16" width="190" height="62" fill="#fff" stroke="#1f2328" stroke-width="1.1"/>
 <text x="565" y="37.43" font-size="12" fill="#1f2328" text-anchor="middle" font-weight="600">Virtual machine</text>
-<text x="565" y="51.56" font-size="10.2" fill="#1f2328" text-anchor="middle">sees a number of 0x80 or</text>
-<text x="565" y="65.33" font-size="10.2" fill="#1f2328" text-anchor="middle">more, and asks the port</text>
+<text x="565" y="51.56" font-size="10.2" fill="#1f2328" text-anchor="middle">sees that the function is</text>
+<text x="565" y="65.33" font-size="10.2" fill="#1f2328" text-anchor="middle">yours, and asks the port</text>
 <path d="M200 47 L233 47" fill="none" stroke="#1f2328" stroke-width="1.1" stroke-linejoin="round"/>
 <path d="M238 47 L231.15 50.06 L231.15 43.94 Z" fill="#1f2328"/>
 <path d="M430 47 L463 47" fill="none" stroke="#1f2328" stroke-width="1.1" stroke-linejoin="round"/>

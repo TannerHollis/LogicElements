@@ -139,7 +139,7 @@ static const le_custom_port_t s_maj_out[]  = { { "Out", LE_PORT_TYPE_BOOL, 0.0f 
 
 LE_WEAK const le_custom_node_t g_board_custom_nodes[] = {
     {
-        .func_id      = 0x81,
+        .func_id      = 0,
         .type_id      = "Sim_HW_Sqrt",
         .display_name = "HW Square Root",
         .category     = "Simulator",
@@ -151,7 +151,7 @@ LE_WEAK const le_custom_node_t g_board_custom_nodes[] = {
         .handler      = sim_hw_sqrt_handler,
     },
     {
-        .func_id      = 0x82,
+        .func_id      = 1,
         .type_id      = "Sim_Scaled_Add",
         .display_name = "Scaled Adder",
         .category     = "Simulator",
@@ -163,7 +163,7 @@ LE_WEAK const le_custom_node_t g_board_custom_nodes[] = {
         .handler      = sim_scaled_add_handler,
     },
     {
-        .func_id      = 0x83,
+        .func_id      = 2,
         .type_id      = "Sim_Bool_Pulse",
         .display_name = "Boolean Pulse",
         .category     = "Simulator",
@@ -175,7 +175,7 @@ LE_WEAK const le_custom_node_t g_board_custom_nodes[] = {
         .handler      = sim_bool_pulse_handler,
     },
     {
-        .func_id      = 0x84,
+        .func_id      = 3,
         .type_id      = "Sim_Majority_3",
         .display_name = "Majority Gate 3",
         .category     = "Simulator",
@@ -197,10 +197,7 @@ LE_WEAK const size_t g_board_custom_node_count = sizeof(g_board_custom_nodes) / 
 const le_custom_node_t* le_custom_nodes_find(uint8_t func_id)
 {
     for (size_t i = 0; i < g_board_custom_node_count; i++) {
-        uint8_t fid = g_board_custom_nodes[i].func_id;
-        if (fid == func_id ||
-            (fid < 0x80 && (fid + 0x80) == func_id) ||
-            (fid >= 0x80 && (fid - 0x80) == func_id)) {
+        if (g_board_custom_nodes[i].func_id == func_id) {
             return &g_board_custom_nodes[i];
         }
     }

@@ -168,6 +168,9 @@ public:
     /** @brief Returns " Write '%OUT0'." for `%Q0`, and an empty string if @p address isn't an old name. */
     [[nodiscard]] static std::string old_address_hint(const std::string& address);
 
+    /** @brief Says what is wrong with the `function_id` of a custom node, or returns an empty string. */
+    [[nodiscard]] static std::string custom_function_error(const JsonValue& node);
+
     /**
      * @brief Evaluates a formula that may use the circuit's variables.
      *
