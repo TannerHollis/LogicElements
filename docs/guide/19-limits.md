@@ -29,9 +29,6 @@ The following problems were all seen in a run.
 
 | Problem | What to do | Details |
 | --- | --- | --- |
-| At `-O2`, a gate with three or more inputs can lose the `NOT` in front of one of them. A gate with only one input can lose it too. | Compile with `--no-inversion` | [Chapter 7](07-optimizer.md#passes) |
-| `FMA` and `FMS` can read `c` in place of `a` or `b`, if that input comes from another element. At `-O2`, this also affects `MUL` followed by `ADD` or `SUB`, because the optimizer fuses them. | Use `MUL` and `ADD`, and compile with `-O1` | [Chapter 7](07-optimizer.md#passes) |
-| A gate with three or more inputs can overwrite a signal that another element still needs, at every level | Build it from gates with two inputs | [Chapter 6](06-compiler.md#sharing) |
 | Misspelled names of elements, ports, and types, and unknown variables in properties, don't cause errors | Read the listing | [Chapter 4](04-circuits-and-elements.md#checks) |
 | A `CONSTANT` with `"dataType": "Boolean"` and the value `true` is false | Write `"dataType": "bool"` | |
 | A formula in the `value` of a `CONSTANT`, or in `preset_ms`, becomes 0 | Write a number, or use `preset` | [Chapter 4](04-circuits-and-elements.md#variables) |
@@ -114,7 +111,7 @@ The serial port has no password. Whoever reaches it controls the machine. [Chapt
 
 ## What to remember
 
-- Read the listing, and compare the results at `-O0` and `-O2`. This finds most of the problems of the compiler.
+- Read the listing. This finds most of the problems of the compiler.
 - To change a setting, select a new program. Don't swap it in.
 - Nothing here was tested on a real board, so your own tests count.
 

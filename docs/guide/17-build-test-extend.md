@@ -47,7 +47,7 @@ The four suites cover the following:
 | Suite | Checks | What it covers |
 | --- | ---: | --- |
 | `CRuntimeTests` | 1196 | Every instruction, loading, storage, packets, and the virtual machine |
-| `CompilerTests` | 88 | Compiling circuits, the optimizer, HDL blocks, and error messages |
+| `CompilerTests` | 103 | Compiling circuits, the optimizer, HDL blocks, and error messages |
 | `HostCommsTests` | 5 | Packets on the side of the computer |
 | `ElementAssemblyTests` | 83 | One circuit for each element, and the instruction that it has to give |
 

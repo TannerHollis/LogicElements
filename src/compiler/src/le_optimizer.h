@@ -169,6 +169,15 @@ private:
     /** @brief Recomputes downstream consumer lists for all active nodes in the IR. */
     void update_consumer_lists();
 
+    /**
+     * @brief Makes every consumer of one node read another node instead, and keeps the consumer lists current.
+     *
+     * @param[in] from Node that is being bypassed.
+     * @param[in] to Node that the consumers read from now on.
+     * @param[in] to_port Output port of @p to, such as "qd" of a counter.
+     */
+    void rewire_consumers(const std::string& from, const std::string& to, const std::string& to_port);
+
     /** @brief Computes a valid topological execution schedule for all reachable nodes. */
     void compute_topological_order();
 

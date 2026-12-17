@@ -1979,6 +1979,14 @@ int CompilerCore::compile_ex(const std::string& circuit_json_str,
     OptimizationStats stats = optimizer.run_passes();
 
     const auto& opt_nodes = optimizer.get_nodes();
+
+    /* A tag follows its source when the optimizer bypasses or merges the element it was connected to. */
+    for (auto& [tag, source] : tag_effective_source) {
+        auto it = opt_nodes.find(tag);
+        if (it == opt_nodes.end()) continue;
+        auto it_in = it->second.inputs.find("in");
+        if (it_in != it->second.inputs.end()) source = it_in->second;
+    }
     const auto& orig_eval_order = optimizer.get_optimized_order();
 
     auto get_node_rate = [&](const std::string& node_name) -> int {
@@ -2191,8 +2199,14 @@ int CompilerCore::compile_ex(const std::string& circuit_json_str,
 
 
     /* source output port observed by a given consumer input port */
-    auto source_port_of = [&](const std::string& src_elem, const std::string& consumer_port) -> std::string {
-        auto m = net_source_port.find(src_elem);
+    auto source_port_of = [&](const std::string& consumer_elem, const std::string& consumer_port) -> std::string {
+        /* The optimizer may have connected this input to another source than the circuit did. */
+        auto n = opt_nodes.find(consumer_elem);
+        if (n != opt_nodes.end()) {
+            auto p = n->second.input_ports.find(consumer_port);
+            if (p != n->second.input_ports.end() && !p->second.empty()) return p->second;
+        }
+        auto m = net_source_port.find(consumer_elem);
         if (m != net_source_port.end()) {
             auto p = m->second.find(consumer_port);
             if (p != m->second.end()) return p->second;
@@ -2302,12 +2316,10 @@ int CompilerCore::compile_ex(const std::string& circuit_json_str,
             if (dir == "send") {
                 continue;
             } else {
-                std::string tag_name = el.get("tag_name").as_string(name);
                 uint16_t src_addr = LE_CONST_FALSE;
-                auto it_src = tag_source_node.find(tag_name);
-                if (it_src != tag_source_node.end()) {
-                    auto it_out = element_outputs.find(it_src->second);
-                    if (it_out != element_outputs.end()) src_addr = it_out->second;
+                auto it_src = opt_node.inputs.find("in");
+                if (it_src != opt_node.inputs.end()) {
+                    src_addr = src_address(it_src->second, source_port_of(name, "in"), LE_CONST_FALSE);
                 }
                 element_outputs[name] = src_addr;
                 continue;
@@ -2680,18 +2692,32 @@ int CompilerCore::compile_ex(const std::string& circuit_json_str,
         if (opcode == LE_OP_MUX) {
             std::string sel_src = find_port({"sel", "select", "selector", "s", "in_sel"});
             uint16_t sel = block_src_addr(sel_src, LE_CONST_FALSE);
+            /* Resolve each input right after it is found: block_src_addr uses the port matched last. */
             std::string in0_src = find_port({"in0", "input_0", "a", "in_a"});
+            uint16_t in0 = block_src_addr(in0_src, LE_ADDR_UNUSED);
             std::string in1_src = find_port({"in1", "input_1", "b", "in_b"});
+            uint16_t in1 = block_src_addr(in1_src, LE_ADDR_UNUSED);
 
+            /* A register tells its type. The element alone does not: a counter has Q (bool) and CV (int). */
+            auto input_type = [&](const std::string& src, uint16_t addr) -> int {
+                if (src.empty()) return 0;
+                switch (addr & LE_ADDR_REGION_MASK) {
+                    case LE_REGION_BOOL_REG: case LE_REGION_BOOL_REG_EXT: return 0;
+                    case LE_REGION_FLOAT:    case LE_REGION_FLOAT_EXT:    return 1;
+                    case LE_REGION_INT_REG:  case LE_REGION_INT_REG_EXT:  return 2;
+                    case LE_REGION_CMPLX:                                 return 3;
+                    default: return deduce_element_type(src);
+                }
+            };
             int mux_type = deduce_element_type(name);
-            if (mux_type == 0 && !in0_src.empty()) mux_type = deduce_element_type(in0_src);
-            if (mux_type == 0 && !in1_src.empty()) mux_type = deduce_element_type(in1_src);
+            if (mux_type == 0) mux_type = input_type(in0_src, in0);
+            if (mux_type == 0) mux_type = input_type(in1_src, in1);
 
             uint16_t def_data = (mux_type == 1) ? LE_CONST_ZERO_F :
                                 (mux_type == 3) ? LE_CONST_ZERO_C : LE_CONST_FALSE;
 
-            uint16_t in0 = block_src_addr(in0_src, def_data);
-            uint16_t in1 = block_src_addr(in1_src, def_data);
+            if (in0 == LE_ADDR_UNUSED) in0 = def_data;
+            if (in1 == LE_ADDR_UNUSED) in1 = def_data;
 
             consume_input(sel_src);
             consume_input(in0_src);
@@ -3375,14 +3401,14 @@ if (type == "FREQ_EST" || type == "LE_FREQ_EST" || type == "FREQ_TRACKER" || typ
             in0_src = find_port_with_key({"in", "i", "input", "clk", "a", "input_0"}, in0_key);
             in1_src = find_port_with_key({"pt", "preset_ms", "preset", "time", "b", "input_1"}, in1_key);
         } else if (opcode == LE_OP_ATAN2_F) {  /* atan2(y, x) */
-            in0_src = find_port_with_key({"a", "in_a", "in", "input", "input_0", "y", "pv"}, in0_key);
-            in1_src = find_port_with_key({"b", "in_b", "input_1", "x", "alpha"}, in1_key);
+            in0_src = find_port_with_key({"a", "in_a", "in", "input", "in_0", "input_0", "y", "pv"}, in0_key);
+            in1_src = find_port_with_key({"b", "in_b", "in_1", "input_1", "x", "alpha"}, in1_key);
         } else if (opcode == LE_OP_POW_F) {    /* pow(x, y) */
-            in0_src = find_port_with_key({"a", "in_a", "in", "input", "input_0", "x", "pv"}, in0_key);
-            in1_src = find_port_with_key({"b", "in_b", "input_1", "y", "alpha"}, in1_key);
+            in0_src = find_port_with_key({"a", "in_a", "in", "input", "in_0", "input_0", "x", "pv"}, in0_key);
+            in1_src = find_port_with_key({"b", "in_b", "in_1", "input_1", "y", "alpha"}, in1_key);
         } else {
-            in0_src = find_port_with_key({"a", "in_a", "in", "input", "input_0", "x", "pv"}, in0_key);
-            in1_src = find_port_with_key({"b", "in_b", "input_1", "alpha"}, in1_key);
+            in0_src = find_port_with_key({"a", "in_a", "in", "input", "in_0", "input_0", "x", "pv"}, in0_key);
+            in1_src = find_port_with_key({"b", "in_b", "in_1", "input_1", "alpha"}, in1_key);
         }
 
         std::string in2_src;
@@ -3409,10 +3435,63 @@ if (type == "FREQ_EST" || type == "LE_FREQ_EST" || type == "FREQ_TRACKER" || typ
                           source_port_of(name, in2_key), LE_CONST_ZERO_F);
         }
 
-        consume_input(in0_src);
-        consume_input(in1_src);
-        if (opcode == LE_OP_FMA_F || opcode == LE_OP_FMS_F) {
+        const bool is_gate = (opcode == LE_OP_AND || opcode == LE_OP_OR || opcode == LE_OP_XOR ||
+                              opcode == LE_OP_NAND || opcode == LE_OP_NOR);
+        std::vector<std::string> gate_srcs;
+        std::vector<uint16_t> gate_addrs;
+        if (is_gate) {
+            /* Collect the ordered input addresses using the canonical DIFF-87
+             * port naming (a/b/c, then d..z, then in_N / input_N). */
+            for (int k = 0; k < 32; k++) {   /* fan-in cap = 32 */
+                std::vector<std::string> names;
+                if (k == 0)                names = {"a", "in_a", "in_0", "input_0", "in", "input"};
+                else if (k == 1)            names = {"b", "in_b", "in_1", "input_1"};
+                else if (k == 2)            names = {"c", "in_c", "in_2", "input_2"};
+                else {
+                    if (k < 26) {
+                        names.push_back(std::string(1, (char)('a' + k))); /* d..z */
+                        names.push_back("in_" + std::string(1, (char)('a' + k))); /* in_d..in_z */
+                    }
+                    names.push_back("in_" + std::to_string(k));
+                    names.push_back("input_" + std::to_string(k));
+                }
+                std::string gsrc = find_port(names);
+                if (gsrc.empty()) continue;
+                gate_srcs.push_back(gsrc);
+                std::string gport = used_keys.empty() ? "" : used_keys.back();
+                gate_addrs.push_back(src_address(gsrc, source_port_of(name, gport), default_a));
+            }
+            if (gate_addrs.size() == 2) {
+                in0_src = gate_srcs[0];
+                in1_src = gate_srcs[1];
+                in_a = gate_addrs[0];
+                in_b = gate_addrs[1];
+            }
+        }
+
+        /* Release each input exactly once, and only when no later instruction of this
+         * element reads it after another register has been written. */
+        const bool is_fused = (opcode == LE_OP_FMA_F || opcode == LE_OP_FMS_F);
+        const bool is_wide_gate = (gate_addrs.size() >= 3);
+        int fold_idx = -1;
+        uint16_t fold_addr = LE_ADDR_UNUSED;
+        if (is_fused) {
+            /* c is copied to the output first, while a and b are still needed:
+             * the output may take the register of c, but not the one of a or b. */
             consume_input(in2_src);
+        } else if (is_wide_gate) {
+            /* The first combine reads inputs 0 and 1 and writes the fold temp, so the
+             * temp may take one of their registers. The others stay until the output
+             * is written, which is the last thing the chain does. */
+            consume_input(gate_srcs[0]);
+            consume_input(gate_srcs[1]);
+            fold_addr = acquire_temp_bool(fold_idx);
+            for (size_t i = 2; i < gate_srcs.size(); i++) consume_input(gate_srcs[i]);
+        } else if (gate_addrs.size() == 1) {
+            consume_input(gate_srcs[0]);
+        } else {
+            consume_input(in0_src);
+            consume_input(in1_src);
         }
 
         uint16_t out_addr = LE_ADDR_UNUSED;
@@ -3476,6 +3555,11 @@ if (type == "FREQ_EST" || type == "LE_FREQ_EST" || type == "FREQ_TRACKER" || typ
         }
         element_outputs[name] = out_addr;
 
+        if (is_fused) {
+            consume_input(in0_src);
+            consume_input(in1_src);
+        }
+
         uint16_t out_cv = LE_ADDR_UNUSED;
         uint16_t out_qd = LE_ADDR_UNUSED;
         if (is_counter_op) {
@@ -3533,33 +3617,7 @@ if (type == "FREQ_EST" || type == "LE_FREQ_EST" || type == "FREQ_TRACKER" || typ
         // via the LE_MOD_INVERT_OUT modifier (no extra NOT instruction). N=0/1
         // reduce to the gate's identity / a passthrough, fan-in is capped at 32.
         // ------------------------------------------------------------------
-        if (opcode == LE_OP_AND || opcode == LE_OP_OR || opcode == LE_OP_XOR ||
-            opcode == LE_OP_NAND || opcode == LE_OP_NOR) {
-            /* Collect the ordered input addresses using the canonical DIFF-87
-             * port naming (a/b/c, then d..z, then in_N / input_N). Scanning is
-             * non-destructive (find_port only records matches in used_keys); the
-             * single 2-input path below still consumes the a/b ports normally. */
-            std::vector<std::string> gate_srcs;
-            std::vector<uint16_t> gate_addrs;
-            for (int k = 0; k < 32; k++) {   /* fan-in cap = 32 */
-                std::vector<std::string> names;
-                if (k == 0)                names = {"a", "in_a", "in_0", "input_0", "in", "input"};
-                else if (k == 1)            names = {"b", "in_b", "in_1", "input_1"};
-                else if (k == 2)            names = {"c", "in_c", "in_2", "input_2"};
-                else {
-                    if (k < 26) {
-                        names.push_back(std::string(1, (char)('a' + k))); /* d..z */
-                        names.push_back("in_" + std::string(1, (char)('a' + k))); /* in_d..in_z */
-                    }
-                    names.push_back("in_" + std::to_string(k));
-                    names.push_back("input_" + std::to_string(k));
-                }
-                std::string gsrc = find_port(names);
-                if (gsrc.empty()) continue;
-                gate_srcs.push_back(gsrc);
-                std::string gport = used_keys.empty() ? "" : used_keys.back();
-                gate_addrs.push_back(src_address(gsrc, source_port_of(name, gport), default_a));
-            }
+        if (is_gate) {
             size_t gN = gate_addrs.size();
 
             bool invert_final = (opcode == LE_OP_NAND || opcode == LE_OP_NOR);
@@ -3584,7 +3642,6 @@ if (type == "FREQ_EST" || type == "LE_FREQ_EST" || type == "FREQ_TRACKER" || typ
                 one.in_b = LE_ADDR_UNUSED;
                 one.out = out_addr;
                 instructions.push_back(one);
-                consume_input(gate_srcs[0]);
                 warning_list.push_back("Warning: 1-input " + type + " '" + name + "' reduces to " +
                                        (invert_final ? "NOT" : "a passthrough (MOVE)") + ".");
                 continue;
@@ -3600,8 +3657,7 @@ if (type == "FREQ_EST" || type == "LE_FREQ_EST" || type == "FREQ_TRACKER" || typ
                  * operand seeds the fold; each combine reads the previous temp
                  * (or a leading operand) and writes it back into the SAME temp,
                  * so N-1 instructions use exactly ONE temp register. */
-                int t_idx = -1;
-                uint16_t tmp = acquire_temp_bool(t_idx);
+                const uint16_t tmp = fold_addr;
 
                 uint16_t acc = gate_addrs[0];
                 for (size_t i = 1; i + 1 < gN; i++) {
@@ -3625,9 +3681,7 @@ if (type == "FREQ_EST" || type == "LE_FREQ_EST" || type == "FREQ_TRACKER" || typ
                 gfin.out = out_addr;
                 instructions.push_back(gfin);
 
-                release_temp_bool(t_idx); /* fold temp is dead after the last combine */
-
-                for (const std::string& gs : gate_srcs) consume_input(gs);
+                release_temp_bool(fold_idx); /* fold temp is dead after the last combine */
 
                 /* The outer out_addr temp belongs to this element's output; release
                  * it only if nothing consumes this element. */

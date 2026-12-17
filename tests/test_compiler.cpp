@@ -648,6 +648,171 @@ void test_cse_still_merges_duplicates()
     TEST_ASSERT(cse_near(cse_run(cse_pair("SUB") + CSE_AOUTS, nets, LE_OPT_FULL, {4, 1}), 3, -3), "a - b and b - a must stay separate");
 }
 
+/* Wrong results that only showed in some combinations of elements. Each check runs at every level. */
+static const int ALL_LEVELS[] = {LE_OPT_NONE, LE_OPT_BASIC, LE_OPT_FULL};
+
+static std::string one(const std::string& name, const std::string& type, const std::string& props = "")
+{
+    return "{\"name\":\"" + name + "\",\"type\":\"" + type + "\"" + props + "}";
+}
+
+void test_inversion_into_gates_of_any_width()
+{
+    /* Every input of a gate is a NOT, for 1 to 5 inputs and each way to name the ports. */
+    for (const char* type : {"AND", "OR", "XOR", "NAND", "NOR"}) {
+        for (int style = 0; style < 4; style++) {
+            for (int n = 1; n <= 5; n++) {
+                std::string el = one("E0", type);
+                std::vector<std::string> nets = {cse_wire("E0", "Q0", "in")};
+                for (int k = 0; k < n; k++) {
+                    std::string letter(1, (char)('a' + k)), number = std::to_string(k), inverter = "N" + number;
+                    const std::string ports[] = {letter, "in_" + letter, "in_" + number, "input_" + number};
+                    el += "," + one(inverter, "NOT");
+                    nets.push_back(cse_wire("D" + std::to_string(k % 4), inverter, "in"));
+                    nets.push_back(cse_wire(inverter, "E0", ports[style]));
+                }
+                for (int level : ALL_LEVELS) {
+                    for (unsigned d = 0; d < 16; d++) {
+                        int on = 0;
+                        for (int k = 0; k < n; k++) on += ((d >> (k % 4)) & 1U) ? 0 : 1;
+                        std::string t = type;
+                        bool expected = (t == "AND") ? on == n : (t == "OR") ? on > 0 : (t == "XOR") ? on % 2 == 1
+                                      : (t == "NAND") ? on != n : on == 0;
+                        CseRun r = cse_run(el + CSE_DOUTS, nets, level, {}, d);
+                        TEST_ASSERT(r.ok && r.b[0] == expected,
+                                    type << " with " << n << " inverted inputs, port style " << style << ", level " << level << ", inputs " << d);
+                    }
+                }
+            }
+        }
+    }
+}
+
+void test_double_negation_chain()
+{
+    /* Names in both orders, because the pass visits elements by name. */
+    for (bool reverse : {false, true}) {
+        const std::string a = reverse ? "N2" : "N0", c = reverse ? "N0" : "N2";
+        std::string el = one("N0", "NOT") + "," + one("N1", "NOT") + "," + one("N2", "NOT") + "," + one("E0", "AND") + CSE_DOUTS;
+        std::vector<std::string> nets = {cse_wire("D0", a, "in"), cse_wire(a, "N1", "in"), cse_wire("N1", c, "in"),
+                                         cse_wire(c, "E0", "a"), cse_wire("D1", "E0", "b"), cse_wire("E0", "Q0", "in")};
+        for (int level : ALL_LEVELS)
+            for (unsigned d = 0; d < 4; d++)
+                TEST_ASSERT(cse_run(el, nets, level, {}, d).b[0] == (d == 2), "NOT NOT NOT D0 AND D1 at level " << level);
+    }
+}
+
+void test_constants_in_wide_gates()
+{
+    std::string el = one("K1", "CONSTANT", ",\"dataType\":\"bool\",\"value\":true") + "," +
+                     one("K0", "CONSTANT", ",\"dataType\":\"bool\",\"value\":false") + "," + one("E0", "AND") + "," + one("E1", "OR") + CSE_DOUTS;
+    std::vector<std::string> nets = {
+        cse_wire("K1", "E0", "a"), cse_wire("K1", "E0", "b"), cse_wire("D0", "E0", "c"),
+        cse_wire("K0", "E1", "a"), cse_wire("D0", "E1", "b"), cse_wire("D1", "E1", "c"),
+        cse_wire("E0", "Q0", "in"), cse_wire("E1", "Q1", "in")};
+    for (int level : ALL_LEVELS) {
+        for (unsigned d = 0; d < 4; d++) {
+            CseRun r = cse_run(el, nets, level, {}, d);
+            TEST_ASSERT(r.ok && r.b[0] == ((d & 1U) != 0) && r.b[1] == (d != 0), "AND(1, 1, x) and OR(0, x, y) must use every input, level " << level);
+        }
+    }
+
+    /* AND(1, 1, NOT 0) */
+    el = one("K1", "CONSTANT", ",\"dataType\":\"bool\",\"value\":true") + "," + one("N0", "NOT") + "," + one("E0", "AND") + CSE_DOUTS;
+    nets = {cse_wire("D1", "N0", "in"), cse_wire("K1", "E0", "a"), cse_wire("D0", "E0", "b"), cse_wire("N0", "E0", "c"), cse_wire("E0", "Q0", "in")};
+    for (int level : ALL_LEVELS)
+        TEST_ASSERT(cse_run(el, nets, level, {}, 1).b[0], "AND(1, 1, NOT 0) at level " << level);
+}
+
+void test_fma_reads_inputs_from_other_elements()
+{
+    /* E0 = M0 * M1 + X2 and E1 = X2 - M0 * M1, with M0 = min(X0, X3) and M1 = max(X1, X3) */
+    std::string el = one("M0", "MIN") + "," + one("M1", "MAX") + "," + one("E0", "FMA") + "," + one("E1", "FMS") + CSE_AOUTS;
+    std::vector<std::string> nets = {
+        cse_wire("X0", "M0", "a"), cse_wire("X3", "M0", "b"), cse_wire("X1", "M1", "a"), cse_wire("X3", "M1", "b"),
+        cse_wire("M0", "E0", "a"), cse_wire("M1", "E0", "b"), cse_wire("X2", "E0", "c"), cse_wire("E0", "Y0", "in")};
+    const std::vector<float> in = {2, -3, 10, -5};
+    for (int level : ALL_LEVELS)
+        TEST_ASSERT(cse_near(cse_run(el, nets, level, in), -5 * -3 + 10, 0), "FMA with a and b from other elements, level " << level);
+    for (size_t i = 4; i < nets.size(); i++) {
+        size_t p = nets[i].find("\"E0\"");
+        nets[i].replace(p, 4, "\"E1\"");
+        if ((p = nets[i].find("\"Y0\"")) != std::string::npos) nets[i].replace(p, 4, "\"Y1\"");
+    }
+    for (int level : ALL_LEVELS)
+        TEST_ASSERT(cse_near(cse_run(el, nets, level, in), 0, 10 - 15), "FMS with a and b from other elements, level " << level);
+
+    /* The optimizer fuses E0 and E1: abs(X0) * X1 + X2 */
+    el = one("M0", "ABS") + "," + one("E0", "MUL") + "," + one("E1", "ADD") + "," + one("M1", "ABS") + CSE_AOUTS;
+    nets = {cse_wire("X0", "M0", "a"), cse_wire("M0", "E0", "a"), cse_wire("X1", "E0", "b"),
+            cse_wire("E0", "E1", "a"), cse_wire("X2", "E1", "b"), cse_wire("E1", "M1", "a"), cse_wire("E1", "Y0", "in"), cse_wire("M1", "Y1", "in")};
+    for (int level : ALL_LEVELS)
+        TEST_ASSERT(cse_near(cse_run(el, nets, level, in), 4, 4), "2 * (-3) + 10 must be 4 at level " << level);
+}
+
+void test_wide_gate_keeps_other_signals()
+{
+    /* G0 is still needed by Q0 and Z9 after the three-input gate M1 has read it. */
+    std::string el = one("G0", "XOR") + "," + one("M1", "NOR") + "," + one("M2", "AND") + "," + one("Z9", "OR") + CSE_DOUTS;
+    std::vector<std::string> nets = {
+        cse_wire("D0", "G0", "a"), cse_wire("D1", "G0", "b"),
+        cse_wire("G0", "M1", "a"), cse_wire("D2", "M1", "b"), cse_wire("D3", "M1", "c"),
+        cse_wire("M1", "M2", "a"), cse_wire("D2", "M2", "b"),
+        cse_wire("M2", "Z9", "a"), cse_wire("G0", "Z9", "b"), cse_wire("M1", "Z9", "c"),
+        cse_wire("Z9", "Q0", "in"), cse_wire("G0", "Q1", "in")};
+    for (int level : ALL_LEVELS) {
+        for (unsigned d = 0; d < 16; d++) {
+            bool g0 = ((d ^ (d >> 1)) & 1U) != 0, m1 = !g0 && !(d & 12U);
+            CseRun r = cse_run(el, nets, level, {}, d);
+            TEST_ASSERT(r.ok && r.b[1] == g0 && r.b[0] == (g0 || m1), "a wide gate must not overwrite its input, level " << level << ", inputs " << d);
+        }
+    }
+}
+
+void test_counter_outputs_stay_separate()
+{
+    /* After one scan without a pulse, Q is off and QD is on. */
+    const std::string base = one("C0", "CTUD", ",\"preset\":2") + "," + one("K1", "CONSTANT", ",\"dataType\":\"bool\",\"value\":true") + ",";
+    const std::vector<std::string> counter = {cse_wire("D0", "C0", "cu"), cse_wire("D1", "C0", "cd")};
+    auto qd_to = [](const std::string& dst, const std::string& port) {
+        std::string n = cse_wire("C0", dst, port);
+        return n.replace(n.find("\"out\""), 5, "\"qd\"");
+    };
+    auto check = [&](const std::string& el, std::vector<std::string> nets, bool q0, const char* what) {
+        nets.insert(nets.end(), counter.begin(), counter.end());
+        for (int level : ALL_LEVELS) {
+            CseRun r = cse_run(base + el + CSE_DOUTS, nets, level, {}, 0);
+            TEST_ASSERT(r.ok && r.b[0] == q0, what << " at level " << level);
+        }
+    };
+    check(one("E0", "AND"), {qd_to("E0", "a"), cse_wire("K1", "E0", "b"), cse_wire("E0", "Q0", "in")}, true, "AND(QD, 1)");
+    check(one("E0", "XOR"), {cse_wire("C0", "E0", "a"), qd_to("E0", "b"), cse_wire("E0", "Q0", "in")}, true, "XOR(Q, QD)");
+    check(one("N0", "NOT") + "," + one("E0", "AND"), {qd_to("N0", "in"), cse_wire("N0", "E0", "a"), cse_wire("K1", "E0", "b"), cse_wire("E0", "Q0", "in")},
+          false, "AND(NOT QD, 1)");
+    check(one("E0", "MUX"), {qd_to("E0", "in0"), cse_wire("C0", "E0", "in1"), cse_wire("D2", "E0", "sel"), cse_wire("E0", "Q0", "in")}, true, "MUX(QD, Q)");
+    check(one("E0", "MUX"), {cse_wire("C0", "E0", "in0"), qd_to("E0", "in1"), cse_wire("K1", "E0", "sel"), cse_wire("E0", "Q0", "in")}, true, "MUX(Q, QD)");
+    check(one("S0", "TAG", ",\"direction\":\"send\",\"tag_name\":\"T\"") + "," + one("R0", "TAG", ",\"direction\":\"receive\",\"tag_name\":\"T\""),
+          {qd_to("S0", "in"), cse_wire("R0", "Q0", "in")}, true, "a tag on QD");
+}
+
+void test_tag_follows_bypassed_element()
+{
+    /* E0 is just D0, and E2 is a copy of E1: the optimizer removes both, but their tags must still work. */
+    const std::string el = one("K1", "CONSTANT", ",\"dataType\":\"bool\",\"value\":true") + "," + one("E0", "AND") + "," + one("E1", "OR") + "," + one("E2", "OR") + "," +
+        one("S0", "TAG", ",\"direction\":\"send\",\"tag_name\":\"T0\"") + "," + one("R0", "TAG", ",\"direction\":\"receive\",\"tag_name\":\"T0\"") + "," +
+        one("S1", "TAG", ",\"direction\":\"send\",\"tag_name\":\"T1\"") + "," + one("R1", "TAG", ",\"direction\":\"receive\",\"tag_name\":\"T1\"") + CSE_DOUTS;
+    const std::vector<std::string> nets = {
+        cse_wire("D0", "E0", "a"), cse_wire("K1", "E0", "b"), cse_wire("E0", "S0", "in"), cse_wire("R0", "Q0", "in"),
+        cse_wire("D1", "E1", "a"), cse_wire("D2", "E1", "b"), cse_wire("D1", "E2", "a"), cse_wire("D2", "E2", "b"),
+        cse_wire("E2", "S1", "in"), cse_wire("R1", "Q1", "in")};
+    for (int level : ALL_LEVELS) {
+        for (unsigned d = 0; d < 8; d++) {
+            CseRun r = cse_run(el, nets, level, {}, d);
+            TEST_ASSERT(r.ok && r.b[0] == ((d & 1U) != 0) && r.b[1] == ((d & 6U) != 0), "a tag on a removed element, level " << level << ", inputs " << d);
+        }
+    }
+}
+
 void test_constant_folding()
 {
     const char* circuit_json = R"({
@@ -6313,6 +6478,13 @@ int main()
     RUN_TEST(test_cse_keeps_inverted_operand);
     RUN_TEST(test_cse_compares_properties);
     RUN_TEST(test_cse_still_merges_duplicates);
+    RUN_TEST(test_inversion_into_gates_of_any_width);
+    RUN_TEST(test_double_negation_chain);
+    RUN_TEST(test_constants_in_wide_gates);
+    RUN_TEST(test_fma_reads_inputs_from_other_elements);
+    RUN_TEST(test_wide_gate_keeps_other_signals);
+    RUN_TEST(test_counter_outputs_stay_separate);
+    RUN_TEST(test_tag_follows_bypassed_element);
     RUN_TEST(test_constant_folding);
     RUN_TEST(test_double_negation);
     RUN_TEST(test_dsp_circuit_compilation);
