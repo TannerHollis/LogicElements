@@ -1064,11 +1064,11 @@ void test_multi_output_selection()
     const char* circuit_json = R"({
         "name": "MultiOutTest",
         "elements": [
-            { "name": "F0", "type": "FLOATREGISTER", "address": "%F0" },
-            { "name": "F1", "type": "FLOATREGISTER", "address": "%F1" },
+            { "name": "F0", "type": "FLOATREGISTER" },
+            { "name": "F1", "type": "FLOATREGISTER" },
             { "name": "R2P", "type": "RECT2POLAR" },
-            { "name": "MAG", "type": "FLOATREGISTER", "address": "%F2" },
-            { "name": "ANG", "type": "FLOATREGISTER", "address": "%F3" }
+            { "name": "MAG", "type": "FLOATREGISTER" },
+            { "name": "ANG", "type": "FLOATREGISTER" }
         ],
         "nets": [
             { "output": { "name": "F0", "port": "out" }, "inputs": [ { "name": "R2P", "port": "a" } ] },
@@ -1455,8 +1455,8 @@ void test_multi_input_gate_decomposition(void)
             { "name": "IN3", "type": "DIGITALINPUT", "address": "%IN3" },
             { "name": "A4", "type": "AND" },
             { "name": "O3", "type": "OR" },
-            { "name": "RA", "type": "BOOLREGISTER", "address": "%B0" },
-            { "name": "RO", "type": "BOOLREGISTER", "address": "%B1" }
+            { "name": "RA", "type": "BOOLREGISTER" },
+            { "name": "RO", "type": "BOOLREGISTER" }
         ],
         "nets": [
             { "output": { "name": "IN0", "port": "out" }, "inputs": [ { "name": "A4", "port": "in_a" } ] },
@@ -1517,7 +1517,7 @@ static int run_gate_truth(const char* type, int n)
         j += "\"address\":\"%IN" + std::to_string(k) + "\"},";
     }
     j += "{\"name\":\"G\",\"type\":\"" + std::string(type) + "\"},";
-    j += "{\"name\":\"R\",\"type\":\"BOOLREGISTER\",\"address\":\"%B0\"}";
+    j += "{\"name\":\"R\",\"type\":\"BOOLREGISTER\"}";
     j += "],\"nets\":[";
     for (int k = 0; k < n; k++) {
         const char* port = (k == 0) ? "in_a" : (k == 1) ? "in_b" : (k == 2) ? "in_c" : (k == 3) ? "in_d" : "in_e";
@@ -1949,22 +1949,22 @@ void test_conversion_roundtrip_and_clamp()
     const char* circuit_json = R"({
         "name": "Conversions",
         "elements": [
-            { "name": "F0", "type": "FLOATREGISTER", "address": "%F0" },
-            { "name": "F1", "type": "FLOATREGISTER", "address": "%F1" },
+            { "name": "F0", "type": "FLOATREGISTER" },
+            { "name": "F1", "type": "FLOATREGISTER" },
             { "name": "R2C", "type": "RECT2COMPLEX" },
             { "name": "CREG", "type": "COMPLEXREGISTER" },
             { "name": "C2R", "type": "COMPLEX2RECT" },
-            { "name": "CR0", "type": "FLOATREGISTER", "address": "%F2" },
-            { "name": "CR1", "type": "FLOATREGISTER", "address": "%F3" },
-            { "name": "MAG", "type": "FLOATREGISTER", "address": "%F4" },
-            { "name": "ANG", "type": "FLOATREGISTER", "address": "%F5" },
+            { "name": "CR0", "type": "FLOATREGISTER" },
+            { "name": "CR1", "type": "FLOATREGISTER" },
+            { "name": "MAG", "type": "FLOATREGISTER" },
+            { "name": "ANG", "type": "FLOATREGISTER" },
             { "name": "P2C", "type": "POLAR2COMPLEX" },
             { "name": "CREG2", "type": "COMPLEXREGISTER" },
             { "name": "C2P", "type": "COMPLEX2POLAR" },
-            { "name": "RMAG", "type": "FLOATREGISTER", "address": "%F6" },
-            { "name": "RANG", "type": "FLOATREGISTER", "address": "%F7" },
+            { "name": "RMAG", "type": "FLOATREGISTER" },
+            { "name": "RANG", "type": "FLOATREGISTER" },
             { "name": "CL", "type": "CLAMP" },
-            { "name": "CLOUT", "type": "FLOATREGISTER", "address": "%F8" }
+            { "name": "CLOUT", "type": "FLOATREGISTER" }
         ],
         "nets": [
             { "output": { "name": "F0", "port": "out" }, "inputs": [ { "name": "R2C", "port": "real" } ] },
@@ -2128,9 +2128,9 @@ void test_aliases_and_pulse()
         ],
         "aliases": {
             "TRIP": "B0",
-            "SSP":  "%B0",
+            "SSP":  "B0",
             "LED":  "%OUT0",
-            "FVAL": "%F0"
+            "FVAL": "F1"
         },
         "nets": []
     })";
@@ -2156,7 +2156,7 @@ void test_aliases_and_pulse()
     TEST_ASSERT(le_alias_lookup(&vm, "TRIP", &a) == LE_OK && a == LE_ADDR_MAKE_BOOL_REG(0),
                 "TRIP resolves to boolean register 0");
     TEST_ASSERT(le_alias_lookup(&vm, "SSP", &a) == LE_OK && a == LE_ADDR_MAKE_BOOL_REG(0),
-                "SSP (%B0) resolves to boolean register 0");
+                "SSP resolves to boolean register 0");
     TEST_ASSERT(le_alias_lookup(&vm, "%LED", &a) == LE_OK && a == LE_ADDR_MAKE_DOUT(0),
                 "LED resolves to digital output 0");
     TEST_ASSERT(le_alias_lookup(&vm, "fval", &a) == LE_OK && a == LE_ADDR_MAKE_FLOAT(0),
@@ -2175,7 +2175,7 @@ void test_aliases_and_pulse()
 
     // Explicit-duration pulse via le_alias_pulse_for. The first le_vm_step
     // anchors the duration to the VM clock; a later step clears it. We pulse a
-    // coil (SSP -> %B0) rather than the output, because an output driven by the
+    // coil (SSP -> B0) rather than the output, because an output driven by the
     // compiled rung is re-written each scan (the scan wins over an override).
     TEST_ASSERT(le_alias_pulse_for(&vm, "SSP", 0.25f) == LE_OK, "pulse_for arms");
     TEST_ASSERT(le_process_image_get_bool(&vm.image, LE_ADDR_MAKE_BOOL_REG(0)),
@@ -3561,9 +3561,9 @@ void test_multi_rate_compilation_and_execution()
             { "name": "OUT1", "type": "DIGITALOUTPUT", "address": "%OUT0" },
             { "name": "AIN1", "type": "ANALOGINPUT", "address": "%AIN0" },
             { "name": "LPF1", "type": "LPF", "alpha": 0.1 },
-            { "name": "OUT_F0", "type": "FLOATREGISTER", "address": "%F0" },
+            { "name": "OUT_F0", "type": "FLOATREGISTER" },
             { "name": "TOT1", "type": "TOTALIZER", "scale_factor": 1.0 },
-            { "name": "OUT_F1", "type": "FLOATREGISTER", "address": "%F1" }
+            { "name": "OUT_F1", "type": "FLOATREGISTER" }
         ],
         "nets": [
             { "output": { "name": "IN1", "port": "out" }, "inputs": [ { "name": "AND1", "port": "a" } ] },
@@ -4842,7 +4842,7 @@ void test_timer_inputs_and_outputs()
             { "name": "IN0", "type": "DIGITALINPUT", "address": "%IN0" },
             { "name": "T1", "type": "TON", "preset_ms": 100 },
             { "name": "OUT0", "type": "DIGITALOUTPUT", "address": "%OUT0" },
-            { "name": "ET0", "type": "INTREGISTER", "address": "%N0" }
+            { "name": "ET0", "type": "INTREGISTER" }
         ],
         "nets": [
             { "output": { "name": "IN0", "port": "out" }, "inputs": [ { "name": "T1", "port": "IN" } ] },
@@ -4895,10 +4895,10 @@ void test_timer_inputs_and_outputs()
         "name": "TimerTestPT",
         "elements": [
             { "name": "IN0", "type": "DIGITALINPUT", "address": "%IN0" },
-            { "name": "PT_REG", "type": "INTREGISTER", "address": "%N0" },
+            { "name": "PT_REG", "type": "INTREGISTER" },
             { "name": "T1", "type": "TON", "preset_ms": 1000 },
             { "name": "OUT0", "type": "DIGITALOUTPUT", "address": "%OUT0" },
-            { "name": "ET0", "type": "INTREGISTER", "address": "%N1" }
+            { "name": "ET0", "type": "INTREGISTER" }
         ],
         "nets": [
             { "output": { "name": "IN0", "port": "out" }, "inputs": [ { "name": "T1", "port": "IN" } ] },
@@ -4941,7 +4941,7 @@ void test_timer_inputs_and_outputs()
             { "name": "IN0", "type": "DIGITALINPUT", "address": "%IN0" },
             { "name": "T1", "type": "TOF", "preset_ms": 100 },
             { "name": "OUT0", "type": "DIGITALOUTPUT", "address": "%OUT0" },
-            { "name": "ET0", "type": "INTREGISTER", "address": "%N0" }
+            { "name": "ET0", "type": "INTREGISTER" }
         ],
         "nets": [
             { "output": { "name": "IN0", "port": "out" }, "inputs": [ { "name": "T1", "port": "IN" } ] },
@@ -4985,7 +4985,7 @@ void test_timer_inputs_and_outputs()
             { "name": "IN0", "type": "DIGITALINPUT", "address": "%IN0" },
             { "name": "T1", "type": "TP", "preset_ms": 50 },
             { "name": "OUT0", "type": "DIGITALOUTPUT", "address": "%OUT0" },
-            { "name": "ET0", "type": "INTREGISTER", "address": "%N0" }
+            { "name": "ET0", "type": "INTREGISTER" }
         ],
         "nets": [
             { "output": { "name": "IN0", "port": "out" }, "inputs": [ { "name": "T1", "port": "IN" } ] },
@@ -5084,12 +5084,14 @@ void test_circuit_driven_nvram_compilation()
     const char* circuit_json = R"({
         "name": "CircuitDrivenNVRAM",
         "nvram": {
-            "retentive_registers": ["%B0-%B7", "%F0", "%IN0"],
+            "retentive_registers": ["RUN", "TOTAL", "%IN0", "%OUT0-%OUT1"],
             "ser_records": 100,
             "event_records": 20
         },
         "elements": [
             { "name": "IN1", "type": "DIGITALINPUT", "address": "%IN0" },
+            { "name": "RUN", "type": "BOOLREGISTER" },
+            { "name": "TOTAL", "type": "FLOATREGISTER" },
             { "name": "OUT1", "type": "DIGITALOUTPUT", "address": "%OUT0" }
         ],
         "nets": [
@@ -6595,7 +6597,7 @@ static std::vector<uint8_t> build_filters(bool second)
         "{\"name\":\"PH\",\"type\":\"RECT2COMPLEX\"},"
         "{\"name\":\"OC\",\"type\":\"OVERCURRENT_51\",\"pickup\":" + (second ? "2.0" : "1.0") + ",\"time_dial\":10.0,\"curve_type\":\"IEC_VERY\"},"
         "{\"name\":\"TOT\",\"type\":\"TOTALIZER\",\"time_base_sec\":" + (second ? "60.0" : "1.0") + "},"
-        "{\"name\":\"FT\",\"type\":\"FLOATREGISTER\",\"address\":\"%F0\"}";
+        "{\"name\":\"FT\",\"type\":\"FLOATREGISTER\"}";
     return build_circuit(el, {
         wire("X0", "out", "BQ", "in"), wire("BQ", "out", "Y0", "in"), wire("X0", "out", "AV", "in"), wire("AV", "out", "Y1", "in"),
         wire("X0", "out", "PH", "real"), wire("PH", "out", "OC", "a"), wire("OC", "out", "Q0", "in"),
@@ -6637,7 +6639,7 @@ void test_swap_keeps_value_from_outside()
 {
     /* A setpoint that nothing in the circuit drives, but an operator does. */
     auto build = [&](const char* init) {
-        return build_circuit(std::string(RUN_PINS) + "{\"name\":\"SP\",\"type\":\"FLOATREGISTER\",\"address\":\"%F0\",\"value\":" + init + "}",
+        return build_circuit(std::string(RUN_PINS) + "{\"name\":\"SP\",\"type\":\"FLOATREGISTER\",\"value\":" + init + "}",
                              {wire("SP", "out", "Y0", "in")});
     };
     std::vector<uint8_t> a = build("50.0"), b = build("50.0"), c = build("70.0");
@@ -6843,10 +6845,6 @@ void test_old_names_are_errors()
     expect_error(pin("DIGITALOUTPUT", "%Q[2]"), {"'%OUT[2]'"}, "old address with brackets");
     expect_error(pin("ANALOGINPUT", "%AI1"), {"'%AIN1'"}, "%AI");
     for (const char* a : {"%AO1", "%AQ1"}) expect_error(pin("ANALOGOUTPUT", a), {"'%AOUT1'"}, a);
-    for (const char* a : {"%M5", "%BOOL5"}) expect_error(pin("BOOLREGISTER", a), {"'%B5'"}, a);
-    for (const char* a : {"%R5", "%FLOAT5"}) expect_error(pin("FLOATREGISTER", a), {"'%F5'"}, a);
-    for (const char* a : {"%I5", "%INT5"}) expect_error(pin("INTREGISTER", a), {"'%N5'"}, a);
-    expect_error(pin("COMPLEXREGISTER", "%CMPLX5"), {"'%C5'"}, "%CMPLX");
 
     /* Types: the message leads to the only name */
     auto type = [&](const std::string& t) { return compile_error("{\"name\":\"A\",\"type\":\"" + t + "\"}", none); };
@@ -6869,10 +6867,184 @@ void test_old_names_are_errors()
     };
     TEST_ASSERT(document("", nullptr).empty(), "the plain circuit compiles");
     expect_error(document(",\"aliases\":{\"GO\":\"%Q1\"}", nullptr), {"'GO'", "'%OUT1'"}, "alias");
-    expect_error(document(",\"nvram\":{\"retentive_registers\":[\"%M1\"]}", nullptr), {"'%M1'", "'%B1'"}, "retentive register");
-    expect_error(document(",\"nvram\":{\"retentive_registers\":[{\"start\":\"%R1\",\"count\":2}]}", nullptr), {"'%R1'", "'%F1'"}, "retentive range");
+    expect_error(document(",\"nvram\":{\"retentive_registers\":[\"%M1\"]}", nullptr), {"'%M1'", "name of the element"}, "retentive register");
+    expect_error(document(",\"nvram\":{\"retentive_registers\":[{\"start\":\"%R1\",\"count\":2}]}", nullptr), {"'%R1'", "name of the element"}, "retentive range");
     expect_error(document(",\"nvram\":{\"retentive_registers\":[\"NOPE\"]}", nullptr), {"'NOPE'"}, "unknown retentive register");
     expect_error(document("", R"({"name":"B","pin_map":{"digital":{"inputs":{"%I5":{"alias":"ESTOP"}}}}})"), {"'%I5'", "'%IN5'"}, "board profile");
+}
+
+/* The address that a name leads to in the compiled circuit, or -1. */
+static int alias_address(const std::vector<uint8_t>& program, const char* name)
+{
+    static le_vm_t vm;
+    uint16_t a = 0;
+    le_vm_init(&vm);
+    if (program.empty() || le_loader_load(&vm, program.data(), program.size()) != LE_OK) return -1;
+    return le_alias_lookup(&vm, name, &a) == LE_OK ? a : -1;
+}
+
+void test_the_compiler_places_registers()
+{
+    const std::vector<std::string> none;
+    for (const char* type : {"BOOLREGISTER", "INTREGISTER", "FLOATREGISTER", "COMPLEXREGISTER"}) {
+        for (const char* a : {"%B1", "%F1", "%M1"}) {
+            expect_error(compile_error(std::string("{\"name\":\"A\",\"type\":\"") + type + "\",\"address\":\"" + a + "\"}", none),
+                         {"'A'", "the compiler chooses its place", "'alias'"}, type);
+        }
+    }
+    expect_error(compile_error("{\"name\":\"A\",\"type\":\"AND\",\"address\":\"%B1\"}", none), {"'A'", "'address'"}, "a gate has no address");
+
+    /* Names lead to the right register, wherever it is */
+    const std::string two = std::string(RUN_PINS) + "{\"name\":\"A\",\"type\":\"FLOATREGISTER\",\"alias\":\"FIRST\"},"
+                            "{\"name\":\"B\",\"type\":\"FLOATREGISTER\",\"alias\":\"SECOND\"}";
+    const std::vector<uint8_t> p = build_circuit(two, {wire("A", "out", "Y0", "in"), wire("B", "out", "Y1", "in")});
+    TEST_ASSERT(alias_address(p, "FIRST") == LE_ADDR_MAKE_FLOAT(0), "first register");
+    TEST_ASSERT(alias_address(p, "SECOND") == LE_ADDR_MAKE_FLOAT(1), "second register");
+
+    auto document = [](const std::string& extra) {
+        const std::string json = "{\"name\":\"N\",\"elements\":[{\"name\":\"A\",\"type\":\"BOOLREGISTER\"},{\"name\":\"G\",\"type\":\"NOT\"},"
+                                 "{\"name\":\"L\",\"type\":\"LATCH\"}],\"nets\":[]," + extra + "}";
+        le_compile_result_t r;
+        const int rc = le_compile_json(json.c_str(), nullptr, &r);
+        const std::string msg = rc == 0 && r.success == 1 ? "" : (r.error_message ? r.error_message : "no message");
+        le_compile_result_free(&r);
+        return msg;
+    };
+    TEST_ASSERT(document("\"aliases\":{\"GO\":\"A\",\"LL\":\"L\",\"PIN\":\"%OUT0\"}").empty(), "names and pins are fine in aliases");
+    expect_error(document("\"aliases\":{\"GO\":\"%B0\"}"), {"'GO'", "'%B0'", "name of the element"}, "alias of a register number");
+    expect_error(document("\"aliases\":{\"GO\":\"G\"}"), {"'GO'", "'G'", "no fixed place"}, "alias of a gate");
+    TEST_ASSERT(document("\"nvram\":{\"retentive_registers\":[\"A\",\"L\",\"%OUT0\"]}").empty(), "names and pins are fine in retentive_registers");
+    for (const char* r : {"\"%B0\"", "\"%B0-%B7\"", "{\"start\":\"%B0\",\"count\":2}"}) {
+        expect_error(document(std::string("\"nvram\":{\"retentive_registers\":[") + r + "]}"), {"%B0", "name of the element"}, r);
+    }
+    expect_error(document("\"nvram\":{\"retentive_registers\":[16384]}"), {"16384"}, "number as a retentive register");
+    expect_error(document("\"nvram\":{\"retentive_registers\":[\"G\"]}"), {"'G'", "Connect it to a register"}, "retentive gate");
+}
+
+void test_alias_and_retentive_of_elements()
+{
+    const std::vector<std::string> none;
+    expect_error(compile_error("{\"name\":\"G\",\"type\":\"NOT\",\"alias\":\"GO\"}", none), {"'GO'", "'G'", "no fixed place"}, "alias on a gate");
+    expect_error(compile_error("{\"name\":\"A\",\"type\":\"BOOLREGISTER\",\"alias\":\"GO\"},{\"name\":\"B\",\"type\":\"BOOLREGISTER\",\"alias\":\"GO\"}", none),
+                 {"'GO'", "more than one signal"}, "one alias for two signals");
+    expect_error(compile_error("{\"name\":\"T\",\"type\":\"TON\",\"preset\":5,\"retentive\":true}", none), {"'T'", "can't be retentive"}, "retentive timer");
+
+    for (const char* type : {"BOOLREGISTER", "INTREGISTER", "FLOATREGISTER", "COMPLEXREGISTER", "LATCH", "SR", "RS"}) {
+        for (const char* id : {"", "\"id\":\"other\","}) {
+            const std::string json = std::string("{\"name\":\"R\",\"elements\":[{\"name\":\"A\",") + id + "\"type\":\"" + type + "\",\"retentive\":true}],\"nets\":[]}";
+            le_compile_result_t r;
+            TEST_ASSERT(le_compile_json(json.c_str(), nullptr, &r) == 0 && r.success, "retentive " << type);
+            le_chunked_view_t view;
+            TEST_ASSERT(le_loader_parse_chunks(r.binary_data, r.binary_size, &view) == LE_OK && view.nvmd && view.nvmd->retentive_range_count == 1,
+                        "the board keeps the " << type << " with or without an id");
+            le_compile_result_free(&r);
+        }
+    }
+}
+
+void test_alpha_is_used()
+{
+    /* Two filters side by side: alpha as a property, and as a port */
+    for (const char* type : {"LPF", "DERIVATIVE"}) {
+        const std::string t = std::string("\"type\":\"") + type + "\"";
+        const std::vector<uint8_t> p = build_circuit(std::string(RUN_PINS) + "{\"name\":\"K\",\"type\":\"CONSTANT\",\"dataType\":\"float\",\"value\":0.1},"
+                                                     "{\"name\":\"P\"," + t + ",\"alpha\":0.1},{\"name\":\"W\"," + t + ",\"alpha\":0.9}",
+                                                     {wire("X0", "out", "P", "in"), wire("X0", "out", "W", "in"), wire("K", "out", "W", "alpha"),
+                                                      wire("P", "out", "Y0", "in"), wire("W", "out", "Y1", "in")});
+        if (p.empty()) { TEST_ASSERT(false, "compile"); return; }
+        static le_vm_t vm;
+        le_vm_init(&vm);
+        le_loader_load(&vm, p.data(), p.size());
+        le_vm_start(&vm);
+        uint32_t t_ms = 0;
+        le_process_image_set_float(&vm.image, LE_ADDR_MAKE_AIN(0), 1.0f);
+        run_scans(vm, t_ms, 1);
+        le_process_image_set_float(&vm.image, LE_ADDR_MAKE_AIN(0), 10.0f);
+        run_scans(vm, t_ms, 5);
+        const float property = le_pi_get_aout(&vm.image, 0), port = le_pi_get_aout(&vm.image, 1);
+        TEST_ASSERT(std::fabs(property) > 1.5f, type << ": the output moves, " << property);
+        TEST_ASSERT(near_to(property, port), type << ": the property gives " << property << ", the port " << port);
+    }
+    expect_error(compile_error("{\"name\":\"W\",\"type\":\"WASHOUT\"}", {wire("X0", "out", "W", "alpha")}), {"'W'", "'alpha'"}, "WASHOUT has no port alpha");
+}
+
+void test_words_and_ranges()
+{
+    const std::vector<std::string> none;
+    auto error = [&](const std::string& type, const std::string& properties) {
+        return compile_error("{\"name\":\"E\",\"type\":\"" + type + "\"," + properties + "}", none);
+    };
+    struct Case { const char* type; const char* good; const char* bad; const char* part; };
+    const Case cases[] = {
+        {"CONSTANT", "\"value\":true", "\"value\":0.1", "dataType"},
+        {"CONSTANT", "\"dataType\":\"int\",\"value\":3", "\"dataType\":\"int\",\"value\":1.5", "whole number"},
+        {"BOOLREGISTER", "\"value\":1", "\"value\":5", "Use 0 or 1"},
+        {"INTREGISTER", "\"value\":5", "\"value\":1.5", "whole number"},
+        {"AND", "\"rate\":\"slow\"", "\"rate\":\"sllow\"", "'medium'"},
+        {"AND", "\"rate\":2", "\"rate\":5", "'5'"},
+        {"LATCH", "\"dominant\":\"Set Dominant\"", "\"dominant\":\"sett\"", "'Reset Dominant'"},
+        {"ANALOGINPUT", "\"mode\":\"scaled\"", "\"mode\":\"scale\"", "'scaled'"},
+        {"MIN_MAX_HOLD", "\"mode\":2", "\"mode\":3", "from 0 to 2"},
+        {"OVERCURRENT_51", "\"curve_type\":\"IEC Very Inverse\"", "\"curve_type\":\"IEC_FAST\"", "IEEE_LONG"},
+        {"OVERCURRENT_51", "\"curve_type\":7", "\"curve_type\":8", "'8'"},
+        {"OVERCURRENT_51", "\"curve_a\":80,\"curve_p\":2", "\"curve_p\":2", "'curve_a'"},
+        {"OVERCURRENT_51", "\"a_coeff\":80", "\"b_coeff\":1", "'curve_a'"},
+        {"OVERCURRENT_51", "\"curve_a\":80", "\"curve_a\":80,\"curve_p\":0", "'curve_p'"},
+        {"MOVING_AVG", "\"window_size\":32", "\"window_size\":-4", "from 1 to 32"},
+        {"RMS", "\"window_size\":\"16*2\"", "\"window_size\":\"32*2\"", "from 1 to 32"},
+        {"MEDIAN", "\"window_size\":9", "\"window_size\":2.5", "whole number"},
+        {"I2C", "\"addr\":127", "\"addr\":300", "from 0 to 127"},
+        {"SPI", "\"cs_pin\":255", "\"cs_pin\":256", "from 0 to 255"},
+        {"LPF", "\"alpha\":1", "\"alpha\":1.5", "from 0 to 1"},
+        {"TON", "\"preset\":0", "\"preset\":-1", "from 0 to 4294967295"},
+        {"FREQ_EST", "\"max_freq_hz\":55", "\"max_freq_hz\":40", "'min_freq_hz'"},
+        {"LUT_1D", "\"x\":[0,1,2],\"y\":[0,1,4]", "\"x\":[0,1,2],\"y\":[0,1]", "same number of points"},
+        {"LUT_1D", "\"x\":[0,1],\"y\":[0,1],\"num_points\":2", "\"x\":[0,1],\"y\":[0,1],\"num_points\":3", "greater than the number of points"},
+    };
+    for (const Case& c : cases) {
+        const std::string good = error(c.type, c.good);
+        TEST_ASSERT(good.empty(), c.type << " " << c.good << " compiles: " << good);
+        expect_error(error(c.type, c.bad), {"'E'", c.part}, c.bad);
+    }
+}
+
+/* Each setting must change the program. If it doesn't, the compiler accepts it but ignores it. */
+void test_no_setting_is_ignored()
+{
+    struct Case { const char* type; const char* property; const char* a; const char* b; };
+    const Case cases[] = {
+        {"DIGITALINPUT", "address", "\"%IN1\"", "\"%IN5\""}, {"DIGITALOUTPUT", "address", "\"%OUT1\"", "\"%OUT5\""},
+        {"ANALOGINPUT", "address", "\"%AIN1\"", "\"%AIN5\""}, {"ANALOGOUTPUT", "address", "\"%AOUT1\"", "\"%AOUT5\""},
+        {"BOOLREGISTER", "alias", "\"AA\"", "\"BB\""}, {"BOOLREGISTER", "retentive", "true", "false"},
+        {"FLOATREGISTER", "value", "1", "7"}, {"INTREGISTER", "value", "1", "7"},
+        {"LATCH", "dominant", "\"Set Dominant\"", "\"Reset Dominant\""}, {"AND", "rate", "\"fast\"", "\"slow\""},
+        {"TON", "preset", "100", "700"}, {"TOF", "preset_ms", "100", "700"}, {"TP", "preset", "100", "700"},
+        {"CTU", "preset", "1", "7"}, {"CTD", "preset", "1", "7"},
+        {"LPF", "alpha", "0.25", "0.75"}, {"WASHOUT", "alpha", "0.25", "0.75"}, {"DERIVATIVE", "alpha", "0.25", "0.75"}, {"DERIVATIVE", "gain", "1", "7"},
+        {"RATE_LIMITER", "rising_rate", "2", "7"}, {"RATE_LIMITER", "falling_rate", "2", "7"},
+        {"BIQUAD", "b0", "2", "7"}, {"BIQUAD", "b1", "1", "7"}, {"BIQUAD", "b2", "1", "7"}, {"BIQUAD", "a1", "1", "7"}, {"BIQUAD", "a2", "1", "7"},
+        {"MOVING_AVG", "window_size", "1", "7"}, {"RMS", "window_size", "1", "7"}, {"MEDIAN", "window_size", "1", "7"},
+        {"PEAK_DETECTOR", "decay_rate", "0.25", "0.75"}, {"DEADBAND", "threshold", "1", "7"}, {"DEADBAND", "center", "1", "7"},
+        {"ZERO_CROSSING", "hysteresis", "1", "7"}, {"MIN_MAX_HOLD", "mode", "0", "1"},
+        {"OVERCURRENT_51", "curve_type", "\"IEC_VERY\"", "\"IEEE_VERY\""}, {"OVERCURRENT_51", "pickup", "1", "7"}, {"OVERCURRENT_51", "time_dial", "2", "7"},
+        {"OVERCURRENT_51", "curve_a", "1", "7"},
+        {"I2C", "addr", "1", "7"}, {"I2C", "poll_rate_ms", "1", "7"}, {"SPI", "cs_pin", "1", "7"}, {"SPI", "poll_rate_ms", "1", "7"},
+    };
+    for (const Case& c : cases) {
+        std::vector<uint8_t> bytes[2];
+        for (int i = 0; i < 2; i++) {
+            const std::string json = std::string("{\"name\":\"S\",\"scan_rate_hz\":100,\"elements\":[{\"name\":\"X\",\"type\":\"") + c.type + "\",\"" +
+                                     c.property + "\":" + (i ? c.b : c.a) + "}],\"nets\":[]}";
+            le_compiler_options_t opt = le_compiler_options_init(LE_OPT_NONE);
+            opt.enable_multi_rate = 1;
+            le_compile_result_t r;
+            TEST_ASSERT(le_compile_json_ex(json.c_str(), nullptr, &opt, &r) == 0 && r.success,
+                        c.type << " " << c.property << ": " << (r.error_message ? r.error_message : ""));
+            if (r.binary_data) bytes[i].assign(r.binary_data, r.binary_data + r.binary_size);
+            le_compile_result_free(&r);
+        }
+        TEST_ASSERT(bytes[0] != bytes[1], c.type << " ignores its property " << c.property);
+    }
 }
 
 /* Only the type decides what an element is. Before, parts of the name did too. */
@@ -7220,6 +7392,11 @@ int main()
     RUN_TEST(test_self_sync_and_pid_ports);
     RUN_TEST(test_old_names_are_errors);
     RUN_TEST(test_names_do_not_decide_the_type);
+    RUN_TEST(test_the_compiler_places_registers);
+    RUN_TEST(test_alias_and_retentive_of_elements);
+    RUN_TEST(test_alpha_is_used);
+    RUN_TEST(test_words_and_ranges);
+    RUN_TEST(test_no_setting_is_ignored);
     RUN_TEST(test_pin_addresses);
     RUN_TEST(test_swap_carries_filters_and_relays);
     RUN_TEST(test_swap_keeps_value_from_outside);

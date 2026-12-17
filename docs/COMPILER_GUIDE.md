@@ -75,7 +75,7 @@ The compilation engine is implemented in standard C++17 (`src/compiler/src/le_co
 - A pure **C API** (`include/le_compiler.h`) for integration with runtime loaders, external applications, and shared libraries.
 - A **Python SDK** (`tools/compiler/le_compiler.py`) using `ctypes` for scripting, board capability profiling, and automated testing.
 - A standalone **CLI executable** (`le_compile`) for automated build pipelines and firmware embedding.
-- Direct static library linking (`le_compiler_static.lib`) into desktop applications such as **LogicElementsUI**.
+- Direct static library linking (`le_compiler_static.lib`) into desktop applications such as **LogicElements Studio**.
 
 ### Compilation pipeline
 
@@ -302,10 +302,10 @@ The compiler ingests standard circuit JSON containing `name`, optional `board_pr
 | `DIGITALINPUT` | I/O | None | `out` | `address` (`%IN0..%INn`) or a pin name of the board profile |
 | `DIGITALOUTPUT` | I/O | `in` | None | `address` (`%OUT0..%OUTn`) or a pin name of the board profile |
 | `ANALOGINPUT` | I/O | None | `val` / `out` | `channel`, optional `raw_min`, `raw_max`, `scale_min`, `scale_max` |
-| `BOOLREGISTER` | Storage | `in` | `out` | `address` (`%B0..%Bn`) or mapped alias |
-| `FLOATREGISTER` | Storage | `in` | `out` | `address` (`%F0..%Fn`) or mapped alias, optional `units` |
-| `INTREGISTER` | Storage | `in` | `out` | `address` (`%N0..%Nn`) or mapped alias, optional `value` |
-| `COMPLEXREGISTER` | Storage | `in` | `out` | `address` (`%C0..%Cn`) or mapped alias |
+| `BOOLREGISTER` | Storage | `in` | `out` | optional `value`, `alias`, `retentive` |
+| `FLOATREGISTER` | Storage | `in` | `out` | optional `value`, `alias`, `retentive`, `units` |
+| `INTREGISTER` | Storage | `in` | `out` | optional `value`, `alias`, `retentive` |
+| `COMPLEXREGISTER` | Storage | `in` | `out` | optional `real`, `imag`, `alias`, `retentive` |
 | `CONSTANT` | Math | None | `out` | `dataType` (`Boolean`/`Float`/`Integer`/`Complex`), `value` |
 | `AND`, `OR`, `XOR`, `NAND`, `NOR` | Logic | `a`, `b` (or fan-in `a`..`z`) | `out` | None |
 | `NOT` | Logic | `in` | `out` | None |
@@ -453,6 +453,10 @@ refuses the circuit, and lists up to 20 mistakes at once, if it finds one of the
 - A net from or to an element or port that doesn't exist, including the pins of HDL blocks and custom nodes.
 - An input with two different sources.
 - The `address` of a pin element that isn't a pin of its kind, or that contradicts its `channel`.
+- An `address` on a register. The compiler chooses the places of registers.
+- A word that the property doesn't know, in `rate`, `mode`, `dominant`, `direction`, or `curve_type`.
+- A number that the element can't use, such as a `window_size` of 300 or an `alpha` of 1.5.
+- An overcurrent curve of your own without `curve_a`.
 - A formula that can't be worked out.
 
 The properties `description`, `comment`, `comments`, `label`, `notes`, `note`, `title`, the layout
@@ -1084,26 +1088,31 @@ automatically.
 
 ### Declaring aliases in a circuit
 
-Add a top-level `aliases` object mapping a name (1..7 characters) to a register
-target written in the canonical notation (`%B`, `%F`, `%N`, `%C`, `%IN`, `%OUT`,
-`%AIN`):
+Add a top-level `aliases` object mapping a name (1..7 characters) to a pin
+(`%IN`, `%OUT`, `%AIN`, `%AOUT`) or to the name of an element:
 
 ```json
 {
   "name": "ZoneAlarms",
-  "elements": [ ],
+  "elements": [
+    { "name": "START_CMD", "type": "BOOLREGISTER" },
+    { "name": "SETPOINT",  "type": "FLOATREGISTER" }
+  ],
   "nets": [ ],
   "aliases": {
-    "START": "%B0",
-    "SP":    "%F2",
+    "START": "START_CMD",
+    "SP":    "SETPOINT",
     "TRIP":  "%OUT1"
   }
 }
 ```
 
-A target may be a register mnemonic, the name of a `BOOLREGISTER` /
-`FLOATREGISTER` / `INTREGISTER` / `COMPLEXREGISTER` element (resolved to that
-element's output address), or a board pin alias supplied by the board profile.
+A target may be a pin, the name of a register, latch, or pin element (resolved to
+that element's address), or a pin name supplied by the board profile. The compiler
+places registers itself, so a register number such as `%F2` is an error. Gates,
+timers, and calculations share registers and have no fixed place, so they can't have
+an alias. Connect them to a register first. The property `alias` of an element does
+the same as an entry in `aliases`.
 
 ### Binary storage
 

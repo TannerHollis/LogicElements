@@ -12,7 +12,9 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <cstring>
+#include <iomanip>
 #include <set>
 #include <sstream>
 
@@ -41,7 +43,7 @@ const char* const ANY_OUTPUT = "out output";
 const char* const ONE_OUTPUT = "out output q o y result value out_0 output_0";
 
 /* Properties that every element may have */
-const char* const COMMON = "name type id address alias rate retentive dataType data_type feedback_state hdl_reg custom_type";
+const char* const COMMON = "name type id alias rate retentive dataType data_type feedback_state hdl_reg custom_type";
 
 /* Remarks, and the layout of an editor. Names that start with an underscore are also allowed. */
 const char* const REMARKS = "description comment comments label notes note title position pos x y width height rotation color group style";
@@ -77,7 +79,8 @@ const ElementNames NAMES[] = {
     {"CTUD", "cu,count_up,clk,cnt,in,a,input,input_0 cd,count_down,b,input_1", "qu qd cv count val current_value", "preset presetvalue"},
 
     {"PID", "a,sp,setpoint,in_a,in,input,in_0,input_0 b,pv,measured,in_b,in_1,input_1", "", "kp ki kd out_min out_max"},
-    {"LPF WASHOUT", LE_IN_A " alpha," LE_IN_B, "", "alpha"},
+    {"LPF", LE_IN_A " alpha," LE_IN_B, "", "alpha"},
+    {"WASHOUT", LE_IN_A, "", "alpha"},
     {"DERIVATIVE", LE_IN_A " alpha," LE_IN_B, "", "alpha gain"},
     {"BIQUAD", LE_IN_A, "", "b0 b1 b2 a1 a2"},
     {"MOVING_AVG RMS MEDIAN", LE_IN_A, "", "window_size"},
@@ -113,6 +116,40 @@ const ElementNames NAMES[] = {
     {"I2C", LE_IN_A " " LE_IN_B, "", "addr poll_rate_ms poll_tx_len poll_rx_len data_dest_addr"},
     {"SPI", LE_IN_A " " LE_IN_B, "", "cs_pin poll_rate_ms poll_len data_dest_addr"},
 };
+
+/* Values that a property can have. Anything else would be cut off, or replaced by the default. */
+struct Range { const char* types; const char* properties; double low; double high; bool whole; };
+const Range RANGES[] = {
+    {"", "alpha filter_alpha decay_rate", 0, 1, false},
+    {"TON TOF TP", "preset preset_ms", 0, 4294967295.0, false},
+    {"MOVING_AVG", "window_size", 1, LE_MOVING_AVG_MAX_WINDOW, true},
+    {"RMS", "window_size", 1, LE_RMS_MAX_WINDOW, true},
+    {"MEDIAN", "window_size", 1, LE_MAX_MEDIAN_WINDOW, true},
+    {"LUT_1D", "num_points", 2, LE_MAX_LUT_POINTS, true},
+    {"MIN_MAX_HOLD", "mode", 0, 2, true},
+    {"", "samples_per_cycle", 1, LE_MAX_RAW_SAMPLES, true},
+    {"DIFF_87", "input_count", 2, 30, true},
+    {"PHASE_COMP", "compensation comp tcomp", 0, 12, true},
+    {"", "channel", 0, LE_ADDR_INDEX_MASK, true},
+    {"I2C", "addr", 0, 127, true},
+    {"SPI", "cs_pin", 0, 255, true},
+    {"", "poll_rate_ms", 0, 4294967295.0, false},
+    {"", "poll_tx_len poll_rx_len poll_len", 0, 16, true},
+};
+
+/* Words that a property can have, in lower case. Only the first ones are shown. */
+struct Words { const char* types; const char* property; std::vector<std::string> shown; std::vector<std::string> also; };
+const Words WORDS[] = {
+    {"ANALOGINPUT", "mode", {"raw", "scaled"}, {"float"}},
+    {"LATCH", "dominant", {"Set Dominant", "Reset Dominant"}, {"set", "reset"}},
+    {"", "rate", {"fast", "medium", "slow"}, {"med", "control", "supervisory", "rate0", "rate1", "rate2", "0", "1", "2"}},
+    {"TAG", "direction", {"send", "receive"}, {"recv"}},
+};
+
+const char* const CURVES[] = {"IEC_NORMAL", "IEC_VERY", "IEC_EXTREME", "IEEE_MODERATELY", "IEEE_VERY", "IEEE_EXTREME", "IEEE_SHORT", "IEEE_LONG"};
+
+/* Elements whose value the board can keep when the power goes off */
+const char* const CAN_BE_RETENTIVE = "BOOLREGISTER INTREGISTER FLOATREGISTER COMPLEXREGISTER LATCH SR RS";
 
 std::string upper(std::string s) { for (char& c : s) c = (char)std::toupper((unsigned char)c); return s; }
 std::string lower(std::string s) { for (char& c : s) c = (char)std::tolower((unsigned char)c); return s; }
@@ -227,6 +264,92 @@ struct Element {
     std::vector<std::string> outputs, shown_outputs;
 };
 
+std::string shown_number(double v)
+{
+    std::ostringstream text;
+    text << std::setprecision(10) << v;
+    return text.str();
+}
+
+/** Curve of an overcurrent relay, as in LE_CURVE_..., or -1. Accepts "IEC_VERY" as well as "IEC Very Inverse". */
+int curve_of(const std::string& text)
+{
+    std::string letters;
+    for (char c : upper(text)) if (std::isalpha((unsigned char)c)) letters += c;
+    for (int i = 0; i < 8; i++) {
+        const std::vector<std::string> parts = split(CURVES[i], '_');
+        const std::string word = parts[1].substr(0, 6); /* "EXTREMELY" is as good as "EXTREME" */
+        if (letters.rfind(parts[0], 0) == 0 && letters.compare(parts[0].size(), word.size(), word) == 0) return i;
+    }
+    return -1;
+}
+
+/** Reports values that the program can't hold, and words that don't exist. Formulas are numbers by now. */
+void check_values(JsonValue& el, const std::string& type, const std::string& who, std::vector<std::string>& errors)
+{
+    auto applies = [&](const char* types) { return *types == 0 || contains(split(types, ' '), type); };
+    for (const Range& range : RANGES) {
+        if (!applies(range.types)) continue;
+        for (const std::string& key : split(range.properties, ' ')) {
+            if (!el.contains(key) || !el.get(key).is_number()) continue;
+            const double v = el.get(key).as_double();
+            if (v >= range.low && v <= range.high && (!range.whole || v == std::floor(v))) continue;
+            errors.push_back(who + ", property '" + key + "': " + shown_number(v) + " isn't possible. Use a " + (range.whole ? "whole " : "") +
+                             "number from " + shown_number(range.low) + " to " + shown_number(range.high) + ".");
+        }
+    }
+    for (const Words& words : WORDS) {
+        if (!applies(words.types) || !el.contains(words.property)) continue;
+        const JsonValue& value = el.get(words.property);
+        const std::string text = value.is_number() ? shown_number(value.as_double()) : trim(value.as_string());
+        if (text.empty() || contains(words.also, lower(text))) continue;
+        std::string list;
+        bool found = false;
+        for (const std::string& word : words.shown) {
+            found = found || lower(word) == lower(text);
+            list += (list.empty() ? "'" : &word == &words.shown.back() ? (words.shown.size() > 2 ? ", or '" : " or '") : ", '") + word + "'";
+        }
+        if (!found) errors.push_back(who + ", property '" + words.property + "': unknown word '" + text + "'; use " + list + ".");
+    }
+
+    if (type == "OVERCURRENT_51") {
+        auto number = [&](const char* key, const char* other, double missing) {
+            return el.contains(key) ? el.get(key).as_double() : el.contains(other) ? el.get(other).as_double() : missing;
+        };
+        bool own_curve = false;
+        for (const char* key : {"curve_a", "curve_b", "curve_p", "a_coeff", "b_coeff", "p_coeff"}) own_curve = own_curve || el.contains(key);
+        if (own_curve) {
+            if (!(number("curve_a", "a_coeff", 0) > 0)) errors.push_back(who + ": a curve of your own needs a 'curve_a' greater than 0.");
+            if (!(number("curve_p", "p_coeff", 1) > 0)) errors.push_back(who + ": a curve of your own needs a 'curve_p' greater than 0.");
+        } else if (el.contains("curve_type")) {
+            const JsonValue& value = el.get("curve_type");
+            const double n = value.is_number() ? value.as_double() : curve_of(value.as_string());
+            if (n >= 0 && n <= 7 && n == std::floor(n)) {
+                el["curve_type"] = JsonValue(n);
+            } else {
+                std::string list;
+                for (const char* name : CURVES) list += (list.empty() ? "" : ", ") + std::string(name);
+                errors.push_back(who + ", property 'curve_type': unknown curve '" + (value.is_number() ? shown_number(n) : value.as_string()) + "'; use one of " + list + ".");
+            }
+        }
+    }
+
+    if (type == "FREQ_EST" && (el.contains("min_freq_hz") || el.contains("max_freq_hz"))) {
+        const double low = el.contains("min_freq_hz") ? el.get("min_freq_hz").as_double() : 45.0;
+        const double high = el.contains("max_freq_hz") ? el.get("max_freq_hz").as_double() : 65.0;
+        if (!(low > 0 && high > low)) errors.push_back(who + ": 'min_freq_hz' must be greater than 0, and 'max_freq_hz' greater than 'min_freq_hz'. They are " +
+                                                       shown_number(low) + " and " + shown_number(high) + ".");
+    }
+
+    if (type == "LUT_1D" && el.get("x").is_array() && el.get("y").is_array()) {
+        const size_t count = el.get("x").as_array().size();
+        if (count != el.get("y").as_array().size()) errors.push_back(who + ": 'x' and 'y' need the same number of points.");
+        else if (count < 2 || count > LE_MAX_LUT_POINTS) errors.push_back(who + ": a table has 2 to " + std::to_string(LE_MAX_LUT_POINTS) + " points.");
+        else if (!el.contains("num_points")) el["num_points"] = JsonValue((double)count);
+        else if (el.get("num_points").as_double() > (double)count) errors.push_back(who + ": 'num_points' is greater than the number of points in 'x' and 'y'.");
+    }
+}
+
 /** Adds a pin of an HDL block. An array has one port for each item. */
 void add_block_pin(const JsonValue& pin, bool output, std::vector<std::string>& ports, std::vector<std::string>& shown)
 {
@@ -281,6 +404,11 @@ bool CompilerCore::check_circuit(JsonValue& circuit_doc, const std::map<std::str
             Element& info = by_name[name];
             info = Element();
             info.type = raw_type;
+
+            if (el.contains("retentive") && !(el.get("retentive").is_bool() && !el.get("retentive").as_bool()) &&
+                !contains(split(CAN_BE_RETENTIVE, ' '), type)) {
+                errors.push_back(who + " can't be retentive. Connect it to a register, and make the register retentive.");
+            }
 
             /* Nodes of the board profile, and calls of a function by its number */
             const std::string custom_type = el.get("custom_type").as_string(raw_type);
@@ -366,12 +494,19 @@ bool CompilerCore::check_circuit(JsonValue& circuit_doc, const std::map<std::str
             std::vector<std::string> known = own;
             append(known, split(COMMON, ' '));
             append(known, split(REMARKS, ' '));
+            const bool is_pin = contains({"DIGITALINPUT", "DIGITALOUTPUT", "ANALOGINPUT", "ANALOGOUTPUT"}, type);
+            const bool is_register = contains({"BOOLREGISTER", "INTREGISTER", "FLOATREGISTER", "COMPLEXREGISTER"}, type);
+            if (is_pin) known.push_back("address");
             for (auto& kv : el.obj_val) {
                 const std::string& key = kv.first;
                 JsonValue& value = kv.second;
                 const std::string where = who + ", property '" + key + "'";
                 if (key.empty() || key[0] == '_') continue;
-                if (!contains(known, key)) {
+                if (key == "address" && is_register) {
+                    if (value.is_string() && trim(value.as_string()).empty()) continue;
+                    errors.push_back(who + ": a register has no 'address', because the compiler chooses its place. "
+                                     "To find it from outside, give it an 'alias'.");
+                } else if (!contains(known, key)) {
                     errors.push_back(who + " (" + raw_type + ") has no property '" + key + "'" + hint(key, known, "it has", own));
                 } else if (contains(numbers, key)) {
                     evaluate_property(value, where);
@@ -379,18 +514,22 @@ bool CompilerCore::check_circuit(JsonValue& circuit_doc, const std::map<std::str
                     evaluate_property(value, where);
                 } else if ((key == "value" && contains(own, key)) || key == "clamp" || key == "retentive") {
                     evaluate_property(value, where);
-                    value = JsonValue(value.as_double() != 0.0);
+                    const double number = value.as_double();
+                    if (key == "value" && value.is_number() && number != 0 && number != 1 && (type != "CONSTANT" || dt.empty())) {
+                        errors.push_back(where + ": " + shown_number(number) + " isn't possible, because " +
+                                         (type == "CONSTANT" ? "a constant is Boolean unless it has \"dataType\": \"float\" or \"int\"." : "the register is Boolean. Use 0 or 1."));
+                    }
+                    value = JsonValue(number != 0.0);
                 } else if (type == "LUT_1D" && (key == "x" || key == "y")) {
                     if (!value.is_array()) errors.push_back(where + " needs a list.");
                     for (size_t i = 0; i < value.arr_val.size(); i++) evaluate_property(value.arr_val[i], where + ", point " + std::to_string(i + 1));
                 }
             }
-            if (type == "TAG") {
-                const std::string dir = lower(el.get("direction").as_string());
-                if (dir != "send" && dir != "receive" && dir != "recv" && !dir.empty()) {
-                    errors.push_back(who + ": unknown direction '" + el.get("direction").as_string() + "'; use send or receive.");
-                }
+            const bool whole_value = type == "INTREGISTER" || (type == "CONSTANT" && dt == "int");
+            if (whole_value && el.get("value").is_number() && el.get("value").as_double() != std::floor(el.get("value").as_double())) {
+                errors.push_back(who + ", property 'value': " + shown_number(el.get("value").as_double()) + " isn't possible. Use a whole number.");
             }
+            check_values(el, type, who, errors);
 
             /* The pin. An address that isn't understood must not lead to another pin. */
             const bool analog = type == "ANALOGINPUT" || type == "ANALOGOUTPUT";
@@ -418,9 +557,6 @@ bool CompilerCore::check_circuit(JsonValue& circuit_doc, const std::map<std::str
                     }
                     el["channel"] = JsonValue((double)index);
                 }
-            } else {
-                const std::string renamed = renamed_address(address, type == "INTREGISTER" ? "N" : "IN");
-                if (!renamed.empty()) errors.push_back(who + ": '" + address + "' is an old name. Write it like '" + renamed + "'.");
             }
 
             /* Ports */

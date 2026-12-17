@@ -38,6 +38,10 @@ def unknown_type(c): c["elements"][4]["type"] = "CMP_GREATER"
 def two_sources(c): c["nets"].append({"output": {"name": "STOP", "port": "out"}, "inputs": [{"name": "HIGH", "port": "a"}]})
 def wrong_pin(c): c["elements"][0]["address"] = "%OUT0"
 
+def unknown_word(c): c["elements"][5]["rate"] = "sllow"
+def out_of_range(c): c["elements"][5]["preset"] = -5
+def placed_register(c): c["elements"].append({"name": "LIMIT", "type": "FLOATREGISTER", "address": "%F0"})
+
 
 attempt("Two variables that need each other", circular)
 attempt("A variable that uses an unknown name", missing)
@@ -49,6 +53,9 @@ attempt("A net to a port that isn't there", misspelled_port)
 attempt("A property that doesn't exist", misspelled_property)
 attempt("Two nets to one input", two_sources)
 attempt("An output pin for an input", wrong_pin)
+attempt("A word that doesn't exist", unknown_word)
+attempt("A number out of range", out_of_range)
+attempt("A place for a register", placed_register)
 
 print("\nWithout the net from HIGH to OVERLOAD")
 circuit = load_circuit("pump.json")

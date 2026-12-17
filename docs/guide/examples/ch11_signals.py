@@ -47,10 +47,7 @@ if __name__ == "__main__":
     for kind in ("TON", "TOF", "TP"):
         print(f"{kind:<5}", timer(kind))
 
-    smooth = one({"type": "LPF"})
-    smooth["elements"].append({"name": "ALPHA", "type": "CONSTANT", "dataType": "Float", "value": 0.1})
-    smooth["nets"].append({"output": {"name": "ALPHA", "port": "out"}, "inputs": [{"name": "E", "port": "alpha"}]})
-    bench = Bench(compile_circuit(smooth))
+    bench = Bench(compile_circuit(one({"type": "LPF", "alpha": 0.1})))
     bench.step()
     bench["%AIN0"] = 1.0
     values = []

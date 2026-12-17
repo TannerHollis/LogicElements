@@ -758,6 +758,19 @@ void CompilerCore::detect_cycles_and_oscillators(
     }
 }
 
+/* Pins have a place that the user knows. The compiler chooses all others. */
+static bool is_pin_address(uint16_t addr)
+{
+    const uint16_t region = addr & LE_ADDR_REGION_MASK;
+    return region == LE_REGION_DIN || region == LE_REGION_DOUT || region == LE_REGION_AIN || region == LE_REGION_AOUT;
+}
+
+static std::string no_fixed_place(const std::string& who, const std::string& element)
+{
+    return "Alias Error: " + who + " leads to the element '" + element + "', whose value has no fixed place. "
+           "Connect it to a register, and give the alias to the register.";
+}
+
 int CompilerCore::resolve_circuit_aliases(
     const JsonValue& circuit_doc,
     const std::vector<JsonValue>& elements,
@@ -793,6 +806,16 @@ int CompilerCore::resolve_circuit_aliases(
                 auto bit = board_alias_to_addr.find(target);
                 if (bit != board_alias_to_addr.end()) resolved = bit->second;
                 ok = parse_register_addr(resolved, &addr);
+                if (ok && !is_pin_address(addr)) {
+                    out_error = "Alias Error: alias '" + nm + "' leads to the register '" + target + "', but the compiler chooses the places of registers. "
+                                "Write the name of the element instead.";
+                    return -1;
+                }
+                for (const auto& el : elements) {
+                    if (ok || el.get("name").as_string() != target) continue;
+                    out_error = no_fixed_place("alias '" + nm + "'", target);
+                    return -1;
+                }
             }
             if (!ok) {
                 out_error = "Alias Error: alias '" + nm + "' target '" + target +
@@ -819,35 +842,28 @@ int CompilerCore::resolve_circuit_aliases(
                         std::to_string(LE_ALIAS_NAME_MAX) + " characters.";
             return -1;
         }
-        // Check if already registered
+        const std::string elem_name = el.get("name").as_string();
+        const auto eit = element_outputs.find(elem_name);
+        if (eit == element_outputs.end()) {
+            out_error = no_fixed_place("alias '" + nm + "'", elem_name);
+            return -1;
+        }
         bool already_added = false;
         for (const auto& a : out_aliases) {
-            if (std::strncmp(a.name, nm.c_str(), LE_ALIAS_NAME_MAX) == 0) {
-                already_added = true;
-                break;
+            if (std::strncmp(a.name, nm.c_str(), LE_ALIAS_NAME_MAX) != 0) continue;
+            already_added = true;
+            if (a.addr != eit->second) {
+                out_error = "Alias Error: alias '" + nm + "' leads to more than one signal. One of them is the element '" + elem_name + "'.";
+                return -1;
             }
         }
         if (already_added) continue;
-
-        std::string elem_name = el.get("name").as_string();
-        uint16_t addr = 0;
-        bool ok = false;
-        auto eit = element_outputs.find(elem_name);
-        if (eit != element_outputs.end()) {
-            addr = eit->second;
-            ok = true;
-        } else if (el.contains("address")) {
-            std::string explicit_addr = el.get("address").as_string();
-            ok = parse_register_addr(explicit_addr, &addr);
-        }
-        if (ok) {
-            le_alias_t a;
-            std::memset(&a, 0, sizeof(a));
-            std::strncpy(a.name, nm.c_str(), LE_ALIAS_NAME_MAX);
-            a.kind = 0; a.pad = 0;
-            a.addr = addr;
-            out_aliases.push_back(a);
-        }
+        le_alias_t a;
+        std::memset(&a, 0, sizeof(a));
+        std::strncpy(a.name, nm.c_str(), LE_ALIAS_NAME_MAX);
+        a.kind = 0; a.pad = 0;
+        a.addr = eit->second;
+        out_aliases.push_back(a);
     }
 
     return 0;
@@ -928,7 +944,13 @@ bool CompilerCore::build_nvram_descriptor(
 
     auto unknown_retentive = [&](const std::string& target) {
         if (out_error.empty()) {
-            out_error = "Retentive Register Error: '" + target + "' is neither an element nor a register." + old_address_hint(target);
+            uint16_t addr = 0;
+            const size_t end = std::min(target.find('-'), target.find(".."));
+            const std::string first = renamed_address(target.substr(0, end));
+            const bool is_register = parse_register_addr(first.empty() ? target.substr(0, end) : first, &addr) && !is_pin_address(addr);
+            out_error = "Retentive Register Error: '" + target + "' " +
+                        (is_register ? "is a register, but the compiler chooses the places of registers. Write the name of the element instead."
+                                     : "is neither an element nor a pin." + old_address_hint(target));
         }
     };
 
@@ -946,7 +968,7 @@ bool CompilerCore::build_nvram_descriptor(
                 s_end = target.substr(dash_pos + 1);
             }
             uint16_t a1 = 0, a2 = 0;
-            if (parse_register_addr(s_start, &a1) && parse_register_addr(s_end, &a2)) {
+            if (parse_register_addr(s_start, &a1) && parse_register_addr(s_end, &a2) && is_pin_address(a1)) {
                 if ((a1 & LE_ADDR_REGION_MASK) == (a2 & LE_ADDR_REGION_MASK) && a2 >= a1) {
                     for (uint32_t a = a1; a <= a2; ++a) {
                         retentive_addrs.insert(static_cast<uint16_t>(a));
@@ -956,9 +978,16 @@ bool CompilerCore::build_nvram_descriptor(
             }
         }
 
-        auto eit = element_outputs.find(target);
-        if (eit != element_outputs.end() && eit->second != LE_ADDR_UNUSED) {
-            retentive_addrs.insert(eit->second);
+        for (const auto& el : elements) {
+            if (el.get("name").as_string() != target) continue;
+            const auto eit = element_outputs.find(target);
+            static const std::set<std::string> KEPT = {"BOOLREGISTER", "INTREGISTER", "FLOATREGISTER", "COMPLEXREGISTER", "LATCH", "SR", "RS",
+                                                       "DIGITALINPUT", "DIGITALOUTPUT", "ANALOGOUTPUT"};
+            if (KEPT.count(to_upper_str(el.get("type").as_string())) && eit != element_outputs.end() && eit->second != LE_ADDR_UNUSED) {
+                retentive_addrs.insert(eit->second);
+            } else if (out_error.empty()) {
+                out_error = "Retentive Register Error: the board can't keep the element '" + target + "'. Connect it to a register, and keep the register.";
+            }
             return;
         }
 
@@ -967,7 +996,7 @@ bool CompilerCore::build_nvram_descriptor(
         if (bit != alias_to_addr.end()) resolved = bit->second;
 
         uint16_t addr = 0;
-        if (parse_register_addr(resolved, &addr)) {
+        if (parse_register_addr(resolved, &addr) && is_pin_address(addr)) {
             retentive_addrs.insert(addr);
         } else {
             unknown_retentive(target);
@@ -987,13 +1016,13 @@ bool CompilerCore::build_nvram_descriptor(
             if (item.is_string()) {
                 add_retentive_addr(item.as_string());
             } else if (item.is_number()) {
-                retentive_addrs.insert(static_cast<uint16_t>(item.as_int()));
+                unknown_retentive(std::to_string(item.as_int()));
             } else if (item.is_object()) {
                 std::string s_addr = item.get("start").is_string() ? item.get("start").as_string() :
                                      (item.get("address").is_string() ? item.get("address").as_string() : "");
                 int cnt = item.get("count").as_int(1);
                 uint16_t base_addr = 0;
-                if (!s_addr.empty() && parse_register_addr(s_addr, &base_addr)) {
+                if (!s_addr.empty() && parse_register_addr(s_addr, &base_addr) && is_pin_address(base_addr)) {
                     for (int c = 0; c < cnt; ++c) {
                         retentive_addrs.insert(static_cast<uint16_t>(base_addr + c));
                     }
@@ -1008,21 +1037,8 @@ bool CompilerCore::build_nvram_descriptor(
     for (const auto& el : elements) {
         if (el.get("retentive").as_bool(false)) {
             has_nvmd = true;
-            std::string el_id = el.get("id").as_string();
-            if (!el_id.empty()) {
-                auto eit = element_outputs.find(el_id);
-                if (eit != element_outputs.end() && eit->second != LE_ADDR_UNUSED) {
-                    retentive_addrs.insert(eit->second);
-                }
-                auto epit = element_outputs_port.find(el_id);
-                if (epit != element_outputs_port.end()) {
-                    for (const auto& kv : epit->second) {
-                        if (kv.second != LE_ADDR_UNUSED) {
-                            retentive_addrs.insert(kv.second);
-                        }
-                    }
-                }
-            }
+            const auto eit = element_outputs.find(el.get("name").as_string());
+            if (eit != element_outputs.end() && eit->second != LE_ADDR_UNUSED) retentive_addrs.insert(eit->second);
         }
     }
 
@@ -3336,7 +3352,9 @@ if (type == "FREQ_EST") {
         bool is_cmp = (opcode >= LE_OP_CMP_GT && opcode <= LE_OP_CMP_NE);
         bool has_bool_b = (opcode == LE_OP_TOTALIZER || opcode == LE_OP_MIN_MAX_HOLD || opcode == LE_OP_ZERO_CROSSING);
         uint16_t default_a = (is_float_op || is_cmp) ? LE_CONST_ZERO_F : (is_complex_op ? LE_CONST_ZERO_C : LE_CONST_FALSE);
-        uint16_t default_b = (is_float_op && !has_bool_b) ? LE_CONST_ZERO_F : (is_complex_op ? LE_ADDR_UNUSED : (is_int_op ? LE_CONST_FALSE : LE_ADDR_UNUSED));
+        /* Without a net, these take alpha from their property. A 0 would be a valid alpha, and freeze the output. */
+        const bool b_is_optional = (opcode == LE_OP_LPF_1P || opcode == LE_OP_DERIVATIVE);
+        uint16_t default_b = b_is_optional ? LE_ADDR_UNUSED : (is_float_op && !has_bool_b) ? LE_CONST_ZERO_F : (is_complex_op ? LE_ADDR_UNUSED : (is_int_op ? LE_CONST_FALSE : LE_ADDR_UNUSED));
 
         uint16_t in_a = in0_src.empty() ? default_a : src_address(in0_src,
                       source_port_of(name, in0_key), default_a);

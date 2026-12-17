@@ -2,7 +2,7 @@
   "name": "Feeder",
   "scan_rate_hz": 960,
   "variables": { "PICKUP_RMS": 5.0 },
-  "aliases": { "TRIP": "%OUT0", "AMPS": "%F0", "RESET": "%IN0" },
+  "aliases": { "TRIP": "%OUT0", "AMPS": "AMPS", "RESET": "%IN0" },
   "elements": [
     { "name": "RESET",   "type": "DIGITALINPUT", "address": "%IN0" },
     { "name": "SAMPLE",  "type": "ANALOGINPUT", "channel": 0, "mode": "raw" },

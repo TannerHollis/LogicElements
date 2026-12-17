@@ -3,8 +3,7 @@
   "elements": [
     {
       "name": "C1",
-      "type": "COMPLEXREGISTER",
-      "address": "%C0"
+      "type": "COMPLEXREGISTER"
     }
   ],
   "nets": []

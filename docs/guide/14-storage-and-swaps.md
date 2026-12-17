@@ -79,10 +79,10 @@ So use a swap when the timers, filters, and relays stay in the same order. For a
 Some values have to survive, such as a total or a setpoint. Mark a register for this with `retentive`:
 
 ```json
-{ "name": "TOTAL_L", "id": "TOTAL_L", "type": "FLOATREGISTER", "retentive": true }
+{ "name": "TOTAL_L", "type": "FLOATREGISTER", "retentive": true }
 ```
 
-> **Caution:** Write the name twice, as `name` and as `id`, as in the example. The compiler looks up retained registers by `id` only. Without it, the register isn't kept, and there's no message.
+Besides registers, latches can be retentive. Other elements can't, and the compiler tells you so. To keep their value, connect them to a register.
 
 When the board loads a program, it restores the saved values. But the runtime never *saves* them on its own. Your firmware has to call `le_nvram_save_regs`, for example once per minute.
 
