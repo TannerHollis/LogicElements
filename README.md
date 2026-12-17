@@ -104,7 +104,7 @@ To bring the runtime to your own hardware, start with [Port a board](docs/guide/
 | Go deeper into one topic | [Documents in this repository](docs/guide/F-sources.md#documents-in-this-repository) |
 | Know what doesn't work | [Limits and known problems](docs/guide/19-limits.md) |
 
-LogicElements is available under the MIT license.
+LogicElements is under the [Apache License 2.0](LICENSE). Copyright 2024–2026 TannerHollis.
 
 > [!IMPORTANT]
 > LogicElements isn't a certified safety controller or protective relay, and the numbers in the guide come from a computer and not from a microcontroller. Before a circuit controls something real, read [Limits and known problems](docs/guide/19-limits.md).
