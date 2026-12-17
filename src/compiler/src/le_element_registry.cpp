@@ -134,10 +134,10 @@ struct RegistryData {
         add({"PHASOR_1P", {"LE_PHASOR_1P", "LE_1P_WINDING"}, LE_OP_BLOCK, ElemDataType::Float, ElemCategory::StatefulBlock, true, LE_BLK_PHASOR, 12});
         add({"PHASOR_1P_SELF_SYNC", {}, LE_OP_BLOCK, ElemDataType::Float, ElemCategory::StatefulBlock, true, LE_BLK_PHASOR, 14});
         add({"PHASOR_3P", {"LE_PHASOR_3P"}, LE_OP_BLOCK, ElemDataType::Float, ElemCategory::StatefulBlock, true, LE_BLK_PHASOR3, 24});
-        add({"FREQ_EST", {"LE_FREQ_EST", "FREQ_TRACKER", "ANSI_81"}, LE_OP_BLOCK, ElemDataType::Float, ElemCategory::StatefulBlock, true, LE_BLK_FREQ_EST, 10});
+        add({"FREQ_EST", {"LE_FREQ_EST", "FREQ_TRACKER", "ANSI_81", "LE_FREQ_TRACKER", "LE_ANSI_81"}, LE_OP_BLOCK, ElemDataType::Float, ElemCategory::StatefulBlock, true, LE_BLK_FREQ_EST, 10});
         add({"SYM_COMP", {"LE_SYM_COMP"}, LE_OP_BLOCK, ElemDataType::Float, ElemCategory::StatefulBlock, true, LE_BLK_SYMCOMP, 10});
         add({"DIFF_87", {"DIFF", "LE_DIFF_87", "LE_DIFF"}, LE_OP_BLOCK, ElemDataType::Float, ElemCategory::StatefulBlock, true, LE_BLK_DIFF_87, 8});
-        add({"PHASE_COMP", {"TRANSFORM_33", "TCOMP", "LE_PHASE_COMP"}, LE_OP_BLOCK, ElemDataType::Float, ElemCategory::StatefulBlock, true, LE_BLK_PHASE_COMP, 6});
+        add({"PHASE_COMP", {"TRANSFORM_33", "TCOMP", "LE_PHASE_COMP", "LE_TRANSFORM_33"}, LE_OP_BLOCK, ElemDataType::Float, ElemCategory::StatefulBlock, true, LE_BLK_PHASE_COMP, 6});
         add({"DIST_21", {"LE_DIST_21"}, LE_OP_BLOCK, ElemDataType::Float, ElemCategory::StatefulBlock, true, LE_BLK_21, 12});
 
         // Complex Math & Conversions
@@ -188,6 +188,12 @@ const ElementTraits* ElementRegistry::lookup(std::string_view type_name) noexcep
     const auto& reg = get_registry();
     auto it = reg.type_map.find(norm);
     return (it != reg.type_map.end()) ? it->second : nullptr;
+}
+
+std::vector<std::string> ElementRegistry::type_names() {
+    std::vector<std::string> names;
+    for (const auto& t : get_registry().traits_list) names.push_back(t.canonical_type);
+    return names;
 }
 
 ElemDataType ElementRegistry::get_data_type(std::string_view type_name) noexcept {

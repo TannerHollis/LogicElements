@@ -14,7 +14,7 @@ The following table names the files to open for common changes, the most importa
 | A filter or the `PID` | `src/runtime/src/le_eval_dsp.h`, then `le_elements.h` | [11](11-timers-and-control.md) |
 | A phasor or a relay | `src/runtime/src/le_eval_relay.h`, then `le_elements.h` | [12](12-protection.md) |
 | A new element | `le_opcode_defs.h`, then the other files in [chapter 17](17-build-test-extend.md#add-an-element) | [17](17-build-test-extend.md#add-an-element) |
-| Which names of ports an element knows | `src/compiler/src/le_compiler_core.cpp` | [4](04-circuits-and-elements.md) |
+| Which names of ports and properties an element knows | `src/compiler/src/le_circuit_check.cpp`, then `le_compiler_core.cpp` | [4](04-circuits-and-elements.md) |
 | What counts as a duplicate | `expression_signature` in `src/compiler/src/le_optimizer.cpp` | [7](07-optimizer.md#duplicates) |
 | The language of HDL blocks | `src/compiler/src/le_cb_parser.h`, then `le_code_block.cpp` | [5](05-hdl-blocks.md) |
 | The estimated cost of an instruction | `cost_of_instruction` in `src/compiler/src/le_compiler_core.cpp` | [10](10-timing.md#budget) |
@@ -35,14 +35,14 @@ The following table counts all lines, with comments and blank lines. Documents a
 | Folder | What it is | Files | Lines |
 | --- | --- | ---: | ---: |
 | `src/runtime` | The runtime, in C | 43 | 15,418 |
-| `src/compiler` | The compiler, in C++ | 21 | 12,255 |
+| `src/compiler` | The compiler, in C++ | 24 | 12,827 |
 | `src/cli` | The command-line tool | 15 | 2,292 |
 | `src/hal`, `tools/sim` | The simulated board, and a small simulator | 2 | 567 |
 | `tools/compiler`, `tools/regen` | The Python interface, and helpers | 4 | 1,054 |
 | `ports` | Ports, and board profiles | 16 | 2,314 |
 | `examples` | An example with custom nodes | 5 | 495 |
-| `tests` | Tests and their circuits | 89 | 12,358 |
-| **All** | | **195** | **46,753** |
+| `tests` | Tests and their circuits | 89 | 12,564 |
+| **All** | | **198** | **47,531** |
 
 <a id="runtime"></a>
 
@@ -112,15 +112,18 @@ The following files are in `src/compiler/src`.
 | `le_cb_ast.h` | 251 | The syntax tree of an HDL block |
 | `le_cb_lexer.h` | 283 | Splits the code of an HDL block into words |
 | `le_cb_parser.h` | 613 | Reads the code of an HDL block |
+| `le_circuit_check.cpp` | 497 | Looks up all names in a circuit, and reports the ones that don't exist |
 | `le_code_block.cpp` | 1,623 | Turns an HDL block into elements |
 | `le_code_block.h` | 121 | Interface of the HDL compiler |
 | `le_compiler_c_api.cpp` | 228 | The C interface |
-| `le_compiler_core.cpp` | 4,291 | Most steps: variables, order, places, instructions, states, checks, and chunks |
-| `le_compiler_core.h` | 325 | Interface of the compiler core |
+| `le_compiler_core.cpp` | 4,117 | Most steps: variables, order, places, instructions, states, checks, and chunks |
+| `le_compiler_core.h` | 349 | Interface of the compiler core |
 | `le_disasm_core.cpp` | 841 | Makes the listing |
 | `le_disasm_core.h` | 89 | Interface of the disassembler |
-| `le_element_registry.cpp` | 257 | The table of all element types |
-| `le_element_registry.h` | 138 | What the table says about each type |
+| `le_element_registry.cpp` | 263 | The table of all element types |
+| `le_element_registry.h` | 141 | What the table says about each type |
+| `le_formula.cpp` | 183 | Works out formulas |
+| `le_formula.h` | 33 | Interface of the formulas |
 | `le_json.h` | 656 | Reads and writes JSON |
 | `le_optimizer.cpp` | 1,403 | The passes of the optimizer |
 | `le_optimizer.h` | 192 | Interface of the optimizer |

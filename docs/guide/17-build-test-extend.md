@@ -47,7 +47,7 @@ The four suites cover the following:
 | Suite | Checks | What it covers |
 | --- | ---: | --- |
 | `CRuntimeTests` | 1210 | Every instruction, loading, storage, packets, and the virtual machine |
-| `CompilerTests` | 112 | Compiling circuits, the optimizer, HDL blocks, and error messages |
+| `CompilerTests` | 117 | Compiling circuits, the optimizer, HDL blocks, and error messages |
 | `HostCommsTests` | 5 | Packets on the side of the computer |
 | `ElementAssemblyTests` | 83 | One circuit for each element, and the instruction that it has to give |
 
@@ -87,7 +87,7 @@ If the element belongs into LogicElements itself, go through these steps:
 1. **Give it a number.** In `src/runtime/include/le_opcode_defs.h`, replace one of the reserved entries. For an element with more than two inputs or one output, add a function number instead.
 2. **Give it a state,** if it remembers something. Add a structure in `le_elements.h`, and a line in `le_blocks.def`.
 3. **Run it.** Add a case in `le_opcodes.c`. Filters have their code in `le_eval_dsp.h`, and relays in `le_eval_relay.h`.
-4. **Register it.** In `src/compiler/src/le_element_registry.cpp`, add a line with its name, instruction, type of output, and cost.
+4. **Register it.** In `src/compiler/src/le_element_registry.cpp`, add a line with its name, instruction, type of output, and cost. In `le_circuit_check.cpp`, add its ports and properties. Without this line, the compiler refuses every net to the element.
 5. **Set its properties.** In `le_compiler_core.cpp`, fill in the structure from the JSON.
 6. **Show it.** Check that `le_disasm_core.cpp` prints it in a readable form.
 7. **Test it.** Add a circuit in `tests/element_fixtures`, and a test of its behavior in `tests/test_c_runtime.c`.

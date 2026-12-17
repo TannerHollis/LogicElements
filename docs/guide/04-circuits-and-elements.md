@@ -1,13 +1,12 @@
 # Circuits and elements
 
-The circuit file is the only thing that you write to change what a board does. This chapter explains its parts, how signals get their addresses, and which mistakes the compiler catches. Some mistakes it doesn't catch, so
-the last section is worth reading twice.
+The circuit file is the only thing that you write to change what a board does. This chapter explains its parts, and shows which mistakes the compiler finds.
 
 > **In this chapter:** You learn the following:
 >
 > - What elements, nets, variables, and aliases are.
-> - How to name pins and registers.
-> - Which errors stop the compiler, and which ones slip through.
+> - How to connect a circuit to the pins of a board.
+> - Which mistakes the compiler finds, and which ones are left to you.
 
 ## The file at a glance
 
@@ -40,6 +39,27 @@ Each element has a unique `name`, a `type`, and the properties of its type. The 
 
 A signal is a Boolean value, a 32-bit floating-point number, a 32-bit integer, or a complex number, which carries a [phasor](12-protection.md#phasors).
 
+<a id="pins"></a>
+
+### Connect to the pins
+
+Most elements only talk to other elements. Four types connect the circuit to the board, and each of them has to say which pin it stands for. The following table shows how.
+
+| Type | Pin 3 is written as |
+| --- | --- |
+| `DIGITALINPUT` | `"address": "%IN3"` |
+| `DIGITALOUTPUT` | `"address": "%OUT3"` |
+| `ANALOGINPUT` | `"channel": 3` or `"address": "%AIN3"` |
+| `ANALOGOUTPUT` | `"channel": 3` or `"address": "%AOUT3"` |
+
+The numbers start at 0, and the [port](13-port-a-board.md) of your board decides which physical pin each one is.
+
+If the [profile of your board](06-compiler.md#profile) gives its pins names, you can write the name instead, such as `"address": "ESTOP"`. The circuit then still fits if the wire moves to another pin, because only the profile changes.
+
+> **Tip:** Give every pin element an address or a channel. Without one, the element gets the next free pin. If you then add an element in the middle of the file, the pins after it move.
+
+Pins are the only signals that you place yourself. The compiler finds a place in memory for all others, and [chapter 8](08-scan-cycle.md#image) shows where they go.
+
 ## Nets
 
 A net connects one output to one or more inputs. Both ends name an element and a port. Most elements have one output, `out`, and inputs called `in`, or `a` and `b`.
@@ -48,37 +68,6 @@ Most inputs have several names. For example, the first input of a comparison can
 
 > **Tip:** Use the same name for a port throughout a circuit. The result is the same with every name, but the optimizer can miss a
 > [duplicate](07-optimizer.md#duplicates) if two elements use different ones.
-
-## Addresses
-
-Every signal has a 16-bit address in the process image. The upper four bits name a region, and the rest is a number within it. The following table lists the regions.
-
-| Region | Written as | First address | Holds |
-| --- | --- | --- | --- |
-| Digital inputs | `%IN0` | `0x0000` | One bit per pin |
-| Digital outputs | `%OUT0` | `0x1000` | One bit per pin |
-| Analog inputs | `%AIN0` | `0x2000` | A reading |
-| Analog outputs | `%AOUT0` | `0x3000` | A floating-point number |
-| Boolean registers | `%B0` | `0x4000` | One bit |
-| Integer registers | `%N0` | `0x6000` | A 32-bit integer |
-| Floating-point registers | `%F0` | `0x8000` | A 32-bit number |
-| Complex registers | `%C0` | `0xA000` | Two 32-bit numbers |
-| Constants | `TRUE`, `0.0f` | `0xC000` | Fixed values, such as 0, 1, and 60 |
-
-You choose the address of a pin. The compiler chooses the addresses of all registers, in the order in which they appear in the file. If you give a register an `address`, the compiler ignores it.
-
-> **Caution:** In the `address` of a pin, write `%I3` for an input and `%Q3` for an output. These are the names from ladder logic. If you write `%IN3`, the compiler
-> doesn't complain. It ignores the number, and gives the element the next free pin. The same goes for `%OUT3`.
-
-The script `ch04_variables.py` shows the trap with one input element:
-
-```output
-The address field of a pin
-  %I3 reads pin 3
-  %IN3 reads pin 0
-```
-
-Everywhere else, in the disassembler, the bench, and aliases, the names are `%IN3` and `%OUT3`.
 
 ## Variables
 
@@ -108,14 +97,15 @@ TRIP_DELAY_S = 0.5: the pump stops after 0.50 s
 TRIP_DELAY_S = 2.0: the pump stops after 2.00 s
 ```
 
-### Where variables don't work
+### What a formula can hold
 
-Two fields look as if they take a formula, and don't:
+You can write a formula wherever an element takes a number, including the `value` of a constant. The following rules apply:
 
-- **The `value` of a `CONSTANT`.** A formula there becomes 0, without a message. Write a number.
-- **The `preset_ms` of a timer.** A formula there becomes 0 ms, without a message. Use `preset`, which takes both numbers and formulas in milliseconds.
+- **Operators** are `+`, `-`, `*`, and `/`, with parentheses.
+- **Functions** include `sqrt`, `exp`, `ln`, `sin`, `abs`, `min`, and `max`. The [compiler guide](../COMPILER_GUIDE.md#supported-expression-grammar) lists them all.
+- **True and false** count as 1 and 0.
 
-`variables` has to be an object, as in the example. The compiler ignores a list without a message.
+If a formula has no result, such as a division by zero or an unknown function, the compiler stops and names the element and the property.
 
 ## Aliases
 
@@ -136,33 +126,56 @@ PUMP is at 0x1000, AMPS is at 0x2000
 
 <a id="checks"></a>
 
-## What the compiler checks, and what it doesn't
+## What the compiler checks
 
-The following table shows what the compiler did with seven broken circuits. The first three stop it. The last four compile, and give you a program that does something else.
+A circuit is tied together by names, and a typing error in one of them breaks a connection. So the compiler looks up every name before it does anything else. The script `ch04_variables.py` makes one mistake at a time in the pump circuit. The following table shows the answers, without the words `Circuit Error` in front.
 
-| Mistake | What happens |
+| Mistake | Message |
 | --- | --- |
-| Two variables that need each other | Error: `circular variable reference: A` |
-| A variable that uses an unknown name | Error: `undefined variable reference: BASE` |
-| Two elements that drive `%Q0` | Error: `Multiple output blocks drive the same output channel %Q0` |
-| A property that uses an unknown variable | **Compiles.** The setting is wrong. |
-| A net to an element that doesn't exist | **Compiles.** The input reads 0 or false. |
-| A net to a port that doesn't exist | **Compiles.** The input reads 0 or false. |
-| An unknown element type | **Compiles.** The element is left out, and whatever it fed reads 0 or false. |
+| A net to an element that doesn't exist | `A net from 'AMPS' goes to the element 'HIHG', which doesn't exist; did you mean 'HIGH'?` |
+| A port that doesn't exist | `Element 'HIGH' (CMP_GT) has no input 'q'; its inputs are: a, b.` |
+| An unknown type | `Element 'HIGH': unknown type 'CMP_GREATER'. A custom node needs the board profile that describes it.` |
+| A property that doesn't exist | `Element 'OVERLOAD' (TON) has no property 'presett'; did you mean 'preset'?` |
+| An unknown variable | `Element 'OVERLOAD', property 'preset': undefined variable reference: NOWHERE.` |
+| Two nets into one input | `The input 'a' of the element 'HIGH' has two sources, 'AMPS' and 'STOP'.` |
+| An output pin for an input | `Element 'START': '%OUT0' isn't the address of a digital input. Write it like '%IN0'.` |
+| Two elements that drive `%OUT0` | `Multiple output blocks drive the same output channel %OUT0.` |
+| Two variables that need each other | `circular variable reference: A` |
 
-> **Important:** After you compile, count the instructions, and look for `FALSE` and `0.0f` in the disassembly. An input that reads a constant where you drew a wire is a misspelled name.
+If there are several mistakes in names, you get them all in one run, up to 20.
 
-For example, if you misspell the type of `HIGH` as `CMP_GREATER`, the program has seven instructions instead of eight. The timer then reads `FALSE`, so the overload protection is gone:
+### Leave yourself a remark
+
+Because unknown properties are errors, a remark needs a name that the compiler knows. Use `description`, `comment`, or any name that starts with an underscore:
+
+```json
+{ "name": "HIGH", "type": "CMP_GT",
+  "description": "Compares the current with the limit", "_todo": "ask about 120 A" }
+```
+
+Editors can also store a layout in `position`, `x`, `y`, `width`, `height`, and `color`.
+
+### What it can't check
+
+The compiler knows whether a circuit is complete in its names, but not whether it does what you want. The following mistakes are valid circuits:
+
+- A net that goes to the wrong element, but one that exists.
+- A limit of 1200 instead of 120.
+- A net that you forgot. An input without a net reads 0 or false.
+
+You can find the last one in the listing. Without the net from `HIGH` to `OVERLOAD`, the timer reads `FALSE` and never trips. The comparison is gone as well, because nothing uses its result:
 
 ```output
-[0001]  TON            #0        FALSE        -            -> %B[2]
+[0000]  TON            #0        FALSE        -            -> T_B[0]
 ```
+
+> **Important:** After you compile, look for `FALSE` and `0.0f` in the listing. If an input reads a constant where you drew a wire, a net is missing.
 
 ## What to remember
 
 - Elements are boxes, nets are wires, and both refer to each other by name.
-- Write `%I` and `%Q` in the `address` of a pin, and `%IN` and `%OUT` everywhere else.
-- Use a variable for each number that you expect to change, but not in the `value` of a constant.
-- Read the disassembly. Misspelled names, ports, and types don't cause errors.
+- Give each pin element the address of its pin. The compiler places everything else.
+- Use a variable for each number that you expect to change.
+- The compiler finds misspelled names. Read the listing to find missing nets.
 
 Next, [HDL blocks](05-hdl-blocks.md) shows how to write a part of a circuit as code.

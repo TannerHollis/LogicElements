@@ -129,6 +129,9 @@ public:
      */
     [[nodiscard]] static uint8_t get_state_kind(std::string_view type_name) noexcept;
 
+    /** @brief Returns the main names of all element types. */
+    [[nodiscard]] static std::vector<std::string> type_names();
+
 private:
     static std::string normalize_type(std::string_view s);
 };

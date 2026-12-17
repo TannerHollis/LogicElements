@@ -34,7 +34,7 @@ def phasors(kind: str, first: dict, second: dict, ports: tuple[str, ...]) -> dic
     targets = lambda port: (("E0", port), ("E1", port))
     return {"elements": [*analog(4), {"name": "P", "type": "RECT2COMPLEX"}, {"name": "Q", "type": "RECT2COMPLEX"},
                          {"name": "E0", "type": kind, **first}, {"name": "E1", "type": kind, **second},
-                         {"name": "T0", "type": "DIGITALOUTPUT", "address": "%Q0"}, {"name": "T1", "type": "DIGITALOUTPUT", "address": "%Q1"}],
+                         {"name": "T0", "type": "DIGITALOUTPUT", "address": "%OUT0"}, {"name": "T1", "type": "DIGITALOUTPUT", "address": "%OUT1"}],
             "nets": [wire("X0", ("P", "a")), wire("X1", ("P", "b")), wire("X2", ("Q", "a")), wire("X3", ("Q", "b")),
                      *(wire(source, *targets(port)) for source, port in zip("PQ", ports)),
                      wire("E0", ("T0", "in")), wire("E1", ("T1", "in"))]}

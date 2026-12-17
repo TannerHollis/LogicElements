@@ -30,7 +30,7 @@ def wire(source: str, target: str, port: str, out: str = "out") -> dict:
 def two_phasors(element: dict, first: str, second: str) -> dict:
     """An element with two phasor inputs, each made from two analog inputs."""
     return {"name": "Two", "elements": [*pins(4), {"name": "P", "type": "RECT2COMPLEX"}, {"name": "Q", "type": "RECT2COMPLEX"},
-                                        {"name": "E", **element}, {"name": "T", "type": "DIGITALOUTPUT", "address": "%Q0"}],
+                                        {"name": "E", **element}, {"name": "T", "type": "DIGITALOUTPUT", "address": "%OUT0"}],
             "nets": [wire("X0", "P", "a"), wire("X1", "P", "b"), wire("X2", "Q", "a"), wire("X3", "Q", "b"),
                      wire("P", "E", first), wire("Q", "E", second), wire("E", "T", "in")]}
 

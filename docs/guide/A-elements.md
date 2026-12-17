@@ -12,12 +12,12 @@ The [element reference](../ELEMENTS.md) in the repository has more text on each 
 
 | Type | Ports | Properties |
 | --- | --- | --- |
-| `DIGITALINPUT` | `out` | `address`, such as `%I0` |
-| `DIGITALOUTPUT` | `in` | `address`, such as `%Q0` |
-| `ANALOGINPUT` | `out` | `channel`; `mode`: `raw` or `scaled`; with `scaled`: `raw_min`, `raw_max`, `scale_min`, `scale_max`, `clamp` |
-| `ANALOGOUTPUT` | `in` | `channel` |
+| `DIGITALINPUT` | `out` | `address`, such as `%IN0` |
+| `DIGITALOUTPUT` | `in` | `address`, such as `%OUT0` |
+| `ANALOGINPUT` | `out` | `channel`, or `address`, such as `%AIN0`; `mode`: `raw` or `scaled`; with `scaled`: `raw_min`, `raw_max`, `scale_min`, `scale_max`, `clamp` |
+| `ANALOGOUTPUT` | `in` | `channel`, or `address`, such as `%AOUT0` |
 | `BOOLREGISTER`, `INTREGISTER`, `FLOATREGISTER`, `COMPLEXREGISTER` | `in`, `out` | `retentive` with `id`. [Chapter 14](14-storage-and-swaps.md#retained) explains both. |
-| `CONSTANT` | `out` | `dataType`: `bool`, `Int`, or `Float`; `value`: a number, not a formula |
+| `CONSTANT` | `out` | `dataType`: `bool`, `Int`, or `Float`; `value`: a number, a formula, `true`, or `false` |
 | `TAG_SEND`, `TAG_RECEIVE` | `in`; `out` | `tag_name`: a wire without a line between two places |
 
 ## Logic
@@ -79,9 +79,9 @@ All of these take one signal at `in`, unless the table says otherwise.
 | `PEAK_DETECTOR` | Follows peaks | `decay_rate` |
 | `MIN_MAX_HOLD` | Keeps the extreme. Has the port `reset`. | `mode` |
 | `TOTALIZER` | Adds up a rate. Has the port `reset`. | `time_base_sec`, `scale_factor`, `max_limit` |
-| `ZERO_CROSSING` | Frequency from the changes of sign | `hysteresis`, `sample_rate_hz` |
+| `ZERO_CROSSING` | Frequency from the changes of sign | `hysteresis` |
 | `LUT_1D` | A curve given by points | `x`, `y`: lists, up to 16 points |
-| `PID` | Controller. `a`: setpoint, `b`: measured value. | `kp`, `ki`, `kd`, `out_min`, `out_max` |
+| `PID` | Controller. `sp`: setpoint, `pv`: measured value. | `kp`, `ki`, `kd`, `out_min`, `out_max` |
 
 ## Phasors
 

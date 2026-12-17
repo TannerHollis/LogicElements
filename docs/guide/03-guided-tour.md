@@ -79,6 +79,8 @@ The middle of its output lists the instructions, in the order in which every sca
 [0007]  MOVE           0x00      %B[0]        -            -> %OUT[0]
 ```
 
+Names such as `%AIN[0]`, `%IN[1]`, and `%OUT[0]` are pins, and `%B` and `%F` are places in memory, for bits and for numbers. [Chapter 8](08-scan-cycle.md#image) describes them all.
+
 The first line scales the reading of the sensor to amperes, and stores it in `%F[1]`. The second one compares it with `%F[0]`, which holds 120. In `%B[2]` you can see the compiler save memory:
 three signals use it one after the other, because none of them is needed any longer when the next one arrives.
 

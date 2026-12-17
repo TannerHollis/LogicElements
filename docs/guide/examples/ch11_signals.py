@@ -5,8 +5,8 @@ from bench import Bench, compile_circuit
 
 
 def one(element: dict, digital_out: bool = False, digital_in: bool = False, scan_rate: int = 100) -> dict:
-    source = {"name": "X", "type": "DIGITALINPUT", "address": "%I0"} if digital_in else {"name": "X", "type": "ANALOGINPUT", "channel": 0, "mode": "raw"}
-    sink = {"name": "Y", "type": "DIGITALOUTPUT", "address": "%Q0"} if digital_out else {"name": "Y", "type": "ANALOGOUTPUT", "channel": 0}
+    source = {"name": "X", "type": "DIGITALINPUT", "address": "%IN0"} if digital_in else {"name": "X", "type": "ANALOGINPUT", "channel": 0, "mode": "raw"}
+    sink = {"name": "Y", "type": "DIGITALOUTPUT", "address": "%OUT0"} if digital_out else {"name": "Y", "type": "ANALOGOUTPUT", "channel": 0}
     return {"name": "One", "scan_rate_hz": scan_rate, "elements": [source, {"name": "E", **element}, sink],
             "nets": [{"output": {"name": "X", "port": "out"}, "inputs": [{"name": "E", "port": "in"}]},
                      {"output": {"name": "E", "port": "out"}, "inputs": [{"name": "Y", "port": "in"}]}]}
