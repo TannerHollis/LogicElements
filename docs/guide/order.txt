@@ -1,0 +1,33 @@
+# Part I: Get oriented
+01-about-this-guide.md
+02-at-a-glance.md
+03-guided-tour.md
+# Part II: Circuits
+04-circuits-and-elements.md
+05-hdl-blocks.md
+# Part III: The compiler
+06-compiler.md
+07-optimizer.md
+# Part IV: The runtime
+08-scan-cycle.md
+09-program-file.md
+10-timing.md
+# Part V: Signals and protection
+11-timers-and-control.md
+12-protection.md
+# Part VI: On hardware
+13-port-a-board.md
+14-storage-and-swaps.md
+15-communicate.md
+16-custom-nodes.md
+# Part VII: Put it together
+17-build-test-extend.md
+18-full-walkthrough.md
+19-limits.md
+# Appendixes
+A-elements.md
+B-commands.md
+C-source-map.md
+D-instructions.md
+E-glossary.md
+F-sources.md

@@ -1,0 +1,97 @@
+# Storage and swaps
+
+A board can hold several programs, and change between them while a machine runs. It can also keep values when the power goes off. This chapter shows how both work, and what a swap takes over from the old program.
+
+> **In this chapter:** You learn the following:
+>
+> - What happens to an upload before it can run.
+> - What differs between selecting and swapping a program.
+> - How to keep values over a restart.
+
+## Slots
+
+Flash memory is divided into *slots*, three by default. One of them is active. The following figure shows the way of an upload.
+
+![An upload goes to a hidden copy, where it is checked. Only a valid program is copied to a slot. The active slot feeds the virtual machine.](figures/14-slots.svg "From an upload to the virtual machine")
+
+An upload first goes to a hidden slot. When it's complete, the board checks it like any [program file](09-program-file.md#checks), and only then copies it to the slot that you asked for. So a broken connection can't destroy a program that works. The board refuses uploads to the active slot.
+
+> **Note:** This depends on enough memory for the hidden copy. Boards with a single buffer in memory, or none, check only the first bytes of the file before they store it. The full check then happens when the program is loaded.
+
+After a restart, `le_storage_autostart_or_demo` loads slot 0, or a built-in program if the slot is empty or damaged.
+
+<a id="swap"></a>
+
+## Select or swap
+
+There are two ways to change to another slot:
+
+- **Select** loads the program from the start. All outputs, registers, and timers begin at their starting values. Use it when the machine is stopped.
+- **Swap** replaces the program between two scans, and copies the old state into the new program. Outputs stay as they are, and timers go on.
+
+The packet protocol and the `upload` command use *select*. *Swap* is available as a command in the terminal, and as the function `le_storage_swap_slot_online`.
+
+<a id="takes-over"></a>
+
+### What a swap takes over
+
+The swap copies outputs and registers by their number, states by their type and number, and aliases by their name. It doesn't know the names of your elements.
+
+> **Important:** The old state includes the old *settings*. The preset of a timer, the gains of a `PID`, and the pickup of a relay are part of the [state](06-compiler.md#settings). Constants are in registers. A swap overwrites the new ones with the old ones, and
+> doesn't say so.
+
+The script `ch14_swap.py` shows it. It overloads the pump for one second, and then swaps in three different programs:
+
+```output
+Swap in the same program, one second into an overload
+  right after the swap: pump=1
+  the pump stops 1.00 s after the swap
+Swap in a delay of 5 s
+  right after the swap: pump=1
+  the pump stops 1.00 s after the swap
+  after a normal load it waits 5.00 s
+Swap in a limit of 180 A
+  right after the swap: pump=1
+  at 150 A the pump stops 1.00 s after the swap
+  after a normal load it keeps running
+```
+
+The first case is what a swap is for: the pump doesn't stop, and the timer remembers that a second has passed. In the second case, the new delay of 5 s has no effect. In the third case, the new limit of 180 A has no effect either.
+
+If you add a timer in front of an existing one in the file, the new timer gets the state of the old one.
+
+So use a swap only to change the *logic*, when the timers, filters, and constants stay the same and in the same order. To change a setting, stop the machine, and select the new program. A swap copies at most 256 Boolean, 128 floating-point, 128 integer, and 64 complex registers, and 1024 bytes of state.
+
+<a id="retained"></a>
+
+## Keep values when the power goes off
+
+Some values have to survive, such as a total or a setpoint. Mark a register for this with `retentive`:
+
+```json
+{ "name": "TOTAL_L", "id": "TOTAL_L", "type": "FLOATREGISTER", "retentive": true }
+```
+
+> **Caution:** Write the name twice, as `name` and as `id`, as in the example. The compiler looks up retained registers by `id` only. Without it, the register isn't kept, and there's no message.
+
+When the board loads a program, it restores the saved values. But the runtime never *saves* them on its own. Your firmware has to call `le_nvram_save_regs`, for example once per minute.
+
+Where the values go depends on the board:
+
+- **FRAM or EEPROM** can be written directly and very often. Start with `le_nvram_init_direct`.
+- **Flash** wears out after a limited number of erases, often 100,000. `le_nvram_init_flash` spreads the writes over several sectors, and writes a journal so that a power failure in the middle leaves the last good copy.
+
+### Worked example: how often can you save?
+
+The default assumes that a sector of flash survives 100,000 erases. Suppose that a saved record takes 256 bytes, and that the journal uses four sectors of 4096 bytes. Then 16 records fit into a sector, and each sector is erased after $4 \cdot 16 = 64$ saves. The memory lasts for this many:
+
+$$64 \cdot 100\,000 = 6.4\ \text{million saves}$$
+
+At one save per minute, that's about 12 years. At one per second, it's 74 days. Your numbers depend on the sectors and on the size of your record.
+
+## What to remember
+
+- Select starts a program fresh. Swap keeps the old state, with all settings and constants.
+- Retained registers need an `id`, and firmware that saves them.
+
+Next, [Communicate with a board](15-communicate.md) shows how programs and values travel over the serial port.

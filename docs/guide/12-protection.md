@@ -1,0 +1,174 @@
+# Phasors and protection
+
+A protective relay watches currents and voltages, and opens a breaker when something is wrong in a power system. LogicElements has the building blocks of such a relay. This chapter explains four of them, and checks each one against a
+calculation by hand.
+
+> **In this chapter:** You learn the following:
+>
+> - How samples become a phasor.
+> - When an overcurrent element trips.
+> - How differential and distance elements decide.
+
+> **Caution:** LogicElements isn't a certified relay. The checks in this chapter use perfect sine waves in a simulation. They say nothing about noise, saturated current transformers, or your hardware.
+
+<a id="phasors"></a>
+
+## From samples to a phasor
+
+A *phasor* describes a sine wave with one complex number: its size and its angle. `PHASOR_1P` calculates it from the last $N$ samples, with one term of a discrete Fourier transform:
+
+$$X = \frac{2}{N} \sum_{k=0}^{N-1} x_k\, e^{-j 2\pi k/N} \tag{1}$$
+
+The factor of 2 makes the size of the phasor the *peak* of the wave. To get the effective value, divide by $\sqrt{2}$.
+
+The element needs to know how many samples one period has. At 960 scans per second and 60 Hz, that's $960/60 = 16$. Choose the rate so that you get a whole number between 4 and 64, and set `samples_per_cycle` to the same.
+
+> **Important:** The phasor counts scans and not seconds. If the scan rate is wrong or uneven, so is the phasor. Set `scan_rate_hz`, and let the firmware [insist on the period](10-timing.md#late).
+
+After a change in the current, the window holds old and new samples for one period, about 17 ms at 60 Hz. During this time, the phasor is in between.
+
+With `"self_sync": true`, the element gives its own angle as the reference. Without it, connect another phasor to `sync`. To compare the angles of several signals, give all of them the same reference.
+
+## Overcurrent
+
+An overcurrent element trips faster when the current is higher. Its time depends on the multiple $M$ of the setting `pickup`:
+
+$$t = D \left( \frac{A}{M^p - 1} + B \right), \qquad M = \frac{|I|}{\text{pickup}} \tag{2}$$
+
+$D$ is the time dial, and $A$, $B$, and $p$ come from the curve. The following table lists the standard curves. Choose one with `curve_type`, such as `IEC_VERY`.
+
+| Family | Curve | $A$ | $B$ | $p$ |
+| --- | --- | ---: | ---: | ---: |
+| IEC | Normal inverse | 0.14 | 0 | 0.02 |
+| IEC | Very inverse, the default | 13.5 | 0 | 1 |
+| IEC | Extremely inverse | 80 | 0 | 2 |
+| IEEE | Moderately inverse | 0.0515 | 0.114 | 0.02 |
+| IEEE | Very inverse | 19.61 | 0.491 | 2 |
+| IEEE | Extremely inverse | 28.2 | 0.1217 | 2 |
+| IEEE | Short time | 0.00342 | 0.00262 | 0.02 |
+| IEEE | Long time | 26.13 | 0.349 | 2 |
+
+In each scan, the element adds $\Delta t / t$ to a sum, and trips when the sum reaches 1. So it gives the right time for a constant current, and a sensible one for a current that changes. Below the pickup, the sum goes back down.
+
+The feeder relay uses this element, as the following figure shows.
+
+![Samples go to a phasor element, then to the overcurrent element, whose output sets a latch for the trip. A reset input clears the latch. A second path measures the size of the phasor.](figures/12-feeder.svg "The feeder relay")
+
+The phasor holds the peak, so the pickup has to be a peak as well. The file sets it with a formula: `"pickup": "%PICKUP_RMS% * sqrt(2)"`.
+
+<a id="example-51"></a>
+
+### Worked example: a fault of three times the pickup
+
+The pickup is 5 A, the time dial 0.5, and the curve IEC very inverse. A current of 15 A is $M = 3$. Equation (12.2) gives the time:
+
+$$t = 0.5 \cdot \frac{13.5}{3 - 1} = 3.375\ \text{s}$$
+
+The script `ch12_protection.py` feeds sine waves into the feeder relay, sample by sample, and measures:
+
+```output
+Time overcurrent: IEC very inverse, time dial 0.5
+   0.95 x pickup: measured  4.750 A rms, no trip, by hand   never
+   1.50 x pickup: measured  7.500 A rms,  13.514 s, by hand  13.500 s
+   2.00 x pickup: measured 10.000 A rms,   6.763 s, by hand   6.750 s
+   3.00 x pickup: measured 15.000 A rms,   3.386 s, by hand   3.375 s
+   5.00 x pickup: measured 25.000 A rms,   1.697 s, by hand   1.688 s
+  10.00 x pickup: measured 50.000 A rms,   0.760 s, by hand   0.750 s
+```
+
+The runtime takes 3.386 s, which is 11 ms longer. The phasor needs most of a period until it sees the whole current. This delay of 9 to 14 ms is the same size for all currents.
+
+### More points on the curve
+
+The following figure shows trip times from 1.3 to 10 times the pickup.
+
+![The trip times of the runtime lie on the curve from the formula, between 1.3 and 10 times the pickup.](figures/12-curve.svg "Trip times of the runtime, and the formula")
+
+> **Note:** There is no separate instantaneous element. To trip at once above a high current, compare the size from `COMPLEX2POLAR` with a constant, and combine the results with an `OR`.
+
+## Differential
+
+What flows into a healthy transformer or bus flows out again. A differential element adds the currents of all terminals as phasors, each counted into the zone. The size of the sum is the *operate* current, and it's close to 0 unless there is a fault inside.
+
+Real current transformers aren't perfect, and their error grows with the current. So the element compares the operate current with a threshold that rises with the *restraint* current, the sum of the sizes:
+
+$$I_\text{op} = \left| \sum I_k \right|, \qquad I_\text{rt} = \sum |I_k|, \qquad I_\text{op} > \begin{cases} 0.3 + 0.25\, I_\text{rt} & I_\text{rt} \le 1.5 \\ 0.3 + 0.25 \cdot 1.5 + 0.6\,(I_\text{rt} - 1.5) & I_\text{rt} > 1.5 \end{cases} \tag{3}$$
+
+The numbers are the defaults of `o87p`, `slp1`, `irs1`, and `slp2`.
+
+> **Note:** Many relays use *half* the sum, or the largest current, as the restraint. Here it's the full sum. Convert settings that come from another relay.
+
+### Worked example: a fault inside the zone
+
+A current of 5 A flows in, and only 1 A comes out. The operate current is $5 - 1 = 4$ A. The restraint is $5 + 1 = 6$ A, so the threshold is as follows:
+
+$$0.3 + 0.25 \cdot 1.5 + 0.6 \cdot (6 - 1.5) = 3.375\ \text{A}$$
+
+4 A is above it, so the element trips. The script agrees, also for four other cases:
+
+```output
+Differential: current in at one end, out at the other
+  5.0 in, 5.0 out: operate 0.00, threshold 5.775, trip=0
+  5.0 in, 4.5 out: operate 0.50, threshold 5.475, trip=0
+  5.0 in, 1.0 out: operate 4.00, threshold 3.375, trip=1
+  0.5 in, 0.0 out: operate 0.50, threshold 0.425, trip=1
+  0.3 in, 0.0 out: operate 0.30, threshold 0.375, trip=0
+```
+
+### The whole characteristic
+
+The following figure tests a whole grid of currents. Every dot is one decision of the runtime.
+
+![Dots above the line with two slopes trip, and those below don't.](figures/12-differential.svg "Decisions of the differential element, and the threshold")
+
+For a transformer, the two sides differ in phase. Put a `PHASE_COMP` element in front, which applies one of 12 standard matrices. The [element reference](../ELEMENTS.md) lists them.
+
+## Distance
+
+A distance element divides voltage by current. The result is an impedance, and on a power line, impedance grows with distance. If the result lies inside a zone, the fault is on the protected part of the line.
+
+`DIST_21` uses a *mho* zone: a circle through the origin. Its diameter is the `reach`, at the angle `line_angle`. For an impedance with the angle $\varphi$, the edge of the circle is here:
+
+$$|Z|_\text{edge} = Z_r \cos(\varphi - \theta) \tag{4}$$
+
+### Worked example: an impedance at 45 degrees
+
+The reach is 8 Ω at 75°. A fault with resistance measures 6 Ω at 45°. At this angle, the circle ends at $8 \cdot \cos(45^\circ - 75^\circ) = 6.928\ \Omega$. 6 Ω is inside, so the element trips. The script confirms it, with five more:
+
+```output
+Distance: reach 8 ohms at 75 degrees
+  7.9 ohm at   75 deg: circle ends at  8.000, trip=1
+  8.1 ohm at   75 deg: circle ends at  8.000, trip=0
+  6.0 ohm at   45 deg: circle ends at  6.928, trip=1
+  2.0 ohm at    0 deg: circle ends at  2.071, trip=1
+  4.0 ohm at    0 deg: circle ends at  2.071, trip=0
+  4.0 ohm at -105 deg: circle ends at -8.000, trip=0
+```
+
+In the last line, the fault is behind the relay, and the circle doesn't reach there.
+
+### The whole zone
+
+The following figure tests a grid of impedances.
+
+![Dots inside a circle through the origin trip, and those outside don't.](figures/12-mho.svg "Decisions of the distance element")<!-- medium -->
+
+Two properties handle faults that are so close that the voltage collapses. Below `prefault_v_threshold`, the element uses the voltage from before the fault, for as long as `prefault_v_duration` says.
+
+> **Limitation:** An element measures one voltage and one current. For a real line with three phases, you need the right combination of voltage and current for each type of fault. You have to build these combinations yourself, from `CADD`, `CSUB`, and `CMUL`.
+
+<a id="ports"></a>
+
+## Connect phasors safely
+
+If you build a phasor with `RECT2COMPLEX`, connect its inputs as `a` and `b`. With `real` and `imag`, the optimizer can [merge two different phasors](07-optimizer.md#wrong-merges) into one. A differential element behind them then sees the same current twice, and a distance element sees an
+impedance of 1.
+
+## What to remember
+
+- A phasor needs a whole number of samples per period, and an even scan rate. Its size is the peak.
+- The overcurrent element follows the formula, plus about 10 ms for the phasor.
+- The restraint of the differential element is the full sum of the currents.
+- One distance element is a circle for one pair of voltage and current.
+
+Next, [Port a board](13-port-a-board.md) turns to real hardware.

@@ -1,0 +1,127 @@
+# Elements
+
+This appendix lists the elements with their ports and main properties. The names of the ports were tried with the compiler, one by one. Where an element has several names for a port, the table gives the one that [works best with the optimizer](07-optimizer.md#wrong-merges).
+
+The [element reference](../ELEMENTS.md) in the repository has more text on each element. Where it disagrees with this appendix on a name of a port, use this one.
+
+> **Note:** In the column for inputs, a colon separates the port from its meaning. If no output is named, it's `out`.
+
+<a id="pins"></a>
+
+## Pins, registers, and constants
+
+| Type | Ports | Properties |
+| --- | --- | --- |
+| `DIGITALINPUT` | `out` | `address`, such as `%I0` |
+| `DIGITALOUTPUT` | `in` | `address`, such as `%Q0` |
+| `ANALOGINPUT` | `out` | `channel`; `mode`: `raw` or `scaled`; with `scaled`: `raw_min`, `raw_max`, `scale_min`, `scale_max`, `clamp` |
+| `ANALOGOUTPUT` | `in` | `channel` |
+| `BOOLREGISTER`, `INTREGISTER`, `FLOATREGISTER`, `COMPLEXREGISTER` | `in`, `out` | `retentive` with `id`. [Chapter 14](14-storage-and-swaps.md#retained) explains both. |
+| `CONSTANT` | `out` | `dataType`: `bool`, `Int`, or `Float`; `value`: a number, not a formula |
+| `TAG_SEND`, `TAG_RECEIVE` | `in`; `out` | `tag_name`: a wire without a line between two places |
+
+## Logic
+
+| Type | Inputs | Result |
+| --- | --- | --- |
+| `AND`, `OR`, `XOR`, `NAND`, `NOR` | `a`, `b` | One bit |
+| `NOT` | `in` | The opposite |
+| `MUX` | `sel`, `in0`, `in1` | `in1` if `sel` is on, else `in0`. Works for all types of signals. |
+| `SR` | `set`, `reset` | A latch. If both are on, it's on. |
+| `RS` | `set`, `reset` | A latch. If both are on, it's off. |
+| `RTRIG`, `FTRIG` | `in` | On for one scan when the input turns on, or off |
+| `WORD_AND`, `WORD_OR`, `WORD_XOR`, `WORD_NOT` | `a`, `b` | 32 bits of an integer at once |
+
+<a id="timers"></a>
+
+## Timers and counters
+
+| Type | Inputs | Outputs | Properties |
+| --- | --- | --- | --- |
+| `TON`, `TOF`, `TP` | `in` | `out`; `et`: elapsed milliseconds, as an integer | `preset`: milliseconds, number or formula |
+| `CTU` | `cu`, `reset` | `out`; `cv`: count | `preset` |
+| `CTD` | `cd`, `reset` | `out`; `cv`: count | `preset` |
+| `CTUD` | `cu`, `cd` | `out`; `qd`: on at zero; `cv`: count | `preset` |
+
+<a id="arithmetic"></a>
+
+## Arithmetic and comparison
+
+| Type | Inputs | Result |
+| --- | --- | --- |
+| `ADD`, `SUB`, `MUL`, `DIV`, `MIN`, `MAX` | `a`, `b` | A floating-point number |
+| `ADD_I`, `SUB_I`, `MUL_I`, `DIV_I` | `a`, `b` | An integer. Dividing by 0 gives 0. |
+| `ABS`, `NEG`, `SQRT`, `EXP`, `LOG`, `LOG10` | `in` | `LOG` is the natural logarithm |
+| `SIN`, `COS`, `TAN`, `ASIN`, `ACOS`, `ATAN` | `in` | Angles in radians |
+| `ATAN2` | `a`: y, `b`: x | The angle, in radians |
+| `POW` | `a`: base, `b`: exponent | |
+| `FMA`, `FMS` | `a`, `b`, `c` | `c + a * b`, and `c - a * b` |
+| `CLAMP` | `in`, `min`, `max` | The input, kept between both limits. Compile with `--no-cse`. |
+| `CMP_GT`, `CMP_GE`, `CMP_LT`, `CMP_LE`, `CMP_EQ`, `CMP_NE` | `a`, `b` | One bit, such as `a > b` for `CMP_GT` |
+
+<a id="filters"></a>
+
+## Filters and control
+
+All of these take one signal at `in`, unless the table says otherwise.
+
+| Type | What it does | Properties |
+| --- | --- | --- |
+| `LPF` | Low-pass filter. Connect a constant to the port `alpha`. | |
+| `WASHOUT` | High-pass filter | `alpha` |
+| `DERIVATIVE` | Rate of change. Connect a constant to the port `alpha`. | `gain` |
+| `BIQUAD` | Filter of second order | `b0`, `b1`, `b2`, `a1`, `a2` |
+| `MOVING_AVG` | Average | `window_size`, up to 32 |
+| `RMS` | Effective value | `window_size`, up to 32 |
+| `MEDIAN` | Middle value, against spikes | `window_size`, up to 9 |
+| `RATE_LIMITER` | Limits the slope | `rising_rate`, `falling_rate` |
+| `DEADBAND` | Ignores small changes | `threshold`, `center` |
+| `PEAK_DETECTOR` | Follows peaks | `decay_rate` |
+| `MIN_MAX_HOLD` | Keeps the extreme. Has the port `reset`. | `mode` |
+| `TOTALIZER` | Adds up a rate. Has the port `reset`. | `time_base_sec`, `scale_factor`, `max_limit` |
+| `ZERO_CROSSING` | Frequency from the changes of sign | `hysteresis`, `sample_rate_hz` |
+| `LUT_1D` | A curve given by points | `x`, `y`: lists, up to 16 points |
+| `PID` | Controller. `a`: setpoint, `b`: measured value. | `kp`, `ki`, `kd`, `out_min`, `out_max` |
+
+## Phasors
+
+| Type | Inputs | Outputs |
+| --- | --- | --- |
+| `PHASOR_1P` | `sample`; `sync`: reference phasor; `freq_hz`: optional | `phasor` |
+| `PHASOR_3P` | `sample_a`, `sample_b`, `sample_c`, `sync`, `freq_hz` | `phasor_a`, `phasor_b`, `phasor_c`. The port `out` is phase C. |
+| `FREQ_EST` | `sample` | `freq_hz`; `valid` |
+| `RECT2COMPLEX` | `a`: real, `b`: imaginary | A phasor |
+| `POLAR2COMPLEX` | `a`: size, `b`: angle | A phasor |
+| `COMPLEX2RECT` | `in` | `real`, `imag` |
+| `COMPLEX2POLAR` | `in` | `mag`, `angle` |
+| `RECT2POLAR` | `a`: real, `b`: imaginary | `mag`, `angle` |
+| `POLAR2RECT` | `a`: size, `b`: angle | `real`, `imag` |
+| `PHASOR_SHIFT` | `a`: real, `b`: imaginary, `delta_rad` | `real`, `imag` |
+| `CADD`, `CSUB`, `CMUL`, `CDIV` | `a`, `b` | A phasor |
+
+`PHASOR_1P` and `PHASOR_3P` have the properties `samples_per_cycle`, 16 by default, and `self_sync`. `FREQ_EST` has `nominal_freq_hz`, `min_freq_hz`, `max_freq_hz`, `hysteresis`, and `filter_alpha`. All angles are in radians.
+
+> **Limitation:** `SYM_COMP`, for symmetrical components, can't be used in this version. It compiles, but the scan stops with status -6. Use `CADD` and `CMUL` with a constant phasor for the rotation by 120 degrees.
+
+## Protection
+
+The output of a relay is the trip. Angles in the properties are in degrees. [Chapter 12](12-protection.md) explains how they decide.
+
+| Type | Inputs | Properties |
+| --- | --- | --- |
+| `OVERCURRENT_51` | `a`: current, `enable`: on if not connected | `pickup`, `time_dial`, `curve_type`, or your own curve with `curve_a`, `curve_b`, `curve_p` |
+| `DIFF_87` | `input_0`, `input_1`, and so on, up to 30 | `input_count`, `o87p`, `slp1`, `irs1`, `slp2` |
+| `PHASE_COMP` | `a`, `b`, `c`. The outputs have the same names. | `compensation`: 1 to 12 |
+| `DIST_21` | `v`, `i`, `offset_on` | `reach`, `line_angle`, `offset`, `offset_angle`, `prefault_v_threshold`, `prefault_v_duration` |
+
+`curve_type` can be `IEC_NORMAL`, `IEC_VERY`, `IEC_EXTREME`, `IEEE_MODERATELY`, `IEEE_VERY`, `IEEE_EXTREME`, `IEEE_SHORT`, or `IEEE_LONG`.
+
+<a id="code"></a>
+
+## Code and hardware
+
+| Type | What it does | Where to read more |
+| --- | --- | --- |
+| `HDL_BLOCK` | Logic as code | [Chapter 5](05-hdl-blocks.md) |
+| A `type_id` of your profile | Your own function in C | [Chapter 16](16-custom-nodes.md) |
+| `I2C`, `SPI` | Exchanges data with a chip on a bus | [Guide to ports](../PORTS.md) |

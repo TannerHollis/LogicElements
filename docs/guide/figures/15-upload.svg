@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 670 296" width="670" font-family="Segoe UI, sans-serif">
+<rect x="90" y="8" width="120" height="30" rx="6" fill="#e8f0fe" stroke="#1a73e8" stroke-width="1.3"/>
+<text x="150" y="27.38" font-size="12.5" fill="#202124" text-anchor="middle" font-weight="600">Computer</text>
+<path d="M150 38 L150 288" fill="none" stroke="#5f6368" stroke-width="1.2" stroke-linejoin="round" stroke-dasharray="4 4"/>
+<rect x="460" y="8" width="120" height="30" rx="6" fill="#e6f4ea" stroke="#188038" stroke-width="1.3"/>
+<text x="520" y="27.38" font-size="12.5" fill="#202124" text-anchor="middle" font-weight="600">Board</text>
+<path d="M520 38 L520 288" fill="none" stroke="#5f6368" stroke-width="1.2" stroke-linejoin="round" stroke-dasharray="4 4"/>
+<path d="M152 64 L513 64" fill="none" stroke="#1a73e8" stroke-width="1.5" stroke-linejoin="round"/>
+<path d="M518 64 L510.7 67.26 L510.7 60.74 Z" fill="#1a73e8"/>
+<text x="335" y="59.67" font-size="10.5" fill="#5f6368" text-anchor="middle">PROG_BEGIN: size and slot</text>
+<path d="M518 94 L157 94" fill="none" stroke="#188038" stroke-width="1.5" stroke-linejoin="round"/>
+<path d="M152 94 L159.3 90.74 L159.3 97.26 Z" fill="#188038"/>
+<text x="335" y="89.67" font-size="10.5" fill="#5f6368" text-anchor="middle">ACK</text>
+<path d="M152 126 L513 126" fill="none" stroke="#1a73e8" stroke-width="1.5" stroke-linejoin="round"/>
+<path d="M518 126 L510.7 129.26 L510.7 122.74 Z" fill="#1a73e8"/>
+<text x="335" y="121.67" font-size="10.5" fill="#5f6368" text-anchor="middle">PROG_CHUNK: offset and data</text>
+<path d="M518 156 L157 156" fill="none" stroke="#188038" stroke-width="1.5" stroke-linejoin="round"/>
+<path d="M152 156 L159.3 152.74 L159.3 159.26 Z" fill="#188038"/>
+<text x="335" y="151.68" font-size="10.5" fill="#5f6368" text-anchor="middle">ACK, and so on for each chunk</text>
+<path d="M152 188 L513 188" fill="none" stroke="#1a73e8" stroke-width="1.5" stroke-linejoin="round"/>
+<path d="M518 188 L510.7 191.26 L510.7 184.74 Z" fill="#1a73e8"/>
+<text x="335" y="183.68" font-size="10.5" fill="#5f6368" text-anchor="middle">PROG_END</text>
+<path d="M518 218 L157 218" fill="none" stroke="#188038" stroke-width="1.5" stroke-linejoin="round"/>
+<path d="M152 218 L159.3 214.74 L159.3 221.26 Z" fill="#188038"/>
+<text x="335" y="213.68" font-size="10.5" fill="#5f6368" text-anchor="middle">ACK, or NACK with the reason</text>
+<path d="M152 250 L513 250" fill="none" stroke="#1a73e8" stroke-width="1.5" stroke-linejoin="round"/>
+<path d="M518 250 L510.7 253.26 L510.7 246.74 Z" fill="#1a73e8"/>
+<text x="335" y="245.68" font-size="10.5" fill="#5f6368" text-anchor="middle">PROG_SELECT: slot</text>
+<path d="M518 280 L157 280" fill="none" stroke="#188038" stroke-width="1.5" stroke-linejoin="round"/>
+<path d="M152 280 L159.3 276.74 L159.3 283.26 Z" fill="#188038"/>
+<text x="335" y="275.68" font-size="10.5" fill="#5f6368" text-anchor="middle">ACK</text>
+<text x="532" y="193.5" font-size="10" fill="#5f6368" text-anchor="start">checks the whole</text>
+<text x="532" y="206.7" font-size="10" fill="#5f6368" text-anchor="start">file, then copies it</text>
+<text x="532" y="219.9" font-size="10" fill="#5f6368" text-anchor="start">to the slot</text>
+</svg>

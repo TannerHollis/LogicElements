@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 670 118" width="670" font-family="Segoe UI, sans-serif">
+<rect x="15" y="34" width="43.7" height="40" fill="#e8eaed" stroke="#5f6368"/>
+<text x="36.84" y="57.33" font-size="9.5" fill="#5f6368" text-anchor="middle">file</text>
+<rect x="58.7" y="34" width="34.9" height="40" fill="#e8eaed" stroke="#5f6368"/>
+<rect x="93.63" y="34" width="96.11" height="40" fill="#f1f3f4" stroke="#5f6368" stroke-width="1.2"/>
+<text x="141.69" y="57.85" font-size="11" fill="#202124" text-anchor="middle" font-weight="600">HEAD</text>
+<text x="141.69" y="89.5" font-size="10" fill="#5f6368" text-anchor="middle">44</text>
+<rect x="189.7" y="34" width="34.9" height="40" fill="#e8eaed" stroke="#5f6368"/>
+<rect x="224.69" y="34" width="139.8" height="40" fill="#e8f0fe" stroke="#1a73e8" stroke-width="1.2"/>
+<text x="294.59" y="57.85" font-size="11" fill="#202124" text-anchor="middle" font-weight="600">INST</text>
+<text x="294.59" y="89.5" font-size="10" fill="#5f6368" text-anchor="middle">64</text>
+<rect x="364.5" y="34" width="34.9" height="40" fill="#e8eaed" stroke="#5f6368"/>
+<rect x="399.44" y="34" width="17.47" height="40" fill="#f3e8fd" stroke="#7627bb" stroke-width="1.2"/>
+<text x="408.17" y="57.85" font-size="11" fill="#202124" text-anchor="middle" font-weight="600"></text>
+<text x="408.17" y="27.85" font-size="11" fill="#202124" text-anchor="middle" font-weight="600">STAT</text>
+<text x="408.17" y="89.5" font-size="10" fill="#5f6368" text-anchor="middle">8</text>
+<rect x="416.9" y="34" width="34.9" height="40" fill="#e8eaed" stroke="#5f6368"/>
+<rect x="451.86" y="34" width="67.71" height="40" fill="#f3e8fd" stroke="#7627bb" stroke-width="1.2"/>
+<text x="485.72" y="57.85" font-size="11" fill="#202124" text-anchor="middle" font-weight="600">SIMG</text>
+<text x="485.72" y="89.5" font-size="10" fill="#5f6368" text-anchor="middle">31</text>
+<rect x="519.6" y="34" width="34.9" height="40" fill="#e8eaed" stroke="#5f6368"/>
+<rect x="554.52" y="34" width="43.69" height="40" fill="#e0f2f1" stroke="#00796b" stroke-width="1.2"/>
+<text x="576.37" y="57.85" font-size="11" fill="#202124" text-anchor="middle" font-weight="600">RIMG</text>
+<text x="576.37" y="89.5" font-size="10" fill="#5f6368" text-anchor="middle">20</text>
+<rect x="598.2" y="34" width="34.9" height="40" fill="#e8eaed" stroke="#5f6368"/>
+<rect x="633.16" y="34" width="21.84" height="40" fill="#fef3e0" stroke="#e37400" stroke-width="1.2"/>
+<text x="644.08" y="57.85" font-size="11" fill="#202124" text-anchor="middle" font-weight="600"></text>
+<text x="644.08" y="27.85" font-size="11" fill="#202124" text-anchor="middle" font-weight="600">TIME</text>
+<text x="644.08" y="89.5" font-size="10" fill="#5f6368" text-anchor="middle">10</text>
+<text x="15" y="109.67" font-size="10.5" fill="#5f6368" text-anchor="start">Drawn to scale, 293 bytes. Gray: the header of the file and of each chunk. Numbers: bytes of content.</text>
+</svg>

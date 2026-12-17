@@ -35,3 +35,6 @@ Makefile
 *.cmake
 CTestTestfile.cmake
 Testing/
+
+# Made by docs/guide/build.py, next to the PDF
+docs/guide/LogicElements-Guide.html

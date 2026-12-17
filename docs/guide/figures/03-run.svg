@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 670 240" width="670" font-family="Segoe UI, sans-serif">
+<path d="M84 10 L84 214" fill="none" stroke="#dadce0" stroke-width="1" stroke-linejoin="round"/>
+<text x="84" y="228.5" font-size="10" fill="#5f6368" text-anchor="middle">0 s</text>
+<path d="M191.69 10 L191.69 214" fill="none" stroke="#dadce0" stroke-width="1" stroke-linejoin="round"/>
+<text x="191.69" y="228.5" font-size="10" fill="#5f6368" text-anchor="middle">1 s</text>
+<path d="M299.38 10 L299.38 214" fill="none" stroke="#dadce0" stroke-width="1" stroke-linejoin="round"/>
+<text x="299.38" y="228.5" font-size="10" fill="#5f6368" text-anchor="middle">2 s</text>
+<path d="M407.08 10 L407.08 214" fill="none" stroke="#dadce0" stroke-width="1" stroke-linejoin="round"/>
+<text x="407.08" y="228.5" font-size="10" fill="#5f6368" text-anchor="middle">3 s</text>
+<path d="M514.77 10 L514.77 214" fill="none" stroke="#dadce0" stroke-width="1" stroke-linejoin="round"/>
+<text x="514.77" y="228.5" font-size="10" fill="#5f6368" text-anchor="middle">4 s</text>
+<path d="M622.46 10 L622.46 214" fill="none" stroke="#dadce0" stroke-width="1" stroke-linejoin="round"/>
+<text x="622.46" y="228.5" font-size="10" fill="#5f6368" text-anchor="middle">5 s</text>
+<text x="72" y="34.85" font-size="11" fill="#202124" text-anchor="end" font-weight="600">START</text>
+<path d="M85.1 48.0 L127.1 48.0 L128.2 48.0 L128.2 14.0 L137.8 14.0 L138.9 14.0 L138.9 48.0 L557.8 48.0 L558.9 48.0 L558.9 14.0 L568.6 14.0 L569.7 14.0 L569.7 48.0 L644.0 48.0 L644.0 48 L85.1 48 Z" fill="#00796b" fill-opacity="0.12" stroke="none" stroke-width="0" stroke-linejoin="round"/>
+<path d="M85.1 48.0 L127.1 48.0 L128.2 48.0 L128.2 14.0 L137.8 14.0 L138.9 14.0 L138.9 48.0 L557.8 48.0 L558.9 48.0 L558.9 14.0 L568.6 14.0 L569.7 14.0 L569.7 48.0 L644.0 48.0" fill="none" stroke="#00796b" stroke-width="2" stroke-linejoin="round"/>
+<text x="72" y="86.85" font-size="11" fill="#202124" text-anchor="end" font-weight="600">Current</text>
+<path d="M85.1 100.0 L137.8 100.0 L138.9 100.0 L138.9 83.0 L245.5 83.0 L246.6 83.0 L246.6 68.1 L462.0 68.1 L463.1 68.1 L463.1 100.0 L557.8 100.0 L558.9 100.0 L558.9 83.0 L644.0 83.0 L644.0 100 L85.1 100 Z" fill="#e37400" fill-opacity="0.12" stroke="none" stroke-width="0" stroke-linejoin="round"/>
+<path d="M85.1 100.0 L137.8 100.0 L138.9 100.0 L138.9 83.0 L245.5 83.0 L246.6 83.0 L246.6 68.1 L462.0 68.1 L463.1 68.1 L463.1 100.0 L557.8 100.0 L558.9 100.0 L558.9 83.0 L644.0 83.0" fill="none" stroke="#e37400" stroke-width="2" stroke-linejoin="round"/>
+<text x="72" y="138.85" font-size="11" fill="#202124" text-anchor="end" font-weight="600">PUMP</text>
+<path d="M85.1 152.0 L127.1 152.0 L128.2 152.0 L128.2 118.0 L460.9 118.0 L462.0 118.0 L462.0 152.0 L557.8 152.0 L558.9 152.0 L558.9 118.0 L644.0 118.0 L644.0 152 L85.1 152 Z" fill="#188038" fill-opacity="0.12" stroke="none" stroke-width="0" stroke-linejoin="round"/>
+<path d="M85.1 152.0 L127.1 152.0 L128.2 152.0 L128.2 118.0 L460.9 118.0 L462.0 118.0 L462.0 152.0 L557.8 152.0 L558.9 152.0 L558.9 118.0 L644.0 118.0" fill="none" stroke="#188038" stroke-width="2" stroke-linejoin="round"/>
+<text x="72" y="190.85" font-size="11" fill="#202124" text-anchor="end" font-weight="600">LAMP</text>
+<path d="M85.1 204.0 L460.9 204.0 L462.0 204.0 L462.0 170.0 L557.8 170.0 L558.9 170.0 L558.9 204.0 L644.0 204.0 L644.0 204 L85.1 204 Z" fill="#d93025" fill-opacity="0.12" stroke="none" stroke-width="0" stroke-linejoin="round"/>
+<path d="M85.1 204.0 L460.9 204.0 L462.0 204.0 L462.0 170.0 L557.8 170.0 L558.9 170.0 L558.9 204.0 L644.0 204.0" fill="none" stroke="#d93025" stroke-width="2" stroke-linejoin="round"/>
+<path d="M84 74.5 L644 74.5" fill="none" stroke="#d93025" stroke-width="1" stroke-linejoin="round" stroke-dasharray="4 4"/>
+<text x="92" y="69.83" font-size="9.5" fill="#d93025" text-anchor="start">limit, 120 A</text>
+</svg>
