@@ -486,7 +486,7 @@ LogicElements manages three kinds of non-volatile operational data using **circu
 2. **Sequence of Events Recorder (SER Log)**:
    Circular FIFO logging physical breaker trips and contact transitions with microsecond timestamps.
 3. **Event Recorder (Oscillography)**:
-   Waveform fault capture buffers saving analog pre-fault and post-fault samples.
+   Waveform fault capture buffers saving analog pre-fault and post-fault samples. Records that a circuit configures stay in RAM for now; only firmware that calls `le_event_rec_init` itself keeps them here.
 
 The loaded `.lebin` program designates how many retentive registers, SER entries, and oscillography events it requires. At program load time, the runtime dynamically allocates and partitions these regions within `LE_NVRAM_TOTAL_BYTES`, recording dynamic offsets in the NVRAM manifest.
 

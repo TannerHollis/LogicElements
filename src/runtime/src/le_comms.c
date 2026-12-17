@@ -142,6 +142,9 @@ static void handle_packet(le_comms_t* comms)
 #if LE_ENABLE_FPU || defined(__ARM_FP) || (defined(__VFP_FP__) && !defined(__SOFTFP__)) || defined(__riscv_flen) || defined(__FPU_PRESENT)
             flags |= LE_CAP_FPU;
 #endif
+#if LE_ENABLE_EVENT_REC
+            flags |= LE_CAP_EVENT_REC;
+#endif
             caps.feature_flags = flags;
 
             send_packet(LE_CMD_CAPS_DATA, seq, (const uint8_t*)&caps, sizeof(caps));
@@ -356,6 +359,56 @@ static void handle_packet(le_comms_t* comms)
             }
             break;
         }
+
+#if LE_ENABLE_EVENT_REC
+        case LE_CMD_GET_EVENT_STATUS: {
+            if (len >= 1 && comms->vm) {
+                le_event_rec_status_t status;
+                le_event_rec_get_status(&comms->vm->event_rec, p[0], &status);
+                status.scan_period_us = comms->vm->scan_period_us;
+                send_packet(LE_CMD_EVENT_STATUS, seq, (const uint8_t*)&status, sizeof(status));
+            } else {
+                uint8_t nack[1] = {0x01};
+                send_packet(LE_CMD_NACK, seq, nack, 1);
+            }
+            break;
+        }
+
+        case LE_CMD_READ_EVENT: {
+            uint8_t reply[LE_COMMS_MAX_PAYLOAD];
+            int32_t count = -1;
+            if (len >= LE_EVENT_DATA_HEADER && comms->vm) {
+                uint32_t record_id, offset;
+                memcpy(&record_id, &p[1], 4);
+                memcpy(&offset, &p[5], 4);
+                count = le_event_rec_read(&comms->vm->event_rec, p[0], record_id, offset,
+                                          &reply[LE_EVENT_DATA_HEADER], sizeof(reply) - LE_EVENT_DATA_HEADER);
+            }
+            if (count >= 0) {
+                memcpy(reply, p, LE_EVENT_DATA_HEADER); /* the request again, so the host can match the two */
+                send_packet(LE_CMD_EVENT_DATA, seq, reply, (uint16_t)(LE_EVENT_DATA_HEADER + count));
+            } else {
+                uint8_t nack[1] = {0x01}; /* that record isn't available */
+                send_packet(LE_CMD_NACK, seq, nack, 1);
+            }
+            break;
+        }
+
+        case LE_CMD_ARM_EVENT: {
+            bool ok = false;
+            if (len >= 1 && comms->vm) {
+                le_event_rec_t* rec = &comms->vm->event_rec;
+                if (p[0] == LE_EVENT_ALL_LEVELS) {
+                    for (uint8_t i = 0; le_event_rec_arm_level(rec, i); i++) ok = true;
+                } else {
+                    ok = le_event_rec_arm_level(rec, p[0]);
+                }
+            }
+            uint8_t result[1] = {ok ? p[0] : 0x01};
+            send_packet(ok ? LE_CMD_ACK : LE_CMD_NACK, seq, result, 1);
+            break;
+        }
+#endif
 
         default: {
             uint8_t nack[1] = {0xFF};

@@ -142,11 +142,12 @@ build/guide/tools/le.exe compile docs/guide/examples/pump.json `
     -b ports/stm32/stm32f401.leconfig -o build/pump.lebin
 ```
 
-The compiler then refuses circuits that don't fit. The following list shows messages for four circuits that are too much for a board:
+The compiler then refuses circuits that don't fit. The following list shows messages for circuits that are too much for a board:
 
 - `Circuit uses 1 digital inputs (%I), but target board 'STM32F401RE-Nucleo' only supports up to 16.` The circuit has only one input, but on pin 40. The message doesn't name the pin.
 - `Circuit requires 3508 bytes of RAM … but target board … has a 2048-byte RAM workspace.` This one had 250 timers.
 - `Compiled binary size (610 bytes) exceeds slot storage capacity (512 bytes) of target board 'Arduino Uno (ATmega328P)'.` This is the feeder relay. The same message adds that the board has protection disabled.
+- `Circuit requires … bytes element state + … bytes event recorder samples …`, if a [record](15-communicate.md#records) is too long.
 - `Timing Error …`, if a scan [takes too long](10-timing.md#budget).
 
 Always pass a profile when you compile for hardware. With a profile, the program also reserves all pins of the board and not only the ones it uses. The pump then has 417 bytes instead of 293.

@@ -385,6 +385,118 @@ int le_host_get_image(
     return -2;
 }
 
+/** Sends a recorder command and checks that the answer is the one expected. */
+static int event_request(le_host_comms_t* client, uint8_t cmd, const uint8_t* payload, uint16_t len,
+                         uint8_t expected, uint8_t* reply, uint16_t max_len, uint16_t* reply_len, uint32_t timeout_ms)
+{
+    if (!client || le_host_send_packet(client, cmd, payload, len) != 0) return -1;
+
+    uint8_t resp_cmd = 0, resp_seq = 0;
+    int res = le_host_recv_packet(client, &resp_cmd, &resp_seq, reply, max_len, reply_len, timeout_ms);
+    if (res != 0) return res;
+    if (resp_cmd == expected) return 0;
+    /* Firmware answers 0xFF to a command it doesn't know */
+    if (resp_cmd == LE_CMD_NACK) return (*reply_len >= 1 && reply[0] == 0xFF) ? -3 : -4;
+    return -2;
+}
+
+int le_host_event_status(le_host_comms_t* client, uint8_t index, le_event_rec_status_t* out_status, uint32_t timeout_ms)
+{
+    if (!out_status) return -1;
+    uint8_t reply[LE_COMMS_MAX_PAYLOAD];
+    uint16_t reply_len = 0;
+    int res = event_request(client, LE_CMD_GET_EVENT_STATUS, &index, 1, LE_CMD_EVENT_STATUS,
+                            reply, sizeof(reply), &reply_len, timeout_ms);
+    if (res != 0) return res;
+    if (reply_len < sizeof(*out_status) || reply[0] != LE_EVENT_REC_STATUS_VERSION) return -2;
+    memcpy(out_status, reply, sizeof(*out_status));
+    return (out_status->index == index && out_status->channel_count <= LE_EVENT_REC_MAX_CHANNELS) ? 0 : -2;
+}
+
+uint32_t le_host_event_record_bytes(const le_event_rec_status_t* status)
+{
+    return status ? (uint32_t)status->sample_count * status->row_bytes : 0;
+}
+
+int le_host_event_read(le_host_comms_t* client, const le_event_rec_status_t* status,
+                       uint8_t* out_buf, size_t max_len, uint32_t timeout_ms)
+{
+    if (!status || !out_buf || status->state != LE_EVENT_REC_COMPLETE) return -1;
+    uint32_t total = le_host_event_record_bytes(status);
+    if (total > max_len) return -1;
+
+    uint32_t offset = 0;
+    while (offset < total) {
+        uint8_t request[LE_EVENT_DATA_HEADER];
+        request[0] = status->index;
+        memcpy(&request[1], &status->record_id, 4);
+        memcpy(&request[5], &offset, 4);
+
+        uint8_t reply[LE_COMMS_MAX_PAYLOAD];
+        uint16_t reply_len = 0;
+        int res = -1;
+        for (int attempt = 0; attempt < 3; attempt++) { /* a damaged packet can be asked for again */
+            res = event_request(client, LE_CMD_READ_EVENT, request, sizeof(request), LE_CMD_EVENT_DATA,
+                                reply, sizeof(reply), &reply_len, timeout_ms);
+            if (res == 0 && (reply_len <= LE_EVENT_DATA_HEADER || memcmp(reply, request, sizeof(request)) != 0)) res = -2;
+            if (res == 0 || res == -3 || res == -4) break;
+        }
+        if (res != 0) return res;
+
+        uint32_t count = (uint32_t)reply_len - LE_EVENT_DATA_HEADER;
+        if (count > total - offset) return -2;
+        memcpy(out_buf + offset, &reply[LE_EVENT_DATA_HEADER], count);
+        offset += count;
+    }
+    return 0;
+}
+
+int le_host_event_arm(le_host_comms_t* client, uint8_t index, uint32_t timeout_ms)
+{
+    uint8_t reply[8];
+    uint16_t reply_len = 0;
+    return event_request(client, LE_CMD_ARM_EVENT, &index, 1, LE_CMD_ACK, reply, sizeof(reply), &reply_len, timeout_ms);
+}
+
+bool le_host_event_value(const le_event_rec_status_t* status, const uint8_t* record, uint16_t row, uint16_t channel,
+                         uint64_t* out_time_us, double* out_value, double* out_imag)
+{
+    if (!status || !record || !out_value || row >= status->sample_count ||
+        channel >= status->channel_count || channel >= LE_EVENT_REC_MAX_CHANNELS) {
+        return false;
+    }
+    const uint8_t* src = record + (size_t)row * status->row_bytes;
+    if (out_time_us) memcpy(out_time_us, src, 8);
+    src += 8;
+
+    for (uint16_t c = 0; ; c++) {
+        uint16_t addr = status->channels[c];
+        bool is_bool = LE_ADDR_IS_DIN(addr) || LE_ADDR_IS_DOUT(addr) || LE_ADDR_IS_BOOL(addr);
+        bool is_complex = (addr & LE_ADDR_REGION_MASK) == 0xA000;
+        if (c < channel) {
+            src += is_bool ? 1 : (is_complex ? 8 : 4);
+            continue;
+        }
+        if (out_imag) *out_imag = 0.0;
+        if (is_bool) {
+            *out_value = *src ? 1.0 : 0.0;
+        } else if (LE_ADDR_IS_INT(addr)) {
+            int32_t value;
+            memcpy(&value, src, 4);
+            *out_value = value;
+        } else {
+            float value;
+            memcpy(&value, src, 4);
+            *out_value = value;
+            if (is_complex && out_imag) {
+                memcpy(&value, src + 4, 4);
+                *out_imag = value;
+            }
+        }
+        return true;
+    }
+}
+
 int le_host_upload_program(
     le_host_comms_t* client,
     uint8_t target_slot,

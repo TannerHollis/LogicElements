@@ -42,6 +42,7 @@ extern "C" {
 #define LE_CHUNK_TAG_NVMD       LE_FOURCC('N', 'V', 'M', 'D')
 #define LE_CHUNK_TAG_SIGN       LE_FOURCC('S', 'I', 'G', 'N')
 #define LE_CHUNK_TAG_BPRP       LE_FOURCC('B', 'P', 'R', 'P')
+#define LE_CHUNK_TAG_EVRC       LE_FOURCC('E', 'V', 'R', 'C')
 
 /* Program Header Flags */
 #define LE_FLAG_AUTOSTART       (1U << 0)
@@ -171,6 +172,31 @@ typedef struct {
 
 #define LE_NVRAM_DESC_BYTES sizeof(le_nvram_desc_t)
 
+/** @brief Layout version of the event recorder chunk (EVRC). */
+#define LE_EVRC_VERSION 1
+
+/**
+ * @brief Start of the event recorder chunk (EVRC). @ref le_evrc_level_t records follow.
+ */
+typedef struct {
+    uint8_t  version;           /**< LE_EVRC_VERSION */
+    uint8_t  level_count;       /**< Number of level records that follow */
+    uint16_t reserved;          /**< Reserved (0) */
+} le_evrc_header_t;
+
+/**
+ * @brief One recording level. Its channel addresses (uint16_t each) follow directly.
+ */
+typedef struct {
+    uint8_t  level_id;          /**< Number of the level in the circuit, from 1 */
+    uint8_t  trigger_edge;      /**< 1 = rising, 2 = falling, 3 = both */
+    uint16_t trigger_address;   /**< Digital signal that triggers the level */
+    uint16_t rate_div;          /**< Take a sample every this many scans */
+    uint16_t capacity;          /**< Samples in a record */
+    uint16_t pre_trigger;       /**< Samples to keep from before the trigger */
+    uint16_t channel_count;     /**< Number of channel addresses that follow */
+} le_evrc_level_t;
+
 /**
  * @brief Fixed 8-byte instruction format for the virtual machine.
  */
@@ -249,6 +275,8 @@ typedef struct {
     uint32_t                     sign_len;
     const uint8_t*               bprp;
     uint32_t                     bprp_len;
+    const uint8_t*               evrc;
+    uint32_t                     evrc_len;
 } le_chunked_view_t;
 
 #ifdef __cplusplus

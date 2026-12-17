@@ -296,8 +296,19 @@ public:
         bool uses_serial_bus,
         bool uses_dsp,
         size_t total_bin_size,
+        bool uses_event_recorder,
+        uint32_t record_bytes,
         std::vector<std::string>& out_errors
     );
+
+    /**
+     * @brief Parses a register or pin address, such as "%I0", "AIN2", or "%R[4]".
+     *
+     * @param[in] in Text to parse.
+     * @param[out] out Process image address.
+     * @return True if @p in is an address.
+     */
+    static bool parse_register_addr(const std::string& in, uint16_t* out);
 
 private:
     /* Register Allocator */

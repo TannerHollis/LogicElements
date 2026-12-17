@@ -6,6 +6,7 @@ A board without a screen needs a way to talk. LogicElements offers two over the 
 >
 > - How a packet is built.
 > - How an upload works, and why it fails.
+> - How to record signals on the board, and read them.
 > - What anyone with access to the port can do.
 
 ## Use the command-line tool
@@ -66,6 +67,9 @@ The following table lists the commands. The board answers with data, with `ACK` 
 | `0x40` | `FORCE_IO` | Address (2), value (1) | `ACK` |
 | `0x41` | `PULSE` | Address (2), milliseconds (4) | `ACK` |
 | `0x42` | `GET_TIMING` | | `0xA0`, the period and the estimated time of a scan |
+| `0x50` | `GET_EVENT_STATUS` | Level (1), from 0 | `0xD0`, the state of a [record](#records) |
+| `0x51` | `READ_EVENT` | Level (1), record (4), offset (4) | `0xD1`, the same 9 bytes, and data |
+| `0x52` | `ARM_EVENT` | Level (1), or `0xFF` for all | `ACK` |
 
 <a id="upload"></a>
 
@@ -113,6 +117,54 @@ The answer to `GET_IMAGE` starts with one bit per input, followed by one bit per
 
 The script prints the same: `inputs [1, 0], outputs [1, 0]`.
 
+<a id="records"></a>
+
+## Records of signals
+
+A serial line is too slow to show every scan. Instead, the board can record signals itself, and send them afterward. The circuit says what to record:
+
+```json
+"event_recorder": {
+  "trigger": "START",
+  "levels": [
+    { "length": 8, "pre_trigger": 3, "registers": ["START", "STOP", "RUN"] }
+  ]
+}
+```
+
+Signals go by the names of their elements. The recorder always keeps the last samples. When `START` turns on, it adds the samples from that scan on until it has `length` of them, and then stops. To cover a longer time, let `rate_div` take a sample only every so many scans. Up to four entries in `levels` record at the same time, each with a trigger of its own if you like.
+
+> **Key idea:** A row holds the values at the end of one scan. It shows the inputs together with what the program made of them.
+
+### Worked example: record the start of the pump
+
+The script adds the lines above to the pump, and turns START on for two scans. The program grows from 293 to 331 bytes:
+
+```output
+after scan  4: state 1
+after scan  5: state 2
+after scan 11: state 3
+   ms  START STOP RUN
+  130    0    0    0
+  140    0    0    0
+  150    0    0    0
+  160    1    0    1   <- trigger
+  170    1    0    1
+  180    0    0    1
+  190    0    0    1
+  200    0    0    1
+```
+
+`RUN` turns on in the same scan as `START`, and stays on after it. To get such a record, a program on the computer does the following:
+
+1. It asks for the state with `GET_EVENT_STATUS`: off (0), waiting (1), recording (2), or complete (3).
+2. It reads a complete record with `READ_EVENT`, piece by piece. Each row starts with the time in microseconds, and the oldest row comes first.
+3. It sends `ARM_EVENT`. Until then, the board keeps the record, and ignores further triggers.
+
+> **Important:** Records are only in RAM. They are gone after a power failure, and after you load or swap a program. They also share the [workspace](08-scan-cycle.md#image) with the program. Each sample takes 8 bytes for the time, and 1 byte for a Boolean signal, 4 for a number, or 8 for a complex number. The example needs 8 × 11 = 88 bytes.
+
+The [compiler guide](../COMPILER_GUIDE.md#event-recorder) lists all settings.
+
 ## Reset
 
 > **Caution:** Don't use *reset* to start a program over. It clears the memory, but doesn't load the program again. Every scan after it fails with status -6. This applies to the packet, to `le control reset`, and to `reset` in the terminal.
@@ -150,6 +202,7 @@ Treat the port like the inside of the cabinet. Don't connect it to a network or 
 - A packet has a start byte, a command, a sequence number, a length, a payload, and a CRC-16.
 - An upload goes to a slot that isn't active, and runs after you select the slot.
 - Don't use reset. Select the slot again instead.
+- To see single scans, record them on the board, and read the record afterward.
 - Whoever reaches the serial port controls the machine.
 
 Next, [Custom nodes](16-custom-nodes.md) adds your own C code to the elements.

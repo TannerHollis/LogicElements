@@ -8,6 +8,7 @@
 
 #include "le_types.h"
 #include "le_process_image.h"
+#include "le_event_rec.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -63,6 +64,10 @@ typedef struct {
     uint16_t                  rate_med_div;      /**< Scan divisor for Medium domain (e.g. 48 for 100 Hz at 4800 Hz). */
     uint16_t                  rate_slow_div;     /**< Scan divisor for Slow domain (e.g. 480 for 10 Hz at 4800 Hz). */
     le_status_t               last_step_status;  /**< Status of the most recent scan step. */
+
+#if LE_ENABLE_EVENT_REC
+    le_event_rec_t            event_rec;         /**< Waveform recorder. Its samples live at the end of ram_workspace. */
+#endif
 } le_vm_t;
 
 /**

@@ -330,6 +330,42 @@ The compiler ingests standard circuit JSON containing `name`, optional `board_pr
 
 ---
 
+## Event recorder
+
+The optional `event_recorder` section makes the board record signals around a trigger, like an oscilloscope. Each entry in `levels` is an independent record with its own length and speed.
+
+```json
+"event_recorder": {
+  "trigger": "TRIP",
+  "trigger_edge": "rising",
+  "levels": [
+    { "length": 64, "pre_trigger": 16, "rate_div": 1, "registers": ["IA", "TRIP", "CB1.angle"] },
+    { "length": 40, "pre_trigger": 10, "rate_div": 50, "trigger": "START", "registers": ["LEVEL"] }
+  ]
+}
+```
+
+| Property | Default | Meaning |
+| :--- | :--- | :--- |
+| `enabled` | `true` | `false` leaves the recorder, or one level, out of the program |
+| `trigger` | | Digital signal that starts a record. A level can have its own. |
+| `trigger_edge` | `rising` | `rising`, `falling`, or `both`. A level can have its own. |
+| `level` | Position in the list | Number of the level, from 1 |
+| `length` | 32 | Samples in a record |
+| `pre_trigger` | A quarter of `length` | Samples to keep from before the trigger. Must be less than `length`. |
+| `rate_div` | 1 | Take a sample every this many scans |
+| `registers` | | Signals to record |
+
+An `EVENT_REC_TRIG` element also sets a trigger. Connect the signal to its input `trig`, and choose a level with `target_level`, or 0 for all levels that have no other trigger.
+
+**Naming a signal.** Use the name of an element, `name.port` for another output or an output of an HDL block, an alias, or a pin such as `%I0` or `%Q2`. The compiler numbers `%B`, `%I`, `%F`, and `%C` registers itself, so a register number is only accepted if an element declares it as its `address`. A signal that doesn't exist is an error.
+
+**What recording changes.** A recorded signal keeps a register of its own, even if the optimizer would remove or merge it. This can add instructions and registers, but it doesn't change the outputs. The samples are taken at the end of the scan, so one row shows the inputs, the logic, and the outputs of the same scan.
+
+**Memory.** Samples share the workspace with the program. A level needs `length` × (8 + bytes of its channels), where a digital signal takes 1 byte, a number 4, and a complex number 8. The compiler refuses a circuit that doesn't fit the board. A program can have 4 levels with up to 16 signals each.
+
+Records are kept in RAM only. They are lost when the board loses power, loads a program, or swaps to another one. [Reading an event record](COMMUNICATIONS_BOARD_PROFILES.md#reading-an-event-record) describes how to download them.
+
 ## Variables in element properties
 
 Circuit schematics may declare a top-level `variables` object and reference
@@ -433,6 +469,7 @@ Target board profiles define physical microcontroller limits and configuration:
     "complex": true,
     "analog": true,
     "dsp": true,
+    "event_recorder": true,
     "serial_bus": true
   },
   "properties": [
@@ -786,6 +823,30 @@ When a circuit declares retentive registers or non-volatile event recording requ
 | `0x14` | `retentive_range_count` | `uint16_t` | Number of contiguous retentive address ranges (up to 8). |
 | `0x16` | `reserved` | `uint16_t` | Reserved alignment padding (`0`). |
 | `0x18` | `ranges[8]` | `le_nvram_range_t[8]` | Up to 8 records each containing `start_addr` (16-bit) and `count` (16-bit). |
+
+### Event recorder descriptor (`EVRC` Chunk Payload)
+
+Circuits with an [event recorder](#event-recorder) carry its settings in an `'EVRC'` chunk. Firmware from before the recorder skips the chunk and runs the program without recording.
+
+| Offset | Field | Type | Description |
+| :--- | :--- | :--- | :--- |
+| `0x00` | `version` | `uint8_t` | Layout version (`1`). |
+| `0x01` | `level_count` | `uint8_t` | Number of level records that follow (up to 4). |
+| `0x02` | `reserved` | `uint16_t` | Reserved (`0`). |
+
+Each level record is followed directly by its `channel_count` process image addresses (`uint16_t` each):
+
+| Offset | Field | Type | Description |
+| :--- | :--- | :--- | :--- |
+| `0x00` | `level_id` | `uint8_t` | Number of the level in the circuit, from 1. |
+| `0x01` | `trigger_edge` | `uint8_t` | `1` rising, `2` falling, `3` both. |
+| `0x02` | `trigger_address` | `uint16_t` | Digital signal that triggers the level. |
+| `0x04` | `rate_div` | `uint16_t` | Scans per sample. |
+| `0x06` | `capacity` | `uint16_t` | Samples in a record. |
+| `0x08` | `pre_trigger` | `uint16_t` | Samples to keep from before the trigger. |
+| `0x0A` | `channel_count` | `uint16_t` | Number of channel addresses (up to 16). |
+
+The loader puts the samples at the end of the RAM workspace, and returns `LE_ERR_CAPACITY` if they don't fit next to the program.
 
 ### Cryptographic authentication descriptor (`SIGN` Chunk Payload, 64 Bytes)
 

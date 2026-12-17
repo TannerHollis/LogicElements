@@ -58,6 +58,9 @@ le_status_t le_vm_step_us(le_vm_t* vm, uint32_t now_us)
 
     uint32_t now_ms = now_us / 1000u;
     uint32_t t0 = (g_le_hal && g_le_hal->get_time_us) ? g_le_hal->get_time_us() : 0u;
+#if LE_ENABLE_EVENT_REC
+    uint64_t record_time_us = le_event_rec_tick(&vm->event_rec, now_us);
+#endif
 
     /* Sweep pending pulses first so they clear even if the VM is currently
      * stopped (the simulator/CLI keeps calling step with an advancing clock). */
@@ -106,6 +109,11 @@ le_status_t le_vm_step_us(le_vm_t* vm, uint32_t now_us)
     }
 
     vm->cycle_count++;
+
+#if LE_ENABLE_EVENT_REC
+    /* Sample inputs, logic, and outputs of the same scan. Counts toward the measured duration. */
+    le_event_rec_scan(&vm->event_rec, &vm->image, vm->cycle_count, record_time_us);
+#endif
 
     /* Measure the actual scan duration and gauge the margin (HAL clock only). */
     if (t0 != 0u && g_le_hal && g_le_hal->get_time_us) {
@@ -212,6 +220,9 @@ void le_vm_reset(le_vm_t* vm)
     memset(vm->ram_workspace, 0, sizeof(vm->ram_workspace));
     le_process_image_init(&vm->image);
     le_rt_reset(); /* zeroes bound slice (if any) + clears kind bases */
+#if LE_ENABLE_EVENT_REC
+    le_event_rec_clear(&vm->event_rec); /* its samples were in the workspace */
+#endif
     vm->cycle_count = 0;
     vm->pulse_count = 0;
     for (uint8_t i = 0; i < LE_MAX_PULSES; i++) {

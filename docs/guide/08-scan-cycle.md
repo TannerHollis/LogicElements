@@ -57,7 +57,7 @@ All signals are in one block of static memory. When a program loads, the runtime
 
 ![One block of memory, divided into bits for inputs, outputs, and Boolean registers, and numbers for floating-point, integer, complex, and analog values.](figures/08-memory.svg "The process image in memory")
 
-The state of timers and filters follows in the same workspace. With the default settings, the workspace has 2048 bytes. If a program needs more, the loader refuses it with status -5.
+The state of timers and filters follows in the same workspace, and [records of signals](15-communicate.md#records) are at its end. With the default settings, the workspace has 2048 bytes. If a program needs more, the loader refuses it with status -5.
 
 Boolean values take one bit each. An access to an address outside its region stops the scan with status -6.
 

@@ -1,8 +1,8 @@
-"""Talks to a simulated board in packets: ping, upload, select, start, force, and read back."""
+"""Talks to a simulated board in packets: ping, upload, select, start, force, read back, and fetch a record."""
 import ctypes as ct
 import struct
 
-from bench import bench_library, compile_file
+from bench import bench_library, compile_circuit, compile_file, load_circuit
 
 board = bench_library()
 board.bench_board()
@@ -67,3 +67,41 @@ print(f"inputs {bits[:2]}, outputs {bits[2:]}")
 say("Reset", ask(0x30, b"\x03"))
 say("Start", ask(0x30, b"\x01"))
 print("status of the next scan:", board.bench_step(20_000))
+
+# A board that records the start of the pump
+circuit = load_circuit("pump.json")
+circuit["event_recorder"] = {
+    "trigger": "START",
+    "levels": [{"length": 8, "pre_trigger": 3, "registers": ["START", "STOP", "RUN"]}]}
+program = compile_circuit(circuit)
+print(f"\nwith a recorder: {len(program)} bytes")
+say("Upload to slot 2", upload(program, 2))
+say("Select slot 2", ask(0x15, b"\x02"))
+say("Start", ask(0x30, b"\x01"))
+
+
+def status() -> tuple:
+    """State of level 0, its rows, the row of the trigger, bytes in a row, and the number of the record."""
+    data = ask(0x50, b"\x00")[1]
+    samples, trigger_row, row_bytes = struct.unpack_from("<3H", data, 14)
+    return data[4], samples, trigger_row, row_bytes, struct.unpack_from("<I", data, 24)[0]
+
+
+now = 100_000
+for scan in range(12):
+    board.bench_set_bool(0x0000, 5 <= scan < 7)  # START is on for two scans
+    now += 10_000
+    board.bench_step(now)
+    if scan in (4, 5, 11):
+        print(f"after scan {scan:>2}: state {status()[0]}")
+
+state, samples, trigger_row, row_bytes, record = status()
+rows = b""
+while len(rows) < samples * row_bytes:
+    rows += ask(0x51, struct.pack("<BII", 0, record, len(rows)))[1][9:]
+print("   ms  START STOP RUN")
+for row in range(samples):
+    time, *values = struct.unpack_from("<Q3B", rows, row * row_bytes)
+    print(f"{time / 1000:>5.0f}  {values[0]:^5} {values[1]:^4} {values[2]:^3}{'  <- trigger' if row == trigger_row else ''}")
+say("Wait for the next one", ask(0x52, b"\x00"))
+print("state", status()[0])

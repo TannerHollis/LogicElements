@@ -322,6 +322,8 @@ Operational NVRAM persists:
 2. **Sequence of Events (SER)**: High-resolution timestamped digital transitions logged to a circular journal.
 3. **Event Recorder**: Pre-trigger and post-trigger waveform sample captures during electrical protection trips or fault events.
 
+> **Event records stay in RAM for now.** The recorder that a circuit configures keeps its samples in the RAM workspace, so a record is lost with the power. Writing a record to flash could stop the scan for longer than its period. The NVRAM region below is only used by firmware that calls `le_event_rec_init` itself.
+
 ### Circuit-Driven Dynamic NVRAM Allocation
 
 LogicElements defines the total physical NVRAM pool capacity via `LE_NVRAM_TOTAL_BYTES` (default 16 KB) in `include/le_board_config.h` and [`le_nvram.h`](file:///c:/Users/tanne/OneDrive/Documents/GitHub/LogicElements/src/runtime/include/le_nvram.h).

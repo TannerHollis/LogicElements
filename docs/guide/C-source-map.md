@@ -53,53 +53,53 @@ The following headers are in `src/runtime/include`.
 | File | Lines | What it holds |
 | --- | ---: | --- |
 | `le_addr.h` | 104 | Regions and addresses of signals |
-| `le_binary.h` | 258 | Layout of the program file: headers, chunks, aliases |
+| `le_binary.h` | 286 | Layout of the program file: headers, chunks, aliases |
 | `le_blocks.def` | 43 | The list of all kinds of state, such as timers and filters |
 | `le_board_prop.h` | 139 | Reads board properties from a program |
 | `le_cli.h` | 84 | Interface of the terminal |
-| `le_comms.h` | 206 | Codes and interface of the packet protocol |
+| `le_comms.h` | 227 | Codes and interface of the packet protocol |
 | `le_complex.h` | 162 | Complex numbers |
-| `le_config.h` | 410 | All settings with their defaults |
+| `le_config.h` | 420 | All settings with their defaults |
 | `le_crypto.h` | 84 | Ed25519 signatures |
 | `le_custom_node.h` | 249 | How firmware describes custom nodes |
 | `le_elements.h` | 416 | The state structures of all elements |
 | `le_endian.h` | 100 | Numbers with the low byte first, on any processor |
-| `le_event_rec.h` | 167 | A recorder for events |
+| `le_event_rec.h` | 272 | Interface of the event recorder |
 | `le_hal.h` | 125 | The table of functions that a port fills in |
-| `le_loader.h` | 240 | Interface of the loader |
+| `le_loader.h` | 254 | Interface of the loader |
 | `le_math.h` | 277 | Fast sine and other mathematical helpers |
 | `le_nvram.h` | 345 | Interface for retained values |
 | `le_opcode_defs.h` | 447 | Numbers of instructions and block functions |
 | `le_opcodes.h` | 65 | Interface of the instructions |
 | `le_process_image.h` | 680 | Access to signals |
 | `le_ringbuf.h` | 169 | A ring buffer for received bytes |
-| `le_rt.h` | 114 | The workspace, and the time between two scans |
+| `le_rt.h` | 115 | The workspace, and the time between two scans |
 | `le_ser.h` | 152 | Numbers to bytes and back |
 | `le_storage.h` | 238 | Interface of the program slots |
-| `le_types.h` | 94 | Basic types, and the status codes |
-| `le_vm.h` | 372 | The virtual machine and its functions |
+| `le_types.h` | 95 | Basic types, and the status codes |
+| `le_vm.h` | 377 | The virtual machine and its functions |
 
 The following files are in `src/runtime/src`.
 
 | File | Lines | What it holds |
 | --- | ---: | --- |
 | `le_cli.c` | 758 | Commands of the terminal |
-| `le_comms.c` | 489 | Receives packets, and answers them |
-| `le_config.c` | 585 | Limits of the board as JSON, and the custom nodes of the simulator |
+| `le_comms.c` | 542 | Receives packets, and answers them |
+| `le_config.c` | 590 | Limits of the board as JSON, and the custom nodes of the simulator |
 | `le_crypto.c` | 595 | Checks and makes signatures |
 | `le_eval_block.h` | 188 | Runs block calls, such as multiplexers |
 | `le_eval_dsp.h` | 406 | Runs filters |
 | `le_eval_relay.h` | 750 | Runs phasors, relays, and bus transfers |
-| `le_event_rec.c` | 257 | The recorder for events |
-| `le_loader.c` | 902 | Checks a program, and loads it |
+| `le_event_rec.c` | 447 | Records signals around a trigger |
+| `le_loader.c` | 969 | Checks a program, and loads it |
 | `le_nvram.c` | 928 | Retained values, with a journal for flash |
-| `le_opcodes.c` | 1,398 | Runs the instructions of one scan |
+| `le_opcodes.c` | 1,399 | Runs the instructions of one scan |
 | `le_process_image.c` | 646 | Cuts the workspace into regions |
 | `le_ringbuf.c` | 157 | The ring buffer |
-| `le_rt.c` | 113 | The shared workspace for states |
+| `le_rt.c` | 114 | The shared workspace for states |
 | `le_ser.c` | 161 | Numbers to bytes and back |
 | `le_storage.c` | 430 | Slots, uploads, selecting, and swapping |
-| `le_vm.c` | 452 | Scans, rates, aliases, and pulses |
+| `le_vm.c` | 463 | Scans, rates, aliases, and pulses |
 
 <a id="compiler"></a>
 
@@ -115,16 +115,18 @@ The following files are in `src/compiler/src`.
 | `le_code_block.cpp` | 1,623 | Turns an HDL block into elements |
 | `le_code_block.h` | 121 | Interface of the HDL compiler |
 | `le_compiler_c_api.cpp` | 228 | The C interface |
-| `le_compiler_core.cpp` | 4,266 | Most steps: variables, order, places, instructions, states, checks, and chunks |
-| `le_compiler_core.h` | 325 | Interface of the compiler core |
-| `le_disasm_core.cpp` | 840 | Makes the listing |
+| `le_compiler_core.cpp` | 4,328 | Most steps: variables, order, places, instructions, states, checks, and chunks |
+| `le_compiler_core.h` | 336 | Interface of the compiler core |
+| `le_disasm_core.cpp` | 855 | Makes the listing |
 | `le_disasm_core.h` | 89 | Interface of the disassembler |
 | `le_element_registry.cpp` | 257 | The table of all element types |
+| `le_event_recorder.cpp` | 437 | Finds the signals to record, and writes the settings into the program |
+| `le_event_recorder.h` | 97 | Interface of it |
 | `le_element_registry.h` | 138 | What the table says about each type |
 | `le_json.h` | 656 | Reads and writes JSON |
-| `le_optimizer.cpp` | 1,403 | The passes of the optimizer |
-| `le_optimizer.h` | 192 | Interface of the optimizer |
-| `le_register_allocator.h` | 232 | Shares places for intermediate results |
+| `le_optimizer.cpp` | 1,405 | The passes of the optimizer |
+| `le_optimizer.h` | 193 | Interface of the optimizer |
+| `le_register_allocator.h` | 243 | Shares places for intermediate results |
 
 The following files are in `src/compiler/include`. The folder `src/compiler/tools` has the small program around them.
 

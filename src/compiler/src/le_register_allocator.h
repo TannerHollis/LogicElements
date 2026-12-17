@@ -61,7 +61,16 @@ public:
         m_free_temp_float_pool.clear();
         m_free_temp_complex_pool.clear();
         m_free_temp_int_pool.clear();
+        m_dedicated = false;
     }
+
+    /**
+     * @brief While on, temporary registers are never shared with an element that ran earlier in the scan.
+     *
+     * A recorded signal needs this: with several execution rates, the earlier element may run
+     * again in a scan that skips the recorded one, and would overwrite its value.
+     */
+    void set_dedicated(bool on) noexcept { m_dedicated = on; }
 
     /* ====================================================================== */
     /* User Register Allocation                                               */
@@ -105,7 +114,7 @@ public:
      * @return 16-bit process image address.
      */
     uint16_t acquire_temp_bool(int& out_temp_idx) {
-        if (!m_free_temp_bool_pool.empty()) {
+        if (!m_dedicated && !m_free_temp_bool_pool.empty()) {
             auto it = std::min_element(m_free_temp_bool_pool.begin(), m_free_temp_bool_pool.end());
             out_temp_idx = *it;
             m_free_temp_bool_pool.erase(it);
@@ -128,7 +137,7 @@ public:
      * @return 16-bit process image address.
      */
     uint16_t acquire_temp_float(int& out_temp_idx) {
-        if (!m_free_temp_float_pool.empty()) {
+        if (!m_dedicated && !m_free_temp_float_pool.empty()) {
             auto it = std::min_element(m_free_temp_float_pool.begin(), m_free_temp_float_pool.end());
             out_temp_idx = *it;
             m_free_temp_float_pool.erase(it);
@@ -151,7 +160,7 @@ public:
      * @return 16-bit process image address.
      */
     uint16_t acquire_temp_complex(int& out_temp_idx) {
-        if (!m_free_temp_complex_pool.empty()) {
+        if (!m_dedicated && !m_free_temp_complex_pool.empty()) {
             auto it = std::min_element(m_free_temp_complex_pool.begin(), m_free_temp_complex_pool.end());
             out_temp_idx = *it;
             m_free_temp_complex_pool.erase(it);
@@ -174,7 +183,7 @@ public:
      * @return 16-bit process image address.
      */
     uint16_t acquire_temp_int(int& out_temp_idx) {
-        if (!m_free_temp_int_pool.empty()) {
+        if (!m_dedicated && !m_free_temp_int_pool.empty()) {
             auto it = std::min_element(m_free_temp_int_pool.begin(), m_free_temp_int_pool.end());
             out_temp_idx = *it;
             m_free_temp_int_pool.erase(it);
@@ -220,6 +229,8 @@ private:
     int m_peak_temp_float = 0;
     int m_peak_temp_complex = 0;
     int m_peak_temp_int = 0;
+
+    bool m_dedicated = false;
 
     std::vector<int> m_free_temp_bool_pool;
     std::vector<int> m_free_temp_float_pool;

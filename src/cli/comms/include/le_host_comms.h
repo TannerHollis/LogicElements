@@ -188,6 +188,60 @@ int le_host_get_image(
 );
 
 /**
+ * @brief Reads the state of one level of the board's event recorder.
+ *
+ * Start with index 0: level_count tells how many levels there are, or 0 if the program doesn't record.
+ *
+ * @param client Pointer to an active client context.
+ * @param index Level index, from 0.
+ * @param out_status Receives the status.
+ * @param timeout_ms Response timeout in milliseconds.
+ * @return 0 on success, -3 if the board doesn't support recording, or another negative error code.
+ */
+int le_host_event_status(le_host_comms_t* client, uint8_t index, le_event_rec_status_t* out_status, uint32_t timeout_ms);
+
+/** @brief Bytes in the record that @p status describes. */
+uint32_t le_host_event_record_bytes(const le_event_rec_status_t* status);
+
+/**
+ * @brief Downloads a completed record.
+ *
+ * @param client Pointer to an active client context.
+ * @param status Status of the level, with state LE_EVENT_REC_COMPLETE.
+ * @param out_buf Receives the rows, oldest first.
+ * @param max_len Size of @p out_buf. Must be at least @ref le_host_event_record_bytes.
+ * @param timeout_ms Response timeout in milliseconds, for each packet.
+ * @return 0 on success, -4 if the record was replaced in the meantime, or another negative error code.
+ */
+int le_host_event_read(le_host_comms_t* client, const le_event_rec_status_t* status,
+                       uint8_t* out_buf, size_t max_len, uint32_t timeout_ms);
+
+/**
+ * @brief Drops a completed record and waits for the next trigger.
+ *
+ * @param client Pointer to an active client context.
+ * @param index Level index, or LE_EVENT_ALL_LEVELS.
+ * @param timeout_ms Response timeout in milliseconds.
+ * @return 0 on success, or a negative error code.
+ */
+int le_host_event_arm(le_host_comms_t* client, uint8_t index, uint32_t timeout_ms);
+
+/**
+ * @brief Takes one value out of a downloaded record.
+ *
+ * @param status Status the record was downloaded with.
+ * @param record Rows from @ref le_host_event_read.
+ * @param row Row, from 0 (oldest).
+ * @param channel Channel, from 0, in the order of status->channels.
+ * @param out_time_us Receives the board time of the row (may be NULL).
+ * @param out_value Receives the value, or the real part of a complex register.
+ * @param out_imag Receives the imaginary part, or 0 (may be NULL).
+ * @return True, or false if @p row or @p channel is out of range.
+ */
+bool le_host_event_value(const le_event_rec_status_t* status, const uint8_t* record, uint16_t row, uint16_t channel,
+                         uint64_t* out_time_us, double* out_value, double* out_imag);
+
+/**
  * @brief Streams and uploads a compiled .lebin program to the target microcontroller.
  *
  * @param client Host comms context.

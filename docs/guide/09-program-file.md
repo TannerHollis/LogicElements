@@ -51,6 +51,7 @@ A file holds only the chunks that its circuit needs. The following table lists t
 | `TIME` | The estimated cycles, and the scan rate | Always in the examples of this guide |
 | `RATE` | Which instructions run less often | With [multi-rate execution](10-timing.md#multi-rate) |
 | `NVMD` | Registers to keep when the power goes off | With [retained values](14-storage-and-swaps.md#retained) |
+| `EVRC` | What to record, and when | With an [event recorder](15-communicate.md#records) |
 | `BPRP` | Settings for the firmware of the board | With board properties |
 | `SIGN` | A signature | After signing |
 
