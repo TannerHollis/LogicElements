@@ -4,22 +4,22 @@
     {
       "name": "START_BTN",
       "type": "DIGITALINPUT",
-      "address": "%I0"
+      "address": "%IN0"
     },
     {
       "name": "STOP_BTN",
       "type": "DIGITALINPUT",
-      "address": "%I1"
+      "address": "%IN1"
     },
     {
       "name": "RESET_INDEX",
       "type": "DIGITALINPUT",
-      "address": "%I2"
+      "address": "%IN2"
     },
     {
       "name": "SPEED_POT",
       "type": "FLOATREGISTER",
-      "address": "%R0"
+      "address": "%F0"
     },
     {
       "name": "MOTOR_LATCH",
@@ -40,12 +40,12 @@
     {
       "name": "RUN_CONTACTOR",
       "type": "DIGITALOUTPUT",
-      "address": "%Q0"
+      "address": "%OUT0"
     },
     {
       "name": "STATUS_LED",
       "type": "DIGITALOUTPUT",
-      "address": "%Q1"
+      "address": "%OUT1"
     }
   ],
   "nets": [

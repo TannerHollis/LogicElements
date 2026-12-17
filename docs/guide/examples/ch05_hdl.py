@@ -8,11 +8,11 @@ def block(code: str, inputs: dict, outputs: dict) -> dict:
                        "inputs": [{"name": n, "type": t} for n, t in inputs.items()],
                        "outputs": [{"name": n, "type": t} for n, t in outputs.items()]}], []
     for i, (n, t) in enumerate(inputs.items()):
-        pin = {"type": "DIGITALINPUT", "address": f"%I{i}"} if t == "bool" else {"type": "ANALOGINPUT", "channel": i, "mode": "raw"}
+        pin = {"type": "DIGITALINPUT", "address": f"%IN{i}"} if t == "bool" else {"type": "ANALOGINPUT", "channel": i, "mode": "raw"}
         elements.append({"name": f"IN_{n}", **pin})
         nets.append({"output": {"name": f"IN_{n}", "port": "out"}, "inputs": [{"name": "HDL", "port": n}]})
     for i, (n, t) in enumerate(outputs.items()):
-        pin = {"type": "DIGITALOUTPUT", "address": f"%Q{i}"} if t == "bool" else {"type": "ANALOGOUTPUT", "channel": i}
+        pin = {"type": "DIGITALOUTPUT", "address": f"%OUT{i}"} if t == "bool" else {"type": "ANALOGOUTPUT", "channel": i}
         elements.append({"name": f"OUT_{n}", **pin})
         nets.append({"output": {"name": "HDL", "port": n}, "inputs": [{"name": f"OUT_{n}", "port": "in"}]})
     return {"name": "Hdl", "elements": elements, "nets": nets}

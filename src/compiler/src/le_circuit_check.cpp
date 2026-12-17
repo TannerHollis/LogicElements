@@ -49,7 +49,7 @@ const char* const REMARKS = "description comment comments label notes note title
 const ElementNames NAMES[] = {
     {"DIGITALINPUT", "", "in"},
     {"DIGITALOUTPUT", "", "", "safe_state", "", true, Inputs::Any},
-    {"BOOLREGISTER LE_NODE_DIGITAL", "", "", "", "value", true, Inputs::Any},
+    {"BOOLREGISTER", "", "", "", "value", true, Inputs::Any},
     {"ANALOGINPUT", "", "in raw scaled", "channel raw_min raw_max scale_min scale_max", "mode clamp units"},
     {"ANALOGOUTPUT", "", "", "channel safe_value", "", true, Inputs::Any},
     {"INTREGISTER FLOATREGISTER", "", "", "value", "", true, Inputs::Any},
@@ -192,6 +192,28 @@ int numbered_input(const std::string& port, bool differential)
     return -1;
 }
 
+/** New name of a type that was renamed, with quotes, or an empty string. */
+std::string renamed_type(const std::string& type)
+{
+    static const std::map<std::string, std::string> NEW_NAMES = {
+        {"INPUT", "DIGITALINPUT"}, {"OUTPUT", "DIGITALOUTPUT"}, {"ANALOG_INPUT", "ANALOGINPUT"}, {"ANALOG_OUTPUT", "ANALOGOUTPUT"},
+        {"AOUT", "ANALOGOUTPUT"}, {"ADD_F", "ADD"}, {"SUB_F", "SUB"}, {"MUL_F", "MUL"}, {"DIV_F", "DIV"}, {"NEG_F", "NEG"},
+        {"SUBTRACT", "SUB"}, {"MULTIPLY", "MUL"}, {"DIVIDE", "DIV"}, {"LN", "LOG"}, {"POWER", "POW"}, {"MAC", "FMA"},
+        {"C_ADD", "CADD"}, {"C_SUB", "CSUB"}, {"C_MUL", "CMUL"}, {"C_DIV", "CDIV"}, {"LPF_1P", "LPF"}, {"BIQUAD_IIR", "BIQUAD"},
+        {"WINDOW_AVG", "MOVING_AVG"}, {"SLEW_LIMITER", "RATE_LIMITER"}, {"ENVELOPE", "PEAK_DETECTOR"}, {"MEDIAN_FILTER", "MEDIAN"},
+        {"LUT", "LUT_1D"}, {"OVERCURRENT", "OVERCURRENT_51"}, {"1P_WINDING", "PHASOR_1P"}, {"FREQ_TRACKER", "FREQ_EST"},
+        {"ANSI_81", "FREQ_EST"}, {"DIFF", "DIFF_87"}, {"TRANSFORM_33", "PHASE_COMP"}, {"TCOMP", "PHASE_COMP"},
+        {"CODE_BLOCK", "HDL_BLOCK"}, {"CODEBLOCK", "HDL_BLOCK"}, {"HDLBLOCK", "HDL_BLOCK"}, {"CUSTOMNODE", "CUSTOM"},
+        {"NODE_CUSTOM", "CUSTOM"}, {"OP_EXT_CALL", "CUSTOM"}, {"EXT_CALL", "CUSTOM"}};
+    const std::string name = type.rfind("LE_", 0) == 0 ? type.substr(3) : type;
+    if (name == "TAG_SEND") return "'TAG', with \"direction\": \"send\"";
+    if (name == "TAG_RECEIVE") return "'TAG', with \"direction\": \"receive\"";
+    if (name == "PHASOR_1P_SELF_SYNC") return "'PHASOR_1P', with \"self_sync\": true";
+    const auto it = NEW_NAMES.find(name);
+    if (it != NEW_NAMES.end()) return "'" + it->second + "'";
+    return name != type && (names_of(name) || name == "CUSTOM" || name == "HDL_BLOCK") ? "'" + name + "'" : "";
+}
+
 /** What an element of the circuit offers to nets and other names. */
 struct Element {
     std::string type;                 /* as written, for messages */
@@ -279,7 +301,7 @@ bool CompilerCore::check_circuit(JsonValue& circuit_doc, const std::map<std::str
                 }
                 continue;
             }
-            if (type == "CUSTOMNODE" || type == "LE_CUSTOM" || type == "LE_NODE_CUSTOM" || type == "LE_OP_EXT_CALL" || type == "EXT_CALL") {
+            if (type == "CUSTOM") {
                 if (el.contains("custom_type")) {
                     errors.push_back(who + ": unknown custom node '" + custom_type + "'. Compile with the board profile that describes it.");
                 }
@@ -289,7 +311,7 @@ bool CompilerCore::check_circuit(JsonValue& circuit_doc, const std::map<std::str
             }
 
             /* HDL blocks have the ports that they declare. Their code is checked when it is compiled. */
-            if (type == "CODE_BLOCK" || type == "LE_CODE_BLOCK" || type == "CODEBLOCK" || type == "HDL_BLOCK" || type == "LE_HDL_BLOCK" || type == "HDLBLOCK") {
+            if (type == "HDL_BLOCK") {
                 info.input_kind = Inputs::Listed;
                 info.exact_case = true;
                 for (const auto& pin : el.get("inputs").as_array()) add_block_pin(pin, false, info.inputs, info.shown_inputs);
@@ -304,28 +326,16 @@ bool CompilerCore::check_circuit(JsonValue& circuit_doc, const std::map<std::str
                 continue;
             }
 
-            /* Main name of the type */
-            if (type == "TAG_SEND" || type == "TAG_RECEIVE" || type == "LE_TAG_SEND" || type == "LE_TAG_RECEIVE") {
-                if (!el.contains("direction")) el["direction"] = JsonValue(type.find("SEND") != std::string::npos ? "send" : "receive");
-                type = "TAG";
-            } else if (type == "LE_CONSTANT") {
-                type = "CONSTANT";
-            } else if (type == "LE_EVENT_REC_TRIG") {
-                type = "EVENT_REC_TRIG";
-            } else if (type == "PHASOR_1P_SELF_SYNC") {
-                type = "PHASOR_1P";
-                el["self_sync"] = JsonValue(1.0);
-            } else if (const ElementTraits* traits = ElementRegistry::lookup(type)) {
-                type = traits->canonical_type;
-            }
             const ElementNames* names = names_of(type);
             if (!names) {
                 std::vector<std::string> known = ElementRegistry::type_names();
                 known.push_back("CONSTANT");
                 known.push_back("EVENT_REC_TRIG");
+                known.push_back("CUSTOM");
                 known.push_back("HDL_BLOCK");
                 for (const auto& cn : custom_nodes) known.push_back(cn.first);
-                const std::string h = hint(raw_type, known);
+                const std::string renamed = renamed_type(type);
+                const std::string h = renamed.empty() ? hint(raw_type, known) : "; it's now called " + renamed + ".";
                 errors.push_back(who + ": unknown type '" + raw_type + "'" + h +
                                  (h == "." ? " A custom node needs the board profile that describes it." : ""));
                 info.any_output = true;
@@ -395,7 +405,10 @@ bool CompilerCore::check_circuit(JsonValue& circuit_doc, const std::map<std::str
                 const uint16_t region = analog ? (input ? LE_REGION_AIN : LE_REGION_AOUT) : (input ? LE_REGION_DIN : LE_REGION_DOUT);
                 uint16_t pin = 0;
                 if (!parse_register_addr(address, &pin) || (pin & LE_ADDR_REGION_MASK) != region) {
-                    const char* example = analog ? (input ? "%AIN0" : "%AOUT0") : (input ? "%IN0" : "%OUT0");
+                    std::string example = analog ? (input ? "%AIN0" : "%AOUT0") : (input ? "%IN0" : "%OUT0");
+                    const std::string renamed = renamed_address(address);
+                    uint16_t renamed_pin = 0;
+                    if (parse_register_addr(renamed, &renamed_pin) && (renamed_pin & LE_ADDR_REGION_MASK) == region) example = renamed;
                     errors.push_back(who + ": '" + address + "' isn't the address of " + (analog ? "an analog " : "a digital ") +
                                      (input ? "input" : "output") + ". Write it like '" + example + "'.");
                 } else if (analog) {
@@ -405,6 +418,9 @@ bool CompilerCore::check_circuit(JsonValue& circuit_doc, const std::map<std::str
                     }
                     el["channel"] = JsonValue((double)index);
                 }
+            } else {
+                const std::string renamed = renamed_address(address, type == "INTREGISTER" ? "N" : "IN");
+                if (!renamed.empty()) errors.push_back(who + ": '" + address + "' is an old name. Write it like '" + renamed + "'.");
             }
 
             /* Ports */

@@ -25,7 +25,7 @@ static le_flash_wl_driver_t s_flash_driver;
 static bool                 s_nvram_initialized = false;
 
 /* Logical NVRAM working image cache:
- * Dedicated cache for Manifest & Retentive Registers (%B, %I, %F, %C).
+ * Dedicated cache for Manifest & Retentive Registers (%B, %N, %F, %C).
  * Streaming recording buffers (SER log, Event Recorder) route directly through HAL / Flash
  * via the circular queue architecture without requiring multi-megabyte RAM mirrors. */
 #ifndef LE_NVRAM_CACHE_SIZE

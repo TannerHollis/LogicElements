@@ -27,7 +27,7 @@ TOOLS = Path(os.environ.get("LE_GUIDE_TOOLS", ROOT / "build" / "guide" / "tools"
 sys.path.insert(0, str(ROOT / "tools" / "compiler"))
 import le_compiler  # noqa: E402
 
-REGIONS = {"IN": 0x0000, "OUT": 0x1000, "AIN": 0x2000, "AOUT": 0x3000, "B": 0x4000, "I": 0x6000, "F": 0x8000, "C": 0xA000}
+REGIONS = {"IN": 0x0000, "OUT": 0x1000, "AIN": 0x2000, "AOUT": 0x3000, "B": 0x4000, "N": 0x6000, "F": 0x8000, "C": 0xA000}
 
 
 def library(name: str) -> Path:

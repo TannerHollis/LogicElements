@@ -221,11 +221,11 @@ def print_profile_info(profile: Dict[str, Any]):
     print(f"Protocol Version:    {dev.get('protocol_version', 1)}")
     print("-" * 60)
     print("HARDWARE LIMITS & MEMORY:")
-    print(f"  Digital Inputs (%I):     {lim.get('digital_inputs', 0)}")
-    print(f"  Digital Outputs (%Q):    {lim.get('digital_outputs', 0)}")
+    print(f"  Digital Inputs (%IN):    {lim.get('digital_inputs', 0)}")
+    print(f"  Digital Outputs (%OUT):  {lim.get('digital_outputs', 0)}")
     print(f"  Analog Inputs (%AIN):    {lim.get('analog_inputs', 0)}")
-    print(f"  Internal Coils (%B/%M):  {lim.get('bool_registers', lim.get('coils', 0))}")
-    print(f"  Float Registers (%F/%R): {lim.get('floats', 0)}")
+    print(f"  Boolean Registers (%B):  {lim.get('bool_registers', lim.get('coils', 0))}")
+    print(f"  Float Registers (%F):    {lim.get('floats', 0)}")
     print(f"  State Workspace (bytes): {lim.get('workspace_bytes', 0)}")
     print(f"  Config Slots:            {lim.get('config_slots', 0)} slots ({lim.get('slot_size_bytes', 0)} bytes each)")
     print(f"  Active Slot:             {lim.get('active_slot', 0)}")
@@ -297,11 +297,11 @@ def generate_template(filepath: str):
         },
         "pin_map": {
             "inputs": {
-                "%I0": {"alias": "START_PB", "pin": "P0_0", "desc": "Start Pushbutton"},
-                "%I1": {"alias": "STOP_PB",  "pin": "P0_1", "desc": "Stop Pushbutton"}
+                "%IN0": {"alias": "START_PB", "pin": "P0_0", "desc": "Start Pushbutton"},
+                "%IN1": {"alias": "STOP_PB",  "pin": "P0_1", "desc": "Stop Pushbutton"}
             },
             "outputs": {
-                "%Q0": {"alias": "RUN_RELAY", "pin": "P1_0", "desc": "Running Coil Contactor"}
+                "%OUT0": {"alias": "RUN_RELAY", "pin": "P1_0", "desc": "Running Coil Contactor"}
             }
         }
     }

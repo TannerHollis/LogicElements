@@ -18,7 +18,7 @@ The [element reference](../ELEMENTS.md) in the repository has more text on each 
 | `ANALOGOUTPUT` | `in` | `channel`, or `address`, such as `%AOUT0`; `safe_value` |
 | `BOOLREGISTER`, `INTREGISTER`, `FLOATREGISTER`, `COMPLEXREGISTER` | `in`, `out` | `retentive` with `id`. [Chapter 14](14-storage-and-swaps.md#retained) explains both. |
 | `CONSTANT` | `out` | `dataType`: `bool`, `Int`, or `Float`; `value`: a number, a formula, `true`, or `false` |
-| `TAG_SEND`, `TAG_RECEIVE` | `in`; `out` | `tag_name`: a wire without a line between two places |
+| `TAG` | `in` or `out` | `direction`: `send` or `receive`; `tag_name`. Tags with the same name are a wire without a line. |
 
 ## Logic
 

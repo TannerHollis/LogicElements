@@ -58,7 +58,7 @@ LogicElements strictly separates platform-independent virtual machine logic from
 │     ├── le_types.h (Core types & regions)     ├── le_vm.c (Instruction VM) │
 │     ├── le_config.h (Engine defaults)         ├── le_process_image.c        │
 │     ├── le_vm.h (Virtual machine)             ├── le_loader.c (Verifier)    │
-│     ├── le_process_image.h (Registers %B,%I)  ├── le_storage.c (Multi-slot) │
+│     ├── le_process_image.h (Registers %B,%N)  ├── le_storage.c (Multi-slot) │
 │     ├── le_storage.h (Slot management)        ├── le_nvram.c (Wear-leveling)│
 │     ├── le_nvram.h (Persistent memory)        ├── le_ser.c (Event logging)  │
 │     ├── le_hal.h (Hardware table interface)   ├── le_cli.c (Terminal CLI)   │
@@ -145,13 +145,13 @@ int main(void)
 
         /* Non-blocking fixed-rate scan gate (drift-free): */
         if (le_vm_scan_due(&vm, now_us)) {
-            /* a. Fresh sample of physical pins into Process Image inputs (%DIN, %AIN) */
+            /* a. Fresh sample of physical pins into Process Image inputs (%IN, %AIN) */
             le_port_read_inputs(&vm.image);
 
             /* b. Step virtual machine logic at exact boundary */
             le_vm_step_us(&vm, now_us);
 
-            /* c. Immediate output actuation (%DOUT, %AOUT) */
+            /* c. Immediate output actuation (%OUT, %AOUT) */
             le_port_write_outputs(&vm.image);
         }
 
@@ -183,7 +183,7 @@ The master configuration is organized into 8 distinct architectural domains:
 - **`LE_DISPATCH_MODE`**: `LE_DISPATCH_AUTO` (0), `LE_DISPATCH_SWITCH` (1), `LE_DISPATCH_DIRECT` (2, computed gotos).
 
 #### 2. Memory Hierarchy & RAM Partitioning
-- **`LE_RAM_WORKSPACE_BYTES`**: Unified dynamic RAM workspace (default `2048` bytes). The loader dynamically packs all internal registers (%B, %I, %F, %C) and element state blocks (timers, relays, filters) within this pool. No static per-type register limits!
+- **`LE_RAM_WORKSPACE_BYTES`**: Unified dynamic RAM workspace (default `2048` bytes). The loader dynamically packs all internal registers (%B, %N, %F, %C) and element state blocks (timers, relays, filters) within this pool. No static per-type register limits!
 - **`LE_STORAGE_PARTITION_MODE`**: Slot RAM buffer strategy:
   - `LE_STORAGE_PARTITION_ZERO_RAM` (0): 0 bytes RAM. Slots read directly from Flash XIP.
   - `LE_STORAGE_PARTITION_SINGLE_CACHE` (1): 1 slot buffer in RAM (phantom upload buffer).
@@ -204,8 +204,8 @@ The master configuration is organized into 8 distinct architectural domains:
 > **Circuit-Driven Dynamic NVRAM Allocation**: Modern LogicElements does not impose rigid compile-time partition limits for retentive registers, Sequence of Events (SER) logs, or oscillography event records. Instead, the loaded `.lebin` circuit declares its exact retentive register count, SER depth, and oscillography event records. The runtime dynamically packs them into `LE_NVRAM_TOTAL_BYTES` at load time, recording dynamic offsets in the NVRAM manifest.
 
 #### 5. Physical Hardware I/O Capacity
-- **`LE_MAX_DIGITAL_IN`**: Maximum physical digital input pins (`%DIN`, default `64`).
-- **`LE_MAX_DIGITAL_OUT`**: Maximum physical digital output pins (`%DOUT`, default `64`).
+- **`LE_MAX_DIGITAL_IN`**: Maximum physical digital input pins (`%IN`, default `64`).
+- **`LE_MAX_DIGITAL_OUT`**: Maximum physical digital output pins (`%OUT`, default `64`).
 - **`LE_MAX_ANALOG_IN`**: Maximum physical ADC channels (`%AIN`, default `16`).
 - **`LE_MAX_ANALOG_OUT`**: Maximum physical DAC/PWM channels (`%AOUT`, default `16`).
 
@@ -285,12 +285,12 @@ Place `<your_board>.leconfig` in `profiles/<your_board>.leconfig` (or `ports/<yo
   ],
   "pin_map": {
     "inputs": {
-      "%I0": {"alias": "ESTOP", "pin": "PA0", "desc": "Emergency Stop (NC)"},
-      "%I1": {"alias": "START_PB", "pin": "PA1", "desc": "Start Pushbutton (NO)"}
+      "%IN0": {"alias": "ESTOP", "pin": "PA0", "desc": "Emergency Stop (NC)"},
+      "%IN1": {"alias": "START_PB", "pin": "PA1", "desc": "Start Pushbutton (NO)"}
     },
     "outputs": {
-      "%Q0": {"alias": "MOTOR_CONTACTOR", "pin": "PB0", "desc": "Main Motor Contactor"},
-      "%Q1": {"alias": "RUN_LAMP", "pin": "PB1", "desc": "Running Pilot Lamp"}
+      "%OUT0": {"alias": "MOTOR_CONTACTOR", "pin": "PB0", "desc": "Main Motor Contactor"},
+      "%OUT1": {"alias": "RUN_LAMP", "pin": "PB1", "desc": "Running Pilot Lamp"}
     },
     "analog": {
       "%AIN0": {"alias": "LINE_CURRENT", "pin": "PC0", "desc": "CT Analog Input (0-3.3V)"}
@@ -318,14 +318,14 @@ typedef struct {
 } bsp_gpio_pin_t;
 
 static const bsp_gpio_pin_t INPUT_MAP[] = {
-    { GPIOA, GPIO_PIN_0 }, // %DIN 0
-    { GPIOA, GPIO_PIN_1 }, // %DIN 1
+    { GPIOA, GPIO_PIN_0 }, // %IN 0
+    { GPIOA, GPIO_PIN_1 }, // %IN 1
 };
 #define NUM_INPUTS (sizeof(INPUT_MAP) / sizeof(INPUT_MAP[0]))
 
 static const bsp_gpio_pin_t OUTPUT_MAP[] = {
-    { GPIOB, GPIO_PIN_0 }, // %DOUT 0
-    { GPIOB, GPIO_PIN_1 }, // %DOUT 1
+    { GPIOB, GPIO_PIN_0 }, // %OUT 0
+    { GPIOB, GPIO_PIN_1 }, // %OUT 1
 };
 #define NUM_OUTPUTS (sizeof(OUTPUT_MAP) / sizeof(OUTPUT_MAP[0]))
 ```
@@ -336,7 +336,7 @@ void le_port_read_inputs(le_process_image_t* img)
 {
     if (!img) return;
 
-    /* 1. Sample Digital Inputs (%DIN) */
+    /* 1. Sample Digital Inputs (%IN) */
     for (uint8_t i = 0; i < NUM_INPUTS; i++) {
         bool state = (HAL_GPIO_ReadPin(INPUT_MAP[i].port, INPUT_MAP[i].pin) == GPIO_PIN_SET);
         le_process_image_set_bool(img, LE_ADDR_MAKE_DIN(i), state);
@@ -355,7 +355,7 @@ void le_port_write_outputs(const le_process_image_t* img)
 {
     if (!img) return;
 
-    /* 1. Flush Digital Outputs (%DOUT) */
+    /* 1. Flush Digital Outputs (%OUT) */
     for (uint8_t i = 0; i < NUM_OUTPUTS; i++) {
         bool state = le_process_image_get_bool(img, LE_ADDR_MAKE_DOUT(i));
         HAL_GPIO_WritePin(OUTPUT_MAP[i].port, OUTPUT_MAP[i].pin, state ? GPIO_PIN_SET : GPIO_PIN_RESET);
@@ -481,7 +481,7 @@ const le_hal_t s_my_mcu_hal = {
 ## 7. Operational Non-Volatile Memory (NVRAM / Flash Wear Leveling)
 
 LogicElements manages three kinds of non-volatile operational data using **circuit-driven dynamic NVRAM allocation**:
-1. **Retentive Process Image Registers** (`%B`, `%I`, `%F`, `%C`):
+1. **Retentive Process Image Registers** (`%B`, `%N`, `%F`, `%C`):
    Setpoints, counters, totals, and calibration factors. Retentive registers are isolated per configuration slot so switching between Slot 0 and Slot 1 never overwrites or corrupts another program's setpoints.
 2. **Sequence of Events Recorder (SER Log)**:
    Circular FIFO logging physical breaker trips and contact transitions with microsecond timestamps.
@@ -710,7 +710,7 @@ When connected via PuTTY, TeraTerm, or `le term`:
 - `select <slot>` — Select active program slot and load its retentive register setpoints.
 - `swap <slot>` — Bump-free online swap to slot preserving live state.
 - `start` / `stop` — Start or halt virtual machine execution.
-- `regs` — Display live internal registers (`%B`, `%I`, `%F`, `%C`).
+- `regs` — Display live internal registers (`%B`, `%N`, `%F`, `%C`).
 - `upload <slot> [xmodem]` — Upload new compiled `.lebin` program using XMODEM-CRC into the phantom staging slot.
 - `upload <slot> hex` — Upload new compiled `.lebin` program by pasting a hex string.
 

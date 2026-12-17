@@ -1,9 +1,9 @@
 {
-  "name": "Element_LE_CUSTOM",
+  "name": "Element_CUSTOM",
   "elements": [
     {
       "name": "N1",
-      "type": "LE_CUSTOM",
+      "type": "CUSTOM",
       "function_id": 129,
       "output_type": "bool"
     }

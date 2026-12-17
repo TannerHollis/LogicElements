@@ -4,7 +4,7 @@
     {
       "name": "IN1",
       "type": "DIGITALINPUT",
-      "address": "%I0"
+      "address": "%IN0"
     },
     {
       "name": "I1",

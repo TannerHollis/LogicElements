@@ -6,8 +6,8 @@ it lowers to at `-O0`.
 
 Notation used in example disassembly:
 
-- `T_B[n]` / `T_F[n]` / `T_I[n]` — transient (compiler-allocated) temp registers.
-- `%B[n]` / `%F[n]` / `%I[n]` — user registers.
+- `T_B[n]` / `T_F[n]` / `T_N[n]` — transient (compiler-allocated) temp registers.
+- `%B[n]` / `%F[n]` / `%N[n]` — user registers.
 - `%IN[n]` / `%OUT[n]` — digital input/output pins.
 - `%AIN[n]` / `%AOUT[n]` — analog input/output pins.
 - `%C[n]` / `T_C[n]` — complex phasor registers.
@@ -55,7 +55,7 @@ A circuit net connects an element port to a consumer port:
   - [`CTUD`](#ctud)
 - [Float arithmetic](#float-arithmetic)
   - [`CLAMP` (variable-arity block)](#clamp-variable-arity-block)
-  - [Complex arithmetic (`T_CMPLX`)](#complex-arithmetic-t_cmplx)
+  - [Complex arithmetic (`%C`)](#complex-arithmetic-c)
   - [Conversions (complex register and rect/polar floats)](#conversions-complex-register-and-rectpolar-floats)
 - [Comparisons](#comparisons)
 - [Control, protection & phasor conversions](#control-protection--phasor-conversions)
@@ -76,8 +76,8 @@ A circuit net connects an element port to a consumer port:
 - [DSP & filters](#dsp--filters)
 - [Tags & board extensibility](#tags--board-extensibility)
   - [`TAG`](#tag)
-  - [`LE_CUSTOM` (variable-arity block)](#le_custom-variable-arity-block)
-  - [`HDL_BLOCK` / `CODE_BLOCK` (compile-time synthesized HDL algorithm)](#hdl_block--code_block-compile-time-synthesized-hdl-algorithm)
+  - [`CUSTOM` (variable-arity block)](#custom-variable-arity-block)
+  - [`HDL_BLOCK` (compile-time synthesized HDL algorithm)](#hdl_block-compile-time-synthesized-hdl-algorithm)
 
 ---
 
@@ -141,11 +141,11 @@ the block parameters themselves come from the circuit.
 A physical digital input pin. Produces **no instruction** — it only defines an
 address that consumer elements reference.
 
-- Properties: `address` (`%I0`, `%I1`, ...).
+- Properties: `address` (`%IN0`, `%IN1`, ...).
 - Output port: `out`.
 
 ```json
-{ "name": "IN0", "type": "DIGITALINPUT", "address": "%I0" }
+{ "name": "IN0", "type": "DIGITALINPUT", "address": "%IN0" }
 ```
 ```
 (no instruction emitted)
@@ -154,40 +154,40 @@ address that consumer elements reference.
 ### `DIGITALOUTPUT`
 A physical digital output pin. Lowers to a `MOVE` from its source.
 
-- Properties: `address` (`%Q0`, `%Q1`, ...), and optionally `safe_state` (0 or 1): the value that the output takes when the program stops or a scan fails. Without it, the output keeps its last value.
+- Properties: `address` (`%OUT0`, `%OUT1`, ...), and optionally `safe_state` (0 or 1): the value that the output takes when the program stops or a scan fails. Without it, the output keeps its last value.
 - Input port: `in`.
 
 ```json
-{ "name": "OUT0", "type": "DIGITALOUTPUT", "address": "%Q0" }
+{ "name": "OUT0", "type": "DIGITALOUTPUT", "address": "%OUT0" }
 ```
 ```
-[0000]  MOVE           DIN[0]       -            -> DOUT[0]
+[0000]  MOVE           %IN[0]       -            -> %OUT[0]
 ```
 
 ### `BOOLREGISTER`
-A named boolean coil (`%M`). Lowers to a `MOVE`.
+A named boolean register (`%B`). Lowers to a `MOVE`.
 
-- Properties: `address` (`%M0`, ...).
+- Properties: `address` (`%B0`, ...).
 - Input port: `in`. Output port: `out`.
 
 ```json
-{ "name": "B0", "type": "BOOLREGISTER", "address": "%M0" }
+{ "name": "B0", "type": "BOOLREGISTER", "address": "%B0" }
 ```
 ```
-[0000]  MOVE           DIN[0]       -            -> BOOL[0]
+[0000]  MOVE           %IN[0]       -            -> %B[0]
 ```
 
 ### `FLOATREGISTER`
-A named float register (`%R`). Lowers to a `MOVE_F`.
+A named float register (`%F`). Lowers to a `MOVE_F`.
 
-- Properties: `address` (`%R0`, ...).
+- Properties: `address` (`%F0`, ...).
 - Input port: `in`. Output port: `out`.
 
 ```json
-{ "name": "R0", "type": "FLOATREGISTER", "address": "%R0" }
+{ "name": "R0", "type": "FLOATREGISTER", "address": "%F0" }
 ```
 ```
-[0000]  MOVE_F         1.0f         -            -> FLOAT[0]
+[0000]  MOVE_F         1.0f         -            -> %F[0]
 ```
 
 ### `INTREGISTER`
@@ -200,7 +200,7 @@ A named integer register (`%N`). Lowers to a `MOVE`.
 { "name": "N0", "type": "INTREGISTER", "address": "%N0" }
 ```
 ```
-[0000]  MOVE           DIN[0]       -            -> INT[0]
+[0000]  MOVE           %IN[0]       -            -> %N[0]
 ```
 
 ### `ANALOGINPUT`
@@ -259,32 +259,32 @@ temp boolean.
 ### `AND`
 - Inputs: `a`, `b`. Output: `out` = `a AND b`.
 ```
-[0000]  AND            FALSE        -            -> T_BOOL[0]
+[0000]  AND            FALSE        -            -> T_B[0]
 ```
 
 ### `OR`
 - Inputs: `a`, `b`. Output = `a OR b`.
 ```
-[0000]  OR             FALSE        -            -> T_BOOL[0]
+[0000]  OR             FALSE        -            -> T_B[0]
 ```
 
 ### `NOT`
 - Input: `in`. Output = `NOT in`.
 ```
-[0000]  NOT            FALSE        -            -> T_BOOL[0]
+[0000]  NOT            FALSE        -            -> T_B[0]
 ```
 
 ### `XOR`
 - Inputs: `a`, `b`. Output = `a XOR b`.
 ```
-[0000]  XOR            FALSE        -            -> T_BOOL[0]
+[0000]  XOR            FALSE        -            -> T_B[0]
 ```
 
 ### `NAND` / `NOR`
 - Inputs: `a`, `b`. Output = `NOT (a AND b)` / `NOT (a OR b)`.
 ```
-[0000]  NAND           FALSE        -            -> T_BOOL[0]
-[0000]  NOR            FALSE        -            -> T_BOOL[0]
+[0000]  NAND           FALSE        -            -> T_B[0]
+[0000]  NOR            FALSE        -            -> T_B[0]
 ```
 
 ### `MUX` (variable-arity block)
@@ -292,7 +292,7 @@ Selects between two inputs by a selector. Emitted as a **3-in / 1-out block**.
 
 - Inputs: `sel`, `in0`, `in1`. Output = `sel ? in1 : in0`.
 ```
-[0000]  MUX            BLK[0]       fn:0x01      -> 3->1 [DIN[2] DIN[0] DIN[1] | DOUT[0]]
+[0000]  MUX            BLK[0]       fn:0x01      -> 3->1 [%IN[2] %IN[0] %IN[1] | %OUT[0]]
 ```
 ---
 
@@ -307,8 +307,8 @@ Rising- / falling-edge detectors (single output pulse).
 { "name": "R1", "type": "RTRIG" }
 ```
 ```
-[0000]  RTRIG          FALSE        -            -> T_BOOL[0]
-[0000]  FTRIG          FALSE        -            -> T_BOOL[0]
+[0000]  RTRIG          FALSE        -            -> T_B[0]
+[0000]  FTRIG          FALSE        -            -> T_B[0]
 ```
 
 ### `SR` / `RS` / `LATCH`
@@ -322,8 +322,8 @@ Output `q` is persistent memory held at the destination.
 { "name": "L1", "type": "RS" }
 ```
 ```
-[0000]  SR             FALSE        -            -> T_BOOL[0]
-[0000]  RS             FALSE        -            -> T_BOOL[0]
+[0000]  SR             FALSE        -            -> T_B[0]
+[0000]  RS             FALSE        -            -> T_B[0]
 ```
 
 ---
@@ -426,8 +426,8 @@ Each float op reads two float operands and writes a temp float.
 Example disassembly (all single-operand/2-operand floats write a temp):
 
 ```
-[0000]  ADD_F          0.0f         0.0f         -> T_FLOAT[0]
-[0000]  ABS_F          0.0f         0.0f         -> T_FLOAT[0]
+[0000]  ADD_F          0.0f         0.0f         -> T_F[0]
+[0000]  ABS_F          0.0f         0.0f         -> T_F[0]
 ```
 
 ### `CLAMP` (variable-arity block)
@@ -441,10 +441,10 @@ wireable inputs (registers, constants, or computed values), swapped-guarded so
 { "name": "CL1", "type": "CLAMP" }
 ```
 ```
-[0000]  CLAMP_F        BLK[0]       fn:0x0D      -> 3->1 [T_FLOAT[0] T_FLOAT[1] T_FLOAT[2] | T_FLOAT[3]]
+[0000]  CLAMP_F        BLK[0]       fn:0x0D      -> 3->1 [T_F[0] T_F[1] T_F[2] | T_F[3]]
 ```
 
-### Complex arithmetic (`T_CMPLX`)
+### Complex arithmetic (`%C`)
 
 Complex values use a dedicated register region (`%C`, `LE_REGION_CMPLX`). Each
 complex register holds a real+imaginary pair as one `CMPLX[n]` address.
@@ -461,7 +461,7 @@ complex register holds a real+imaginary pair as one `CMPLX[n]` address.
 { "name": "SUM", "type": "CADD" }
 ```
 ```
-[0000]  CADD_F         CMPLX[0]     CMPLX[1]     -> T_CMPLX[0]
+[0000]  CADD_F         %C[0]     %C[1]     -> %C[0]
 ```
 
 ### Conversions (complex register and rect/polar floats)
@@ -481,14 +481,14 @@ All conversions are variable-arity blocks. The six form a complete round-trip se
 { "name": "POL", "type": "COMPLEX2POLAR" }
 ```
 ```
-[0000]  COMPLEX2POLAR  BLK[0]       fn:0x06      -> 1->2 [CMPLX[0] | T_FLOAT[0] T_FLOAT[1]]
+[0000]  COMPLEX2POLAR  BLK[0]       fn:0x06      -> 1->2 [%C[0] | T_F[0] T_F[1]]
 ```
 
 ```json
 { "name": "C", "type": "RECT2COMPLEX" }
 ```
 ```
-[0000]  RECT2COMPLEX   BLK[0]       fn:0x0B      -> 2->1 [T_FLOAT[0] T_FLOAT[1] | T_CMPLX[0]]
+[0000]  RECT2COMPLEX   BLK[0]       fn:0x0B      -> 2->1 [T_F[0] T_F[1] | %C[0]]
 ```
 
 > `COMPLEX2RECT` decomposes a complex register into **real and imaginary** floats
@@ -510,7 +510,7 @@ Float inputs compared to a boolean output (`a OP b`).
 | `CMP_NE` | `CMP_NE` |
 
 ```
-[0000]  CMP_EQ         0.0f         -            -> T_BOOL[0]
+[0000]  CMP_EQ         0.0f         -            -> T_B[0]
 ```
 ---
 
@@ -525,7 +525,7 @@ Closed-loop PID controller. State is an `le_pid_state_t` baked into the state im
   [How element properties reach the runtime](#how-element-properties-reach-the-runtime)).
 
 ```
-[0000]  PID            0.0f         0.0f         -> T_FLOAT[0]
+[0000]  PID            0.0f         0.0f         -> T_F[0]
 ```
 
 ### `OVERCURRENT` / `OVERCURRENT_51`
@@ -575,7 +575,7 @@ denominator sign flip for a disabled element sitting above pickup).
 ```
 
 ```
-[0000]  OVERCURRENT_51 BLK[0]       -> 2->1 [CMPLX[0] | T_BOOL[0] | T_BOOL[1]]
+[0000]  OVERCURRENT_51 BLK[0]       -> 2->1 [%C[0] | T_B[0] | T_B[1]]
 ```
 
 > The obsolete scalar `LE_OP_OVERCURRENT` opcode was **removed** (replaced by a
@@ -583,10 +583,10 @@ denominator sign flip for a disabled element sitting above pickup).
 
 ### `PHASOR_1P` (variable-arity block)
 Dynamic frequency phasor extractor with self-sync support. Emitted as a **3-in / 1-out block** producing a
-**complex phasor** (`T_CMPLX`), synchronized to a reference phasor so the result
+**complex phasor** (`%C`), synchronized to a reference phasor so the result
 stays stable relative to it instead of rotating with the system frequency.
 
-- **Inputs**: `sample` (float), `sync` (complex phasor), `freq_hz` (float). Output: `phasor` (`T_CMPLX`)
+- **Inputs**: `sample` (float), `sync` (complex phasor), `freq_hz` (float). Output: `phasor` (`%C`)
 
 - **Properties**:
   - `samples_per_cycle` (default 16): Number of samples per power cycle for the DFT window
@@ -607,7 +607,7 @@ stays stable relative to it instead of rotating with the system frequency.
 { "name": "P1", "type": "PHASOR_1P", "samples_per_cycle": 16, "self_sync": false }
 ```
 ```
-[0000]  PHASOR_1P      BLK[0]       fn:0x05      -> 2->1 [AIN[0] CMPLX[0] | T_CMPLX[0]]
+[0000]  PHASOR_1P      BLK[0]       fn:0x05      -> 2->1 [%AIN[0] %C[0] | %C[0]]
 ```
 
 ### `PHASOR_3P` (variable-arity block)
@@ -618,7 +618,7 @@ relative to one another. Each phase runs the same `PHASOR_1P` DFT and
 self-sync logic, sharing all element properties.
 
 - **Inputs**: `sample_a`, `sample_b`, `sample_c` (float), `sync` (complex phasor), `freq_hz` (float).
-  Outputs: `phasor_a`, `phasor_b`, `phasor_c` (each `T_CMPLX`; also aliased as `a`/`b`/`c` and `out`).
+  Outputs: `phasor_a`, `phasor_b`, `phasor_c` (each `%C`; also aliased as `a`/`b`/`c` and `out`).
 
 - **Properties** (applied identically to all three phases):
   - `samples_per_cycle` (default 16): Number of samples per power cycle for the DFT window
@@ -637,7 +637,7 @@ self-sync logic, sharing all element properties.
 { "name": "P3", "type": "PHASOR_3P", "samples_per_cycle": 16, "self_sync": false }
 ```
 ```
-[0000]  PHASOR_3P      BLK[0]       fn:0x10      -> 5->3 [AIN[0] AIN[1] AIN[2] CMPLX[0] AIN[3] | T_CMPLX[0] T_CMPLX[1] T_CMPLX[2]]
+[0000]  PHASOR_3P      BLK[0]       fn:0x10      -> 5->3 [%AIN[0] %AIN[1] %AIN[2] %C[0] %AIN[3] | %C[0] %C[1] %C[2]]
 ```
 
 ### `FREQ_EST` (variable-arity block, ANSI 81)
@@ -668,7 +668,7 @@ property is stored** — the circuit owns the scan rate, not the element.
 { "name": "F1", "type": "FREQ_EST", "nominal_freq_hz": 60.0, "hysteresis": 0.05, "min_freq_hz": 45.0, "max_freq_hz": 65.0 }
 ```
 ```
-[0000]  FREQ_EST       BLK[0]       fn:0x11      -> 1->2 [AIN[0] | T_FLOAT[0] T_BOOL[0]]
+[0000]  FREQ_EST       BLK[0]       fn:0x11      -> 1->2 [%AIN[0] | T_F[0] T_B[0]]
 ```
 
 ### `RECT2POLAR` (variable-arity block)
@@ -678,7 +678,7 @@ Rectangular → polar. **2-in / 2-out** block: `[real, imag] -> [mag, angle]`.
 { "name": "P1", "type": "RECT2POLAR" }
 ```
 ```
-[0000]  RECT2POLAR     BLK[0]       fn:0x02      -> 2->2 [T_FLOAT[0] T_FLOAT[1] | T_FLOAT[1] T_FLOAT[0]]
+[0000]  RECT2POLAR     BLK[0]       fn:0x02      -> 2->2 [T_F[0] T_F[1] | T_F[1] T_F[0]]
 ```
 
 ### `POLAR2RECT` (variable-arity block)
@@ -731,7 +731,7 @@ threshold = o87p + slp1*irs1 + slp2*(I_rt-irs1) for I_rt >  irs1
 { "name": "D1", "type": "DIFF_87", "input_count": 3, "o87p": 0.3, "slp1": 0.25, "irs1": 1.5, "slp2": 0.6 }
 ```
 ```
-[0000]  DIFF_87        BLK[0]       fn:0x09      -> 3->1 [CMPLX[0] CMPLX[1] CMPLX[2] | T_BOOL[0]]
+[0000]  DIFF_87        BLK[0]       fn:0x09      -> 3->1 [%C[0] %C[1] %C[2] | T_B[0]]
 ```
 
 ### `PHASE_COMP` (variable-arity block, 3-in/3-out, ANSI 87T)
@@ -758,7 +758,7 @@ compensation matrix index k.
 { "name": "T1", "type": "PHASE_COMP", "compensation": 6 }
 ```
 ```
-[0000]  PHASE_COMP     BLK[0]       fn:0x0E      -> 3->3 [CMPLX[0] CMPLX[1] CMPLX[2] | T_CMPLX[0] T_CMPLX[1] T_CMPLX[2]]
+[0000]  PHASE_COMP     BLK[0]       fn:0x0E      -> 3->3 [%C[0] %C[1] %C[2] | %C[0] %C[1] %C[2]]
 ```
 
 ### `DIST_21` - Mho distance relay with prefault-voltage memory
@@ -788,7 +788,7 @@ apparent impedance stays accurate during a fault (SEL-style voltage memory).
   "prefault_v_threshold": 0.5, "prefault_v_duration": 80 }
 ```
 ```
-[0000]  DIST_21        BLK[0]       fn:0x0A      -> 3->1 [CMPLX[0] CMPLX[1] BOOL[2] | T_BOOL[0]]
+[0000]  DIST_21        BLK[0]       fn:0x0A      -> 3->1 [%C[0] %C[1] %B[2] | T_B[0]]
 ```
 
 ---
@@ -799,8 +799,8 @@ apparent impedance stays accurate during a fault (SEL-style voltage memory).
 Poll/transact with I2C/SPI peripherals. State is an `le_i2c/spi_device_state_t`.
 
 ```
-[0000]  I2C            FALSE        -            -> T_BOOL[0]
-[0000]  SPI            FALSE        -            -> T_BOOL[0]
+[0000]  I2C            FALSE        -            -> T_B[0]
+[0000]  SPI            FALSE        -            -> T_B[0]
 ```
 
 ---
@@ -835,13 +835,13 @@ instruction; `modifier` carries the per-kind instance index.
 Example disassembly:
 
 ```
-[0000]  LPF_1P         0.0f         0.0f         -> T_FLOAT[0]
-[0000]  BIQUAD_IIR     0.0f         0.0f         -> T_FLOAT[0]
-[0000]  WASHOUT        0.0f         0.0f         -> T_FLOAT[0]
-[0000]  MEDIAN         0.0f         0.0f         -> T_FLOAT[0]
-[0000]  ZERO_CROSSING  0.0f         -            -> T_FLOAT[0]
-[0000]  LUT_1D         0.0f         0.0f         -> T_FLOAT[0]
-[0000]  TOTALIZER      0.0f         -            -> T_FLOAT[0]
+[0000]  LPF_1P         0.0f         0.0f         -> T_F[0]
+[0000]  BIQUAD_IIR     0.0f         0.0f         -> T_F[0]
+[0000]  WASHOUT        0.0f         0.0f         -> T_F[0]
+[0000]  MEDIAN         0.0f         0.0f         -> T_F[0]
+[0000]  ZERO_CROSSING  0.0f         -            -> T_F[0]
+[0000]  LUT_1D         0.0f         0.0f         -> T_F[0]
+[0000]  TOTALIZER      0.0f         -            -> T_F[0]
 ```
 
 ---
@@ -849,33 +849,34 @@ Example disassembly:
 ## Tags & board extensibility
 
 ### `TAG`
-A named send/receive pair. `TAG_SEND`/`TAG_RECEIVE` share a `tag_name`; the
+A named send/receive pair. Both have the type `TAG` and share a `tag_name`,
+and `direction` is `send` or `receive`; the
 compiler resolves the receiver to the sender's source address at compile time,
 so a full tag flow lowers to a single `MOVE`.
 
 ```json
-{ "name": "TS1", "type": "TAG_SEND", "direction": "send", "tag_name": "T1" },
-{ "name": "TR1", "type": "TAG_RECEIVE", "direction": "receive", "tag_name": "T1" }
+{ "name": "TS1", "type": "TAG", "direction": "send", "tag_name": "T1" },
+{ "name": "TR1", "type": "TAG", "direction": "receive", "tag_name": "T1" }
 ```
 ```
-[0000]  MOVE           DIN[0]       -            -> DOUT[0]
+[0000]  MOVE           %IN[0]       -            -> %OUT[0]
 ```
 
-### `LE_CUSTOM` (variable-arity block)
+### `CUSTOM` (variable-arity block)
 A board-defined custom node. Emitted as a **block** with a function id
 `>= LE_FUNC_CUSTOM_BASE (0x80)`, dispatched to the HAL `ext_call`.
 
 - Properties: `function_id`, `output_type` (`bool` | `float` | `int`).
 
 ```json
-{ "name": "X1", "type": "LE_CUSTOM", "function_id": 0x81, "output_type": "bool" }
+{ "name": "X1", "type": "CUSTOM", "function_id": 0x81, "output_type": "bool" }
 ```
 ```
-[0000]  BLOCK          BLK[0]       fn:0x81      -> 0->1 [- | T_BOOL[0]]
+[0000]  BLOCK          BLK[0]       fn:0x81      -> 0->1 [- | T_B[0]]
 ```
 
-### `HDL_BLOCK` / `CODE_BLOCK` (compile-time synthesized HDL algorithm)
-A high-level algorithmic block written in LogicElements HDL (Hardware Description Language). The compiler lowers `HDL_BLOCK` elements (also accepted under the alias `CODE_BLOCK` for backward compatibility) at compile time into cycle-bounded primitive hardware elements (`MUX`, `CLAMP`, logic gates, arithmetic units, and state registers) and synthesized nets. It incurs **zero VM opcode overhead** and maintains strict time predictability.
+### `HDL_BLOCK` (compile-time synthesized HDL algorithm)
+A high-level algorithmic block written in LogicElements HDL (Hardware Description Language). The compiler lowers `HDL_BLOCK` elements at compile time into cycle-bounded primitive hardware elements (`MUX`, `CLAMP`, logic gates, arithmetic units, and state registers) and synthesized nets. It incurs **zero VM opcode overhead** and maintains strict time predictability.
 
 Signals inside an HDL block follow hardware description semantics:
 - Combinational nets: declared with `wire` (or inferred if undeclared/no modifier). Evaluated combinatorially ($t=0$).

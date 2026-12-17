@@ -100,7 +100,7 @@ A fixed memory table of registers and per-region status bits:
 | `0x2000` | `0x2000 - 0x2FFF` | Analog inputs `%AIN` (32-bit floats, up to 4,096) |
 | `0x3000` | `0x3000 - 0x3FFF` | Analog outputs `%AOUT` (32-bit floats, up to 4,096) |
 | `0x4000`–`0x5000` | `0x4000 - 0x5FFF` | Boolean registers `%B` / `T_B` (bit-packed, up to 8,192) |
-| `0x6000`–`0x7000` | `0x6000 - 0x7FFF` | Integer registers `%I` / `T_I` (32-bit signed, up to 8,192) |
+| `0x6000`–`0x7000` | `0x6000 - 0x7FFF` | Integer registers `%N` / `T_N` (32-bit signed, up to 8,192) |
 | `0x8000`–`0x9000` | `0x8000 - 0x9FFF` | Float registers `%F` / `T_F` (32-bit IEEE 754, up to 8,192) |
 | `0xA000` | `0xA000 - 0xAFFF` | Complex registers `%C` / `T_C` (real+imag pairs, up to 4,096) |
 | `0xC000` | `0xC000 - 0xCFFF` | Predefined immediate literals (`FALSE`, `TRUE`, `0.0f`, `1.0f`, `60.0f`, `0+0j`) |
@@ -180,7 +180,7 @@ typedef struct {
 The disassembler renders a block call with its operand list, e.g. a MUX:
 
 ```
-[0000]  MUX          BLK[0]     fn:0x01   -> 3->1 [DIN[2] DIN[0] DIN[1] | DOUT[0]]
+[0000]  MUX          BLK[0]     fn:0x01   -> 3->1 [%IN[2] %IN[0] %IN[1] | %OUT[0]]
 ```
 
 Built-in block functions live below `LE_FUNC_CUSTOM_BASE (0x80)`; custom node
@@ -284,7 +284,7 @@ activation with a hidden **phantom slot** for atomic, CRC32-verified uploads,
 allowing several independent programs to be stored and switched live.
 
 `le_nvram` provides persistent storage for:
-1. **Retentive process-image registers** (`%B`, `%I`, `%F`, `%C`), dynamically partitioned and isolated per configuration slot so program setpoints never collide.
+1. **Retentive process-image registers** (`%B`, `%N`, `%F`, `%C`), dynamically partitioned and isolated per configuration slot so program setpoints never collide.
 2. **Sequence of Events (SER)** transition logs with microsecond timestamps.
 3. **Event Recorder (Oscillography)** waveform fault captures, for firmware that sets the recorder up itself. Records that a circuit configures stay in the RAM workspace.
 
@@ -298,8 +298,8 @@ The loaded `.lebin` circuit designates required retentive registers, SER depth, 
 
 ```
 circuit.json + board.json
-  1. Parse JSON, look up every name & evaluate formulas (le_circuit_check.cpp, le_formula.cpp), map %IN/%OUT/%AIN/%AOUT/%B/%I/%F/%C pins & aliases
-  2. Structured HDL block expansion (HDLBlockExpander: lowers HDL_BLOCK / CODE_BLOCK into MUX/clamp/logic/regs)
+  1. Parse JSON, look up every name & evaluate formulas (le_circuit_check.cpp, le_formula.cpp), map %IN/%OUT/%AIN/%AOUT/%B/%N/%F/%C pins & aliases
+  2. Structured HDL block expansion (HDLBlockExpander: lowers HDL_BLOCK into MUX/clamp/logic/regs)
   3. Build Intermediate Representation (IR graph & tags)
   4. Multi-pass optimizer (fixed-point passes: constant folding, boolean simplification,
      inversion folding, CSE, instruction fusion, direct-destination coalescing, dead-code elimination)

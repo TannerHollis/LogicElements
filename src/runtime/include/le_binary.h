@@ -83,7 +83,7 @@ typedef struct {
     uint16_t bool_reg_count;    /**< Number of internal boolean registers (%B) required. */
     uint16_t float_reg_count;   /**< Number of float registers (%F) required. */
     uint16_t complex_reg_count; /**< Number of complex registers (%C, real+imag pairs) required. */
-    uint16_t int_reg_count;     /**< Number of int registers (%I) required. */
+    uint16_t int_reg_count;     /**< Number of int registers (%N) required. */
     uint16_t analog_in_count;   /**< Number of analog input channels (%AIN) required. */
     uint16_t analog_out_count;  /**< Number of analog output channels (%AOUT) required. */
     uint16_t block_count;       /**< Number of variable-arity block descriptors in the payload. */

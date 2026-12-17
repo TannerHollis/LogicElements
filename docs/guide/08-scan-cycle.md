@@ -86,7 +86,7 @@ An address is a number of 16 bits. That is enough for every signal, and small en
 
 For example, `0x8001` is in the region that starts at `0x8000`, and is place 1 there. So it's `%F1`, the second floating-point register.
 
-The first four regions are copies of the pins, and [your circuit says which pin is which](04-circuits-and-elements.md#pins). The registers hold everything in between, such as the result of a comparison. The compiler hands them out, and the number of a register can change when you edit the circuit. Even if you give a register an `address`, the compiler doesn't use it.
+The part before the number says what the signal is, and it has only this one spelling. The four regions with `IN` and `OUT` are copies of the pins, and [your circuit says which pin is which](04-circuits-and-elements.md#pins). The registers hold everything in between, such as the result of a comparison. The compiler hands them out, and the number of a register can change when you edit the circuit. Even if you give a register an `address`, the compiler doesn't use it.
 
 > **Tip:** Don't write the number of a register into a program on your computer. Give the signal an [alias](04-circuits-and-elements.md#aliases), and look it up by name.
 

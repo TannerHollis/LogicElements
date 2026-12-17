@@ -1,7 +1,7 @@
 """What each optimization level does to the same circuit."""
 from bench import le_compiler
 
-IN = lambda name, i: {"name": name, "type": "DIGITALINPUT", "address": f"%I{i}"}
+IN = lambda name, i: {"name": name, "type": "DIGITALINPUT", "address": f"%IN{i}"}
 WIRE = lambda source, *targets: {"output": {"name": source, "port": "out"}, "inputs": [{"name": n, "port": p} for n, p in targets]}
 
 circuit = {

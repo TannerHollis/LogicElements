@@ -103,6 +103,7 @@ struct BoardProfile {
     uint16_t effective_target_version = 13;             /**< Effective container bytecode target version. */
     bool has_board = false;                             /**< True if a board profile document was provided and parsed. */
     bool has_pinmap = false;                            /**< True if the profile explicitly specifies a pin_map block. */
+    std::string error;                                  /**< What is wrong with the profile, or empty. */
     std::map<std::string, std::string> alias_to_addr;   /**< Map of symbolic board pin aliases to process-image addresses. */
     std::map<std::string, CustomNodeInfo> custom_nodes; /**< Map of custom hardware node type IDs to their definitions. */
     std::vector<std::string> custom_headers;            /**< List of external C header paths required by custom nodes. */

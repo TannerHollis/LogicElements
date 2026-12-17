@@ -1141,7 +1141,7 @@ le_status_t le_loader_swap_online(le_vm_t* vm, const uint8_t* buffer, size_t siz
     }
 #endif
 
-    /* Snapshot direct user registers (%B, %F, %I, %C) */
+    /* Snapshot direct user registers (%B, %F, %N, %C) */
     uint8_t snap_bool_regs[(LE_SWAP_MAX_BOOL_REGS + 7) / 8];
     memset(snap_bool_regs, 0, sizeof(snap_bool_regs));
     uint16_t snap_bool_count = (vm->image.bool_count < new_hdr.bool_reg_count) ?

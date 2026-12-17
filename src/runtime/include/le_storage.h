@@ -162,7 +162,7 @@ bool le_storage_activate_slot(le_storage_t* storage, uint8_t slot, le_vm_t* vm);
 /**
  * @brief Performs a bump-free online swap to a configuration slot, preserving live state.
  *
- * Validates the target slot, captures live outputs (%DOUT, %AOUT), common direct registers,
+ * Validates the target slot, captures live outputs (%OUT, %AOUT), common direct registers,
  * re-mapped symbolic alias values, and live internal state blocks (timers, counters, filters, PID),
  * loads the program from @p slot, and restores live state into the running virtual machine.
  *

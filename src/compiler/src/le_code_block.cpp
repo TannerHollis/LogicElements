@@ -1258,8 +1258,7 @@ bool CodeBlockExpander::expand_code_blocks(JsonValue& circuit_doc, std::string& 
         if (!elem_arr[i].is_object()) continue;
         std::string type = elem_arr[i].get("type").as_string();
         std::transform(type.begin(), type.end(), type.begin(), ::toupper);
-        if (type == "CODE_BLOCK" || type == "LE_CODE_BLOCK" || type == "CODEBLOCK" ||
-            type == "HDL_BLOCK" || type == "LE_HDL_BLOCK" || type == "HDLBLOCK") {
+        if (type == "HDL_BLOCK") {
             code_block_indices.push_back(i);
         }
     }
@@ -1281,7 +1280,7 @@ bool CodeBlockExpander::expand_code_blocks(JsonValue& circuit_doc, std::string& 
 
             std::string code = cb_el.get("code").as_string();
             if (code.empty()) {
-                throw std::runtime_error("CODE_BLOCK '" + block_name + "' has empty 'code' property");
+                throw std::runtime_error("HDL_BLOCK '" + block_name + "' has empty 'code' property");
             }
 
             // Parse C code into AST
@@ -1445,7 +1444,7 @@ bool CodeBlockExpander::expand_code_blocks(JsonValue& circuit_doc, std::string& 
                 }
             }
 
-            // Rewire external nets connected to outputs of this CODE_BLOCK
+            // Rewire external nets connected to outputs of this HDL block
             if (cb_el.contains("outputs") && cb_el.get("outputs").is_array()) {
                 for (const auto& out_spec : cb_el.get("outputs").as_array()) {
                     std::string out_name = out_spec.get("name").as_string();
@@ -1554,7 +1553,7 @@ bool CodeBlockExpander::expand_code_blocks(JsonValue& circuit_doc, std::string& 
                 }
             }
 
-            // Rewire external nets connected to inputs of this CODE_BLOCK
+            // Rewire external nets connected to inputs of this HDL block
             for (auto& net : net_arr) {
                 if (!net.is_object() || !net.contains("inputs")) continue;
                 std::vector<JsonValue> rewired_inputs;
@@ -1595,7 +1594,7 @@ bool CodeBlockExpander::expand_code_blocks(JsonValue& circuit_doc, std::string& 
         }
     }
 
-    // Remove CODE_BLOCK elements from elements array
+    // Remove HDL blocks from elements array
     std::vector<JsonValue> remaining_elements;
     for (const auto& el : elem_arr) {
         if (removed_code_block_names.count(el.get("name").as_string()) == 0) {

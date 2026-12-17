@@ -6,7 +6,7 @@
  * 1. JSON parsing and schema validation.
  * 2. Symbolic variable table (`%VAR%`) resolution with topological evaluation.
  * 3. Board profile limit checks and pin alias mapping.
- * 4. Code block (`"CODE_BLOCK"`) frontend expansion.
+ * 4. HDL block (`"HDL_BLOCK"`) frontend expansion.
  * 5. Algebraic cycle and feedback loop detection.
  * 6. Multi-pass IR optimization via @ref Optimizer.
  * 7. Liveness analysis and temporary register reuse.
@@ -148,13 +148,25 @@ public:
     int build_variables(const JsonValue& circuit_doc);
 
     /**
-     * @brief Parses the name of a signal, such as `%IN3`, `%I3`, `%Q0`, `%F2`, or `%B[4]`.
+     * @brief Parses the name of a signal, such as `%IN3`, `%OUT0`, `%F2`, or `%B[4]`.
      *
      * @param[in] in Name of the signal.
      * @param[out] out Receives the address in the process image.
      * @return `true` if the region and the number are valid.
      */
     [[nodiscard]] static bool parse_register_addr(const std::string& in, uint16_t* out);
+
+    /**
+     * @brief Returns the current spelling of an address with a name that isn't used any more, such as `%OUT0` for `%Q0`.
+     *
+     * @param[in] address Address as written in a circuit or a board profile.
+     * @param[in] name_for_i What `%I` stands for, since it was used for inputs and for integers.
+     * @return The new spelling, or an empty string if @p address isn't an old one.
+     */
+    [[nodiscard]] static std::string renamed_address(const std::string& address, const std::string& name_for_i = "IN");
+
+    /** @brief Returns " Write '%OUT0'." for `%Q0`, and an empty string if @p address isn't an old name. */
+    [[nodiscard]] static std::string old_address_hint(const std::string& address);
 
     /**
      * @brief Evaluates a formula that may use the circuit's variables.
@@ -270,7 +282,8 @@ public:
         const std::map<std::string, std::map<std::string, uint16_t>>& element_outputs_port,
         const std::map<std::string, std::string>& alias_to_addr,
         std::vector<le_nvram_range_t>& out_ranges,
-        le_nvram_desc_t& out_nvmd
+        le_nvram_desc_t& out_nvmd,
+        std::string& out_error
     );
 
     /**
