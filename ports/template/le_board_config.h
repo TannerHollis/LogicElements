@@ -58,7 +58,7 @@ extern "C" {
 /* ========================================================================== */
 
 /**
- * Total unified RAM workspace allocated for dynamic register arenas (%B, %I, %F, %C)
+ * Total unified RAM workspace allocated for dynamic register arenas (%B, %N, %F, %C)
  * and state blocks (timers, counters, filters, edge triggers, user nodes).
  * Adjust based on available target RAM:
  *   - Constrained (e.g. AVR ATmega328P with 2 KB RAM) : 512 bytes

@@ -110,7 +110,7 @@ extern "C" {
 /**
  * @brief Unified RAM Workspace (Bytes).
  * Sized dynamically at program load by le_loader. Holds the packed internal
- * register arena (%B, %I, %F, %C) and preconfigured state blocks (timers,
+ * register arena (%B, %N, %F, %C) and preconfigured state blocks (timers,
  * filters, protection relays).
  */
 #ifndef LE_RAM_WORKSPACE_BYTES
@@ -234,11 +234,11 @@ extern "C" {
 /* ========================================================================== */
 
 #ifndef LE_MAX_DIGITAL_IN
-#define LE_MAX_DIGITAL_IN               64      /**< Max physical digital inputs (%DIN) */
+#define LE_MAX_DIGITAL_IN               64      /**< Max physical digital inputs (%IN) */
 #endif
 
 #ifndef LE_MAX_DIGITAL_OUT
-#define LE_MAX_DIGITAL_OUT              64      /**< Max physical digital outputs (%DOUT) */
+#define LE_MAX_DIGITAL_OUT              64      /**< Max physical digital outputs (%OUT) */
 #endif
 
 #ifndef LE_MAX_ANALOG_IN

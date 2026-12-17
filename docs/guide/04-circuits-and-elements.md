@@ -58,6 +58,9 @@ If the [profile of your board](06-compiler.md#profile) gives its pins names, you
 
 > **Tip:** Give every pin element an address or a channel. Without one, the element gets the next free pin. If you then add an element in the middle of the file, the pins after it move.
 
+> **Note:** Each kind of pin and each type of element has one name. Earlier versions had several, such as `%I3` or `%Q3` for pins and `LE_AND` or `ADD_F` for types. If an older circuit contains one of them, the compiler stops, and the message shows
+> the name to write instead.
+
 Pins are the only signals that you place yourself. The compiler finds a place in memory for all others, and [chapter 8](08-scan-cycle.md#image) shows where they go.
 
 ## Nets

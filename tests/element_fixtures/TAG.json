@@ -4,24 +4,24 @@
     {
       "name": "IN1",
       "type": "DIGITALINPUT",
-      "address": "%I0"
+      "address": "%IN0"
     },
     {
       "name": "TS1",
-      "type": "TAG_SEND",
+      "type": "TAG",
       "direction": "send",
       "tag_name": "T1"
     },
     {
       "name": "TR1",
-      "type": "TAG_RECEIVE",
+      "type": "TAG",
       "direction": "receive",
       "tag_name": "T1"
     },
     {
       "name": "OUT1",
       "type": "DIGITALOUTPUT",
-      "address": "%Q0"
+      "address": "%OUT0"
     }
   ],
   "nets": [

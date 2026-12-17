@@ -9,7 +9,7 @@
  *   0x3000 - 0x3FFF : Physical Analog Outputs   (%AOUT[i], DAC)
  * Variable / Memory Space:
  *   0x4000 - 0x5FFF : User Boolean Bits         (%B[i], 8,192 capacity)
- *   0x6000 - 0x7FFF : Signed 32-bit Integers    (%I[i], 8,192 capacity)
+ *   0x6000 - 0x7FFF : Signed 32-bit Integers    (%N[i], 8,192 capacity)
  *   0x8000 - 0x9FFF : 32-bit IEEE 754 Floats    (%F[i], 8,192 capacity)
  *   0xA000 - 0xAFFF : Complex Phasors           (%C[i], 4,096 capacity)
  * Special & Future Space:

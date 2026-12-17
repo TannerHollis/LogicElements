@@ -156,7 +156,7 @@ std::string CompilerCore::export_c_header(const uint8_t* bin_data,
     if (!scalers.empty()) {
         ss << "/*\n * Scaler Definitions (SCL):\n";
         for (const auto& s : scalers) {
-            ss << " *   SCL[" << s.index << "]: \"" << s.name << "\" (Channel: AIN[" << s.channel << "])"
+            ss << " *   SCL[" << s.index << "]: \"" << s.name << "\" (Channel: %AIN[" << s.channel << "])"
                << " -> Raw: [" << s.raw_min << ".." << s.raw_max << "]"
                << " -> Scaled: [" << s.scale_min << ".." << s.scale_max << "] " << s.units
                << " (Clamp: " << (s.clamp ? "True" : "False") << ")\n";
@@ -292,21 +292,6 @@ int CompilerCore::build_variables(const JsonValue& circuit_doc)
 
 
 
-/**
- * @brief Parses a register address string into a process-image address.
- *
- * Accepts an optional leading '%' and either a bare decimal index or a
- * bracketed index ("%B[4]"). New mnemonics are supported: %IN %OUT %AIN %B %I
- * %F %C (int register = %I; digital input = %IN). Legacy forms are accepted for
- * back-compat: %M (bool), %R (float), %Q (output), %N (int), plus the
- * DIN/DOUT/BOOL/FLOAT/INT/CMPLX spellings.
- *
- * @param in  The register mnemonic string to parse.
- * @param out On success, receives the encoded 16-bit process-image address.
- * @return True if @p in denotes a known register family + valid index, false
- *         otherwise (unknown mnemonic, missing/invalid index, or the not-yet
- *         allocated analog-output region).
- */
 bool CompilerCore::parse_register_addr(const std::string& in, uint16_t* out)
 {
     std::string s = in;
@@ -335,20 +320,44 @@ bool CompilerCore::parse_register_addr(const std::string& in, uint16_t* out)
     if (idx < 0 || idx > 0x3FFF) return false;
 
     uint16_t region;
-    if      (tok == "I"    || tok == "IN"   || tok == "DIN"  || tok == "DI") region = LE_REGION_DIN;
-    else if (tok == "Q"    || tok == "OUT"  || tok == "DOUT" || tok == "DO") region = LE_REGION_DOUT;
-    else if (tok == "B"    || tok == "BOOL" || tok == "M")                   region = LE_REGION_BOOL_REG;
-    else if (tok == "F"    || tok == "FLOAT"|| tok == "R")                   region = LE_REGION_FLOAT;
-    else if (tok == "INT"  || tok == "N")                                    region = LE_REGION_INT_REG;
-    else if (tok == "C"    || tok == "CMPLX")                                region = LE_REGION_CMPLX;
-    else if (tok == "AIN"  || tok == "AI")                                   region = LE_REGION_AIN;
-    else if (tok == "AOUT" || tok == "AO" || tok == "AQ")                                   region = LE_REGION_AOUT;
+    if      (tok == "IN")   region = LE_REGION_DIN;
+    else if (tok == "OUT")  region = LE_REGION_DOUT;
+    else if (tok == "AIN")  region = LE_REGION_AIN;
+    else if (tok == "AOUT") region = LE_REGION_AOUT;
+    else if (tok == "B")    region = LE_REGION_BOOL_REG;
+    else if (tok == "N")    region = LE_REGION_INT_REG;
+    else if (tok == "F")    region = LE_REGION_FLOAT;
+    else if (tok == "C")    region = LE_REGION_CMPLX;
     else return false;
 
     uint16_t mask = (region == LE_REGION_BOOL_REG || region == LE_REGION_INT_REG || region == LE_REGION_FLOAT)
                     ? 0x1FFFU : LE_ADDR_INDEX_MASK;
     *out = (uint16_t)((uint16_t)region | ((uint16_t)idx & mask));
     return true;
+}
+
+std::string CompilerCore::renamed_address(const std::string& address, const std::string& name_for_i)
+{
+    static const std::map<std::string, std::string> NEW_NAMES = {
+        {"DIN", "IN"}, {"DI", "IN"}, {"Q", "OUT"}, {"DOUT", "OUT"}, {"DO", "OUT"}, {"AI", "AIN"}, {"AO", "AOUT"}, {"AQ", "AOUT"},
+        {"M", "B"}, {"BOOL", "B"}, {"INT", "N"}, {"R", "F"}, {"FLOAT", "F"}, {"CMPLX", "C"}};
+    const size_t start = std::min(address.find_first_not_of("% "), address.size());
+    size_t end = start;
+    while (end < address.size() && std::isalpha(static_cast<unsigned char>(address[end]))) end++;
+    const std::string old_name = to_upper_str(address.substr(start, end - start));
+    const auto it = NEW_NAMES.find(old_name);
+    if (it == NEW_NAMES.end() && old_name != "I") return "";
+    const std::string renamed = "%" + (old_name == "I" ? name_for_i : it->second) + address.substr(end);
+    uint16_t unused = 0;
+    return parse_register_addr(renamed, &unused) ? renamed : "";
+}
+
+std::string CompilerCore::old_address_hint(const std::string& address)
+{
+    const std::string renamed = renamed_address(address);
+    if (renamed.empty()) return "";
+    const std::string integer = renamed_address(address, "N");
+    return " Write '" + renamed + "'" + (integer != renamed ? " for an input, or '" + integer + "' for an integer register." : ".");
 }
 
 BoardProfile CompilerCore::parse_board_profile(
@@ -404,6 +413,12 @@ BoardProfile CompilerCore::parse_board_profile(
                     try { idx = std::stoi(kv.first.substr(pos)); } catch (...) {}
                 }
                 if (idx > max_idx) max_idx = idx;
+
+                uint16_t pin = 0;
+                const std::string hint = old_address_hint(kv.first);
+                if (!hint.empty() && !parse_register_addr(kv.first, &pin) && profile.error.empty()) {
+                    profile.error = "Board Profile Error: '" + kv.first + "' in 'pin_map' isn't the address of a pin." + hint;
+                }
 
                 if (kv.second.is_object() && kv.second.contains("alias")) {
                     std::string al = kv.second.get("alias").as_string();
@@ -609,7 +624,7 @@ void CompilerCore::detect_cycles_and_oscillators(
         if (!el.is_object()) continue;
         std::string nm = el.get("name").as_string();
         std::string type = to_upper_str(el.get("type").as_string());
-        if (type.find("TAG") != std::string::npos) {
+        if (type == "TAG") {
             std::string dir = to_lower_str(el.get("direction").as_string());
             if (dir == "send") {
                 std::string tag_nm = el.get("tag_name").as_string(nm);
@@ -635,7 +650,7 @@ void CompilerCore::detect_cycles_and_oscillators(
     for (const auto& el : elements) {
         if (!el.is_object()) continue;
         std::string type = to_upper_str(el.get("type").as_string());
-        if (type.find("TAG") != std::string::npos) {
+        if (type == "TAG") {
             std::string dir = to_lower_str(el.get("direction").as_string());
             if (dir != "send") {
                 std::string nm = el.get("name").as_string();
@@ -684,9 +699,9 @@ void CompilerCore::detect_cycles_and_oscillators(
                                     has_state_element = true;
                                     break;
                                 }
-                                if (t == "NOT" || t == "LE_NOT" ||
-                                    t == "NAND" || t == "LE_NAND" ||
-                                    t == "NOR" || t == "LE_NOR") {
+                                if (t == "NOT" ||
+                                    t == "NAND" ||
+                                    t == "NOR") {
                                     inversion_count++;
                                 }
                             }
@@ -781,7 +796,7 @@ int CompilerCore::resolve_circuit_aliases(
             }
             if (!ok) {
                 out_error = "Alias Error: alias '" + nm + "' target '" + target +
-                            "' is not a valid register or element.";
+                            "' is not a valid register or element." + old_address_hint(target);
                 return -1;
             }
             le_alias_t a;
@@ -846,7 +861,8 @@ bool CompilerCore::build_nvram_descriptor(
     const std::map<std::string, std::map<std::string, uint16_t>>& element_outputs_port,
     const std::map<std::string, std::string>& alias_to_addr,
     std::vector<le_nvram_range_t>& out_ranges,
-    le_nvram_desc_t& out_nvmd)
+    le_nvram_desc_t& out_nvmd,
+    std::string& out_error)
 {
     std::memset(&out_nvmd, 0, sizeof(out_nvmd));
     bool has_nvmd = false;
@@ -910,6 +926,12 @@ bool CompilerCore::build_nvram_descriptor(
     // Discover retentive register targets
     std::set<uint16_t> retentive_addrs;
 
+    auto unknown_retentive = [&](const std::string& target) {
+        if (out_error.empty()) {
+            out_error = "Retentive Register Error: '" + target + "' is neither an element nor a register." + old_address_hint(target);
+        }
+    };
+
     auto add_retentive_addr = [&](const std::string& target) {
         if (target.empty()) return;
         size_t dash_pos = target.find('-');
@@ -947,6 +969,8 @@ bool CompilerCore::build_nvram_descriptor(
         uint16_t addr = 0;
         if (parse_register_addr(resolved, &addr)) {
             retentive_addrs.insert(addr);
+        } else {
+            unknown_retentive(target);
         }
     };
 
@@ -973,6 +997,8 @@ bool CompilerCore::build_nvram_descriptor(
                     for (int c = 0; c < cnt; ++c) {
                         retentive_addrs.insert(static_cast<uint16_t>(base_addr + c));
                     }
+                } else {
+                    unknown_retentive(s_addr);
                 }
             }
         }
@@ -1127,7 +1153,7 @@ bool CompilerCore::validate_board_limits(
         if (static_cast<int>(din_count) > max_din || (max_din_idx >= max_din)) {
             board_valid = false;
             out_errors.push_back("Board Validation Error: Circuit uses " + std::to_string(din_count) +
-                " digital inputs (%I), but target board '" + dev_name + "' only supports up to " + std::to_string(max_din) + ".");
+                " digital inputs (%IN), but target board '" + dev_name + "' only supports up to " + std::to_string(max_din) + ".");
         }
 
         int max_dout = limits.get("digital_outputs").as_int(board.has_pinmap ? board.derived_dout : 64);
@@ -1155,14 +1181,14 @@ bool CompilerCore::validate_board_limits(
         if (max_coils >= 0 && total_bool_regs > max_coils) {
             board_valid = false;
             out_errors.push_back("Board Validation Error: Circuit uses " + std::to_string(total_bool_regs) +
-                " internal boolean registers (%M), but target board '" + dev_name + "' only supports up to " + std::to_string(max_coils) + ".");
+                " internal boolean registers (%B), but target board '" + dev_name + "' only supports up to " + std::to_string(max_coils) + ".");
         }
 
         int max_floats = limits.get("floats").as_int(limits.get("float_registers").as_int(-1));
         if (max_floats >= 0 && total_float_regs > max_floats) {
             board_valid = false;
             out_errors.push_back("Board Validation Error: Circuit uses " + std::to_string(total_float_regs) +
-                " float registers (%R), but target board '" + dev_name + "' only supports up to " + std::to_string(max_floats) + ".");
+                " float registers (%F), but target board '" + dev_name + "' only supports up to " + std::to_string(max_floats) + ".");
         }
 
         int max_complex = limits.get("complex_registers").as_int(-1);
@@ -1176,24 +1202,24 @@ bool CompilerCore::validate_board_limits(
         if (max_ints >= 0 && total_int_regs > max_ints) {
             board_valid = false;
             out_errors.push_back("Board Validation Error: Circuit uses " + std::to_string(total_int_regs) +
-                " integer registers (%I), but target board '" + dev_name + "' only supports up to " + std::to_string(max_ints) + ".");
+                " integer registers (%N), but target board '" + dev_name + "' only supports up to " + std::to_string(max_ints) + ".");
         }
 
         /* Architectural 16-bit address limits */
         if (total_bool_regs > LE_ARCH_MAX_BOOL_REGS) {
             board_valid = false;
             out_errors.push_back("Circuit Error: Circuit uses " + std::to_string(total_bool_regs) +
-                " internal boolean registers (%M), which exceeds the 16-bit address space limit (" + std::to_string(LE_ARCH_MAX_BOOL_REGS) + ").");
+                " internal boolean registers (%B), which exceeds the 16-bit address space limit (" + std::to_string(LE_ARCH_MAX_BOOL_REGS) + ").");
         }
         if (total_float_regs > LE_ARCH_MAX_FLOATS) {
             board_valid = false;
             out_errors.push_back("Circuit Error: Circuit uses " + std::to_string(total_float_regs) +
-                " float registers (%R), which exceeds the 16-bit address space limit (" + std::to_string(LE_ARCH_MAX_FLOATS) + ").");
+                " float registers (%F), which exceeds the 16-bit address space limit (" + std::to_string(LE_ARCH_MAX_FLOATS) + ").");
         }
         if (total_int_regs > LE_ARCH_MAX_INT_REGS) {
             board_valid = false;
             out_errors.push_back("Circuit Error: Circuit uses " + std::to_string(total_int_regs) +
-                " integer registers (%I), which exceeds the 16-bit address space limit (" + std::to_string(LE_ARCH_MAX_INT_REGS) + ").");
+                " integer registers (%N), which exceeds the 16-bit address space limit (" + std::to_string(LE_ARCH_MAX_INT_REGS) + ").");
         }
         if (total_complex_regs > LE_ARCH_MAX_COMPLEX) {
             board_valid = false;
@@ -1345,6 +1371,12 @@ int CompilerCore::compile_ex(const std::string& circuit_json_str,
         static_cast<uint16_t>(options.target_version > 0 ? options.target_version : LE_CONTAINER_VERSION),
         board_doc
     );
+    if (!board.error.empty()) {
+        out_result->success = 0;
+        out_result->error_message = (char*)std::malloc(board.error.size() + 1);
+        std::strcpy(out_result->error_message, board.error.c_str());
+        return -1;
+    }
     uint16_t effective_target_version = board.effective_target_version;
     auto& alias_to_addr = board.alias_to_addr;
     auto& custom_nodes = board.custom_nodes;
@@ -1510,7 +1542,7 @@ int CompilerCore::compile_ex(const std::string& circuit_json_str,
         return -1;
     }
 
-    // Expand any CODE_BLOCK elements before compiling
+    // Expand all HDL blocks before compiling
     CodeBlockResult cb_result = CodeBlockExpander::expand(circuit_doc, &resolved_board_props);
     if (!cb_result.success) {
         out_result->success = 0;
@@ -1592,7 +1624,7 @@ int CompilerCore::compile_ex(const std::string& circuit_json_str,
         std::string type = to_upper_str(el.get("type").as_string());
         std::string explicit_addr = el.get("address").as_string();
 
-        if (type == "DIGITALINPUT" || type == "INPUT" || (type == "LE_NODE_DIGITAL" && (name.rfind("IN", 0) == 0 || name.rfind("DI", 0) == 0 || alias_to_addr.find(name) != alias_to_addr.end()))) {
+        if (type == "DIGITALINPUT") {
             if (explicit_addr.empty() && alias_to_addr.find(name) != alias_to_addr.end()) {
                 explicit_addr = alias_to_addr[name];
             }
@@ -1602,7 +1634,7 @@ int CompilerCore::compile_ex(const std::string& circuit_json_str,
             }
             din_map[name] = addr;
             element_outputs[name] = addr;
-        } else if (type == "DIGITALOUTPUT" || type == "OUTPUT" || (type == "LE_NODE_DIGITAL" && (name.rfind("OUT", 0) == 0 || name.rfind("DO", 0) == 0))) {
+        } else if (type == "DIGITALOUTPUT") {
             if (explicit_addr.empty() && alias_to_addr.find(name) != alias_to_addr.end()) {
                 explicit_addr = alias_to_addr[name];
             }
@@ -1613,29 +1645,29 @@ int CompilerCore::compile_ex(const std::string& circuit_json_str,
             dout_map[name] = addr;
             element_outputs[name] = addr;
             output_drivers[addr].push_back(name);
-        } else if (type == "BOOLREGISTER" || type == "LE_BOOLREGISTER" || (type == "LE_NODE_DIGITAL" && din_map.find(name) == din_map.end() && dout_map.find(name) == dout_map.end())) {
+        } else if (type == "BOOLREGISTER") {
             uint16_t addr = allocate_user_bool();
             element_outputs[name] = addr;
             if (el.contains("value") && el.get("value").as_bool(false)) {
                 init_bool_regs[addr] = true;
             }
-        } else if (type == "LATCH" || type == "LE_LATCH" || type == "RS" || type == "LE_RS" || type == "SR" || type == "LE_SR") {
+        } else if (type == "LATCH" || type == "RS" || type == "SR") {
             element_outputs[name] = allocate_user_bool();
-        } else if (type == "RTRIG" || type == "LE_RTRIG" || type == "FTRIG" || type == "LE_FTRIG") {
+        } else if (type == "RTRIG" || type == "FTRIG") {
             trig_hist_map[name] = allocate_user_bool();
-        } else if (type == "INTREGISTER" || type == "LE_INTREGISTER") {
+        } else if (type == "INTREGISTER") {
             uint16_t addr = allocate_user_int();
             element_outputs[name] = addr;
             if (el.contains("value")) {
                 init_int_regs[addr] = (int32_t)el.get("value").as_int(0);
             }
-        } else if (type == "FLOATREGISTER" || type == "LE_FLOATREGISTER") {
+        } else if (type == "FLOATREGISTER") {
             uint16_t addr = allocate_user_float();
             element_outputs[name] = addr;
             if (el.contains("value")) {
                 init_float_regs[addr] = (float)el.get("value").as_float(0.0f);
             }
-        } else if (type == "COMPLEXREGISTER" || type == "LE_COMPLEXREGISTER") {
+        } else if (type == "COMPLEXREGISTER") {
             uint16_t addr = allocate_user_complex();
             element_outputs[name] = addr;
             float r = (float)el.get("real").as_float(el.get("value").as_float(0.0f));
@@ -1643,7 +1675,7 @@ int CompilerCore::compile_ex(const std::string& circuit_json_str,
             if (r != 0.0f || i != 0.0f) {
                 init_cmplx_regs[addr] = {r, i};
             }
-        } else if (type == "ANALOGINPUT" || type == "LE_ANALOG_INPUT" || type == "LE_ANALOGINPUT") {
+        } else if (type == "ANALOGINPUT") {
             int ch = (int)prop(el, "channel", 0);
             uint16_t addr = static_cast<uint16_t>(LE_REGION_AIN | (ch & 0x0FFF));
             ain_map[name] = addr;
@@ -1651,7 +1683,7 @@ int CompilerCore::compile_ex(const std::string& circuit_json_str,
             if (m != "float" && m != "scaled") {
                 element_outputs[name] = addr;
             }
-        } else if (type == "ANALOGOUTPUT" || type == "LE_ANALOG_OUTPUT" || type == "LE_ANALOGOUTPUT" || type == "AOUT") {
+        } else if (type == "ANALOGOUTPUT") {
             int ch = -1;
             if (el.contains("channel")) {
                 ch = (int)prop(el, "channel", 0);
@@ -1672,7 +1704,7 @@ int CompilerCore::compile_ex(const std::string& circuit_json_str,
             aout_map[name] = addr;
             element_outputs[name] = addr;
             output_drivers[addr].push_back(name);
-        } else if (type == "CONSTANT" || type == "LE_CONSTANT") {
+        } else if (type == "CONSTANT") {
             std::string dt = to_lower_str(el.get("dataType").as_string(el.get("data_type").as_string("bool")));
             if (dt == "float") {
                 float f = prop(el, "value", 0.0f);
@@ -1789,7 +1821,7 @@ int CompilerCore::compile_ex(const std::string& circuit_json_str,
     for (const auto& el : elements) {
         if (!el.is_object()) continue;
         std::string type = to_upper_str(el.get("type").as_string());
-        if (type.find("TAG") != std::string::npos) {
+        if (type == "TAG") {
             std::string dir = to_lower_str(el.get("direction").as_string());
             if (dir == "send") {
                 std::string name = el.get("name").as_string();
@@ -1819,7 +1851,7 @@ int CompilerCore::compile_ex(const std::string& circuit_json_str,
     for (const auto& el : elements) {
         if (!el.is_object()) continue;
         std::string type = to_upper_str(el.get("type").as_string());
-        if (type.find("TAG") != std::string::npos) {
+        if (type == "TAG") {
             std::string dir = to_lower_str(el.get("direction").as_string());
             if (dir != "send") {
                 std::string name = el.get("name").as_string();
@@ -1874,7 +1906,7 @@ int CompilerCore::compile_ex(const std::string& circuit_json_str,
         if (type == "PID" || type == "LPF" || type == "BIQUAD" || type == "MOVING_AVG" ||
             type == "RATE_LIMITER" || type == "DEADBAND" || type == "WASHOUT" ||
             type == "MEDIAN" || type == "DERIVATIVE" || type == "ZERO_CROSSING" ||
-            type == "LUT_1D" || type == "LUT" || type == "RMS" ||
+            type == "LUT_1D" || type == "RMS" ||
             type == "MIN_MAX_HOLD" || type == "SCALER" ||
             type == "TIMER" || type == "TON" || type == "TOF" || type == "TP") {
             return 1;
@@ -1938,8 +1970,8 @@ int CompilerCore::compile_ex(const std::string& circuit_json_str,
 
     for (const auto& [node_name, opt_node] : opt_nodes) {
         if (opt_node.is_dead || opt_node.direct_dest_eliminated) continue;
-        if (opt_node.type == "DIGITALINPUT" || opt_node.type == "INPUT") continue;
-        if (opt_node.type.find("TAG") != std::string::npos) {
+        if (opt_node.type == "DIGITALINPUT") continue;
+        if (opt_node.type == "TAG") {
             std::string dir = to_lower_str(opt_node.raw_json.get("direction").as_string());
             if (dir == "send") continue;
         }
@@ -2105,12 +2137,12 @@ int CompilerCore::compile_ex(const std::string& circuit_json_str,
         std::string type = opt_node.type;
 
         // Skip input nodes
-        if (type == "INPUT" || type == "DIGITALINPUT" || (type == "LE_NODE_DIGITAL" && din_map.find(name) != din_map.end())) {
+        if (type == "DIGITALINPUT") {
             continue;
         }
 
         // Scaled Analog Inputs
-        if (type == "ANALOGINPUT" || type == "LE_ANALOG_INPUT" || type == "LE_ANALOGINPUT") {
+        if (type == "ANALOGINPUT") {
             std::string m = to_lower_str(el.get("mode").as_string());
             if (m == "float" || m == "scaled") {
                 int ch = (int)prop(el, "channel", 0);
@@ -2160,7 +2192,7 @@ int CompilerCore::compile_ex(const std::string& circuit_json_str,
         }
 
         // Tags
-        if (type.find("TAG") != std::string::npos) {
+        if (type == "TAG") {
             std::string dir = to_lower_str(el.get("direction").as_string());
             if (dir == "send") {
                 continue;
@@ -2176,7 +2208,7 @@ int CompilerCore::compile_ex(const std::string& circuit_json_str,
         }
 
         // Output nodes: emit MOVE
-        if (type == "DIGITALOUTPUT" || type == "OUTPUT" || (type == "LE_NODE_DIGITAL" && dout_map.find(name) != dout_map.end())) {
+        if (type == "DIGITALOUTPUT") {
             uint16_t src_addr = LE_CONST_FALSE;
             std::string src_name;
             if (!opt_node.inputs.empty()) {
@@ -2196,7 +2228,7 @@ int CompilerCore::compile_ex(const std::string& circuit_json_str,
             continue;
         }
 
-        if (type == "ANALOGOUTPUT" || type == "LE_ANALOGOUTPUT" || type == "LE_ANALOG_OUTPUT" || type == "AOUT") {
+        if (type == "ANALOGOUTPUT") {
             uint16_t src_addr = LE_CONST_ZERO_F;
             std::string src_name;
             if (!opt_node.inputs.empty()) {
@@ -2217,9 +2249,8 @@ int CompilerCore::compile_ex(const std::string& circuit_json_str,
         }
 
         // User registers: emit MOVE
-        if (type == "BOOLREGISTER" || type == "LE_BOOLREGISTER" || type == "INTREGISTER" ||
-            type == "LE_INTREGISTER" || type == "FLOATREGISTER" || type == "LE_FLOATREGISTER" ||
-            type == "COMPLEXREGISTER" || type == "LE_COMPLEXREGISTER") {
+        if (type == "BOOLREGISTER" || type == "INTREGISTER" || type == "FLOATREGISTER" ||
+            type == "COMPLEXREGISTER") {
             if (!opt_node.inputs.empty()) {
                 std::string consumer_port = opt_node.inputs.begin()->first;
                 std::string in_src = opt_node.inputs.begin()->second;
@@ -2227,9 +2258,9 @@ int CompilerCore::compile_ex(const std::string& circuit_json_str,
                 if (src_addr != LE_ADDR_UNUSED) {
                     uint16_t reg_addr = element_outputs[name];
                     le_instruction_t inst;
-                    if (type.find("COMPLEX") != std::string::npos) inst.opcode = LE_OP_MOVE_C;
-                    else if (type.find("FLOAT") != std::string::npos) inst.opcode = LE_OP_MOVE_F;
-                    else if (type.find("INT") != std::string::npos) inst.opcode = LE_OP_MOVE_I;
+                    if (type == "COMPLEXREGISTER") inst.opcode = LE_OP_MOVE_C;
+                    else if (type == "FLOATREGISTER") inst.opcode = LE_OP_MOVE_F;
+                    else if (type == "INTREGISTER") inst.opcode = LE_OP_MOVE_I;
                     else inst.opcode = LE_OP_MOVE;
                     inst.modifier = 0;
                     inst.in_a = src_addr;
@@ -2252,16 +2283,16 @@ int CompilerCore::compile_ex(const std::string& circuit_json_str,
         bool is_timer_op = false;
         bool is_counter_op = false;
 
-        if (type == "AND" || type == "LE_AND") opcode = LE_OP_AND;
-        else if (type == "OR" || type == "LE_OR") opcode = LE_OP_OR;
-        else if (type == "NOT" || type == "LE_NOT") opcode = LE_OP_NOT;
-        else if (type == "XOR" || type == "LE_XOR") opcode = LE_OP_XOR;
-        else if (type == "NAND" || type == "LE_NAND") opcode = LE_OP_NAND;
-        else if (type == "NOR" || type == "LE_NOR") opcode = LE_OP_NOR;
-        else if (type == "MUX" || type == "LE_MUX") opcode = LE_OP_MUX;
-        else if (type == "RTRIG" || type == "LE_RTRIG") opcode = LE_OP_RTRIG;
-        else if (type == "FTRIG" || type == "LE_FTRIG") opcode = LE_OP_FTRIG;
-        else if (type == "LATCH" || type == "LE_LATCH") {
+        if (type == "AND") opcode = LE_OP_AND;
+        else if (type == "OR") opcode = LE_OP_OR;
+        else if (type == "NOT") opcode = LE_OP_NOT;
+        else if (type == "XOR") opcode = LE_OP_XOR;
+        else if (type == "NAND") opcode = LE_OP_NAND;
+        else if (type == "NOR") opcode = LE_OP_NOR;
+        else if (type == "MUX") opcode = LE_OP_MUX;
+        else if (type == "RTRIG") opcode = LE_OP_RTRIG;
+        else if (type == "FTRIG") opcode = LE_OP_FTRIG;
+        else if (type == "LATCH") {
             std::string dom = to_lower_str(el.get("dominant").as_string("reset"));
             if (dom.find("reset") != std::string::npos) {
                 opcode = LE_OP_RS;
@@ -2271,125 +2302,125 @@ int CompilerCore::compile_ex(const std::string& circuit_json_str,
                 opcode = LE_OP_RS;
             }
         }
-        else if (type == "SR" || type == "LE_SR") opcode = LE_OP_SR;
-        else if (type == "RS" || type == "LE_RS") opcode = LE_OP_RS;
-        else if (type == "TON" || type == "LE_TON") { opcode = LE_OP_TON; is_timer_op = true; }
-        else if (type == "TOF" || type == "LE_TOF") { opcode = LE_OP_TOF; is_timer_op = true; }
-        else if (type == "TP" || type == "LE_TP") { opcode = LE_OP_TP; is_timer_op = true; }
-        else if (type == "CTU" || type == "LE_CTU") { opcode = LE_OP_CTU; is_counter_op = true; }
-        else if (type == "CTD" || type == "LE_CTD") { opcode = LE_OP_CTD; is_counter_op = true; }
-        else if (type == "CTUD" || type == "LE_CTUD") { opcode = LE_OP_CTUD; is_counter_op = true; }
-        else if (type == "ADD" || type == "LE_ADD") {
+        else if (type == "SR") opcode = LE_OP_SR;
+        else if (type == "RS") opcode = LE_OP_RS;
+        else if (type == "TON") { opcode = LE_OP_TON; is_timer_op = true; }
+        else if (type == "TOF") { opcode = LE_OP_TOF; is_timer_op = true; }
+        else if (type == "TP") { opcode = LE_OP_TP; is_timer_op = true; }
+        else if (type == "CTU") { opcode = LE_OP_CTU; is_counter_op = true; }
+        else if (type == "CTD") { opcode = LE_OP_CTD; is_counter_op = true; }
+        else if (type == "CTUD") { opcode = LE_OP_CTUD; is_counter_op = true; }
+        else if (type == "ADD") {
             std::string dt = to_lower_str(el.get("dataType").as_string(el.get("data_type").as_string("")));
             if (dt == "int" || dt == "integer" || dt == "int32") { opcode = LE_OP_ADD_I; is_int_op = true; }
             else { opcode = LE_OP_ADD_F; is_float_op = true; }
         }
-        else if (type == "SUB" || type == "SUBTRACT" || type == "LE_SUB") {
+        else if (type == "SUB") {
             std::string dt = to_lower_str(el.get("dataType").as_string(el.get("data_type").as_string("")));
             if (dt == "int" || dt == "integer" || dt == "int32") { opcode = LE_OP_SUB_I; is_int_op = true; }
             else { opcode = LE_OP_SUB_F; is_float_op = true; }
         }
-        else if (type == "MUL" || type == "MULTIPLY" || type == "LE_MUL") {
+        else if (type == "MUL") {
             std::string dt = to_lower_str(el.get("dataType").as_string(el.get("data_type").as_string("")));
             if (dt == "int" || dt == "integer" || dt == "int32") { opcode = LE_OP_MUL_I; is_int_op = true; }
             else { opcode = LE_OP_MUL_F; is_float_op = true; }
         }
-        else if (type == "DIV" || type == "DIVIDE" || type == "LE_DIV") {
+        else if (type == "DIV") {
             std::string dt = to_lower_str(el.get("dataType").as_string(el.get("data_type").as_string("")));
             if (dt == "int" || dt == "integer" || dt == "int32") { opcode = LE_OP_DIV_I; is_int_op = true; }
             else { opcode = LE_OP_DIV_F; is_float_op = true; }
         }
-        else if (type == "NEG" || type == "LE_NEG") {
+        else if (type == "NEG") {
             std::string dt = to_lower_str(el.get("dataType").as_string(el.get("data_type").as_string("")));
             if (dt == "int" || dt == "integer" || dt == "int32") { opcode = LE_OP_NEG_I; is_int_op = true; }
             else { opcode = LE_OP_NEG_F; is_float_op = true; }
         }
-        else if (type == "ADD_I" || type == "LE_ADD_I") { opcode = LE_OP_ADD_I; is_int_op = true; }
-        else if (type == "SUB_I" || type == "LE_SUB_I") { opcode = LE_OP_SUB_I; is_int_op = true; }
-        else if (type == "MUL_I" || type == "LE_MUL_I") { opcode = LE_OP_MUL_I; is_int_op = true; }
-        else if (type == "DIV_I" || type == "LE_DIV_I") { opcode = LE_OP_DIV_I; is_int_op = true; }
-        else if (type == "NEG_I" || type == "LE_NEG_I") { opcode = LE_OP_NEG_I; is_int_op = true; }
-        else if (type == "WORD_AND" || type == "LE_WORD_AND") { opcode = LE_OP_WORD_AND; is_int_op = true; }
-        else if (type == "WORD_OR" || type == "LE_WORD_OR") { opcode = LE_OP_WORD_OR; is_int_op = true; }
-        else if (type == "WORD_XOR" || type == "LE_WORD_XOR") { opcode = LE_OP_WORD_XOR; is_int_op = true; }
-        else if (type == "WORD_NOT" || type == "LE_WORD_NOT") { opcode = LE_OP_WORD_NOT; is_int_op = true; }
-        else if (type == "MOVE_I" || type == "LE_MOVE_I") { opcode = LE_OP_MOVE_I; is_int_op = true; }
-        else if (type == "MOVE_F" || type == "LE_MOVE_F") { opcode = LE_OP_MOVE_F; is_float_op = true; }
-        else if (type == "MOVE_C" || type == "LE_MOVE_C") { opcode = LE_OP_MOVE_C; is_complex_op = true; }
-        else if (type == "MOVE" || type == "LE_MOVE") { opcode = LE_OP_MOVE; }
-        else if (type == "FMA" || type == "LE_FMA" || type == "MAC" || type == "LE_MAC") { opcode = LE_OP_FMA_F; is_float_op = true; }
-        else if (type == "FMS" || type == "LE_FMS") { opcode = LE_OP_FMS_F; is_float_op = true; }
-        else if (type == "ABS" || type == "LE_ABS") { opcode = LE_OP_ABS_F; is_float_op = true; }
-        else if (type == "MIN" || type == "LE_MIN") { opcode = LE_OP_MIN_F; is_float_op = true; }
-        else if (type == "MAX" || type == "LE_MAX") { opcode = LE_OP_MAX_F; is_float_op = true; }
-        else if (type == "SQRT" || type == "LE_SQRT") { opcode = LE_OP_SQRT_F; is_float_op = true; }
-        else if (type == "SIN" || type == "LE_SIN") { opcode = LE_OP_SIN_F; is_float_op = true; }
-        else if (type == "COS" || type == "LE_COS") { opcode = LE_OP_COS_F; is_float_op = true; }
-        else if (type == "TAN" || type == "LE_TAN") { opcode = LE_OP_TAN_F; is_float_op = true; }
-        else if (type == "ASIN" || type == "LE_ASIN") { opcode = LE_OP_ASIN_F; is_float_op = true; }
-        else if (type == "ACOS" || type == "LE_ACOS") { opcode = LE_OP_ACOS_F; is_float_op = true; }
-        else if (type == "ATAN" || type == "LE_ATAN") { opcode = LE_OP_ATAN_F; is_float_op = true; }
-        else if (type == "ATAN2" || type == "LE_ATAN2") { opcode = LE_OP_ATAN2_F; is_float_op = true; }
-        else if (type == "EXP" || type == "LE_EXP") { opcode = LE_OP_EXP_F; is_float_op = true; }
-        else if (type == "LOG" || type == "LN" || type == "LE_LOG" || type == "LE_LN") { opcode = LE_OP_LOG_F; is_float_op = true; }
-        else if (type == "LOG10" || type == "LE_LOG10") { opcode = LE_OP_LOG10_F; is_float_op = true; }
-        else if (type == "POW" || type == "POWER" || type == "LE_POW" || type == "LE_POWER") { opcode = LE_OP_POW_F; is_float_op = true; }
-        else if (type == "CLAMP" || type == "LE_CLAMP") { opcode = LE_OP_BLOCK; } /* block func LE_FUNC_CLAMP_F */
-        else if (type == "CADD" || type == "LE_CADD" || type == "C_ADD") { opcode = LE_OP_CADD_F; is_complex_op = true; }
-        else if (type == "CSUB" || type == "LE_CSUB" || type == "C_SUB") { opcode = LE_OP_CSUB_F; is_complex_op = true; }
-        else if (type == "CMUL" || type == "LE_CMUL" || type == "C_MUL") { opcode = LE_OP_CMUL_F; is_complex_op = true; }
-        else if (type == "CDIV" || type == "LE_CDIV" || type == "C_DIV") { opcode = LE_OP_CDIV_F; is_complex_op = true; }
-        else if (type == "COMPLEX2POLAR" || type == "LE_COMPLEX2POLAR") { opcode = LE_OP_BLOCK; is_float_op = true; }
-        else if (type == "COMPLEX2RECT" || type == "LE_COMPLEX2RECT") { opcode = LE_OP_BLOCK; is_float_op = true; }
-        else if (type == "RECT2COMPLEX" || type == "LE_RECT2COMPLEX") { opcode = LE_OP_BLOCK; is_float_op = true; }
-        else if (type == "POLAR2COMPLEX" || type == "LE_POLAR2COMPLEX") { opcode = LE_OP_BLOCK; is_float_op = true; }
-        else if (type == "DIFF_87" || type == "DIFF" || type == "LE_DIFF_87" || type == "LE_DIFF") { opcode = LE_OP_EXT_CALL; uses_protection = true;
+        else if (type == "ADD_I") { opcode = LE_OP_ADD_I; is_int_op = true; }
+        else if (type == "SUB_I") { opcode = LE_OP_SUB_I; is_int_op = true; }
+        else if (type == "MUL_I") { opcode = LE_OP_MUL_I; is_int_op = true; }
+        else if (type == "DIV_I") { opcode = LE_OP_DIV_I; is_int_op = true; }
+        else if (type == "NEG_I") { opcode = LE_OP_NEG_I; is_int_op = true; }
+        else if (type == "WORD_AND") { opcode = LE_OP_WORD_AND; is_int_op = true; }
+        else if (type == "WORD_OR") { opcode = LE_OP_WORD_OR; is_int_op = true; }
+        else if (type == "WORD_XOR") { opcode = LE_OP_WORD_XOR; is_int_op = true; }
+        else if (type == "WORD_NOT") { opcode = LE_OP_WORD_NOT; is_int_op = true; }
+        else if (type == "MOVE_I") { opcode = LE_OP_MOVE_I; is_int_op = true; }
+        else if (type == "MOVE_F") { opcode = LE_OP_MOVE_F; is_float_op = true; }
+        else if (type == "MOVE_C") { opcode = LE_OP_MOVE_C; is_complex_op = true; }
+        else if (type == "MOVE") { opcode = LE_OP_MOVE; }
+        else if (type == "FMA") { opcode = LE_OP_FMA_F; is_float_op = true; }
+        else if (type == "FMS") { opcode = LE_OP_FMS_F; is_float_op = true; }
+        else if (type == "ABS") { opcode = LE_OP_ABS_F; is_float_op = true; }
+        else if (type == "MIN") { opcode = LE_OP_MIN_F; is_float_op = true; }
+        else if (type == "MAX") { opcode = LE_OP_MAX_F; is_float_op = true; }
+        else if (type == "SQRT") { opcode = LE_OP_SQRT_F; is_float_op = true; }
+        else if (type == "SIN") { opcode = LE_OP_SIN_F; is_float_op = true; }
+        else if (type == "COS") { opcode = LE_OP_COS_F; is_float_op = true; }
+        else if (type == "TAN") { opcode = LE_OP_TAN_F; is_float_op = true; }
+        else if (type == "ASIN") { opcode = LE_OP_ASIN_F; is_float_op = true; }
+        else if (type == "ACOS") { opcode = LE_OP_ACOS_F; is_float_op = true; }
+        else if (type == "ATAN") { opcode = LE_OP_ATAN_F; is_float_op = true; }
+        else if (type == "ATAN2") { opcode = LE_OP_ATAN2_F; is_float_op = true; }
+        else if (type == "EXP") { opcode = LE_OP_EXP_F; is_float_op = true; }
+        else if (type == "LOG") { opcode = LE_OP_LOG_F; is_float_op = true; }
+        else if (type == "LOG10") { opcode = LE_OP_LOG10_F; is_float_op = true; }
+        else if (type == "POW") { opcode = LE_OP_POW_F; is_float_op = true; }
+        else if (type == "CLAMP") { opcode = LE_OP_BLOCK; } /* block func LE_FUNC_CLAMP_F */
+        else if (type == "CADD") { opcode = LE_OP_CADD_F; is_complex_op = true; }
+        else if (type == "CSUB") { opcode = LE_OP_CSUB_F; is_complex_op = true; }
+        else if (type == "CMUL") { opcode = LE_OP_CMUL_F; is_complex_op = true; }
+        else if (type == "CDIV") { opcode = LE_OP_CDIV_F; is_complex_op = true; }
+        else if (type == "COMPLEX2POLAR") { opcode = LE_OP_BLOCK; is_float_op = true; }
+        else if (type == "COMPLEX2RECT") { opcode = LE_OP_BLOCK; is_float_op = true; }
+        else if (type == "RECT2COMPLEX") { opcode = LE_OP_BLOCK; is_float_op = true; }
+        else if (type == "POLAR2COMPLEX") { opcode = LE_OP_BLOCK; is_float_op = true; }
+        else if (type == "DIFF_87") { opcode = LE_OP_EXT_CALL; uses_protection = true;
             if (state_descs.find(LE_BLK_DIFF_87) == state_descs.end()) state_descs[LE_BLK_DIFF_87] = 1; }
-        else if (type == "PHASE_COMP" || type == "TRANSFORM_33" || type == "TCOMP" || type == "LE_PHASE_COMP" || type == "LE_TRANSFORM_33") { opcode = LE_OP_BLOCK; uses_protection = true;
+        else if (type == "PHASE_COMP") { opcode = LE_OP_BLOCK; uses_protection = true;
             if (state_descs.find(LE_BLK_PHASE_COMP) == state_descs.end()) state_descs[LE_BLK_PHASE_COMP] = 1; }
-        else if (type == "CMP_GT" || type == "LE_CMP_GT") opcode = LE_OP_CMP_GT;
-        else if (type == "CMP_LT" || type == "LE_CMP_LT") opcode = LE_OP_CMP_LT;
-        else if (type == "CMP_GE" || type == "LE_CMP_GE") opcode = LE_OP_CMP_GE;
-        else if (type == "CMP_LE" || type == "LE_CMP_LE") opcode = LE_OP_CMP_LE;
-        else if (type == "CMP_EQ" || type == "LE_CMP_EQ") opcode = LE_OP_CMP_EQ;
-        else if (type == "CMP_NE" || type == "LE_CMP_NE") opcode = LE_OP_CMP_NE;
-        else if (type == "PID" || type == "LE_PID") { opcode = LE_OP_PID; uses_dsp = true; is_float_op = true;
+        else if (type == "CMP_GT") opcode = LE_OP_CMP_GT;
+        else if (type == "CMP_LT") opcode = LE_OP_CMP_LT;
+        else if (type == "CMP_GE") opcode = LE_OP_CMP_GE;
+        else if (type == "CMP_LE") opcode = LE_OP_CMP_LE;
+        else if (type == "CMP_EQ") opcode = LE_OP_CMP_EQ;
+        else if (type == "CMP_NE") opcode = LE_OP_CMP_NE;
+        else if (type == "PID") { opcode = LE_OP_PID; uses_dsp = true; is_float_op = true;
             if (state_descs.find(LE_BLK_PID) == state_descs.end()) state_descs[LE_BLK_PID] = 1; }
-        else if (type == "OVERCURRENT_51" || type == "OVERCURRENT" || type == "LE_OVERCURRENT_51" || type == "LE_OVERCURRENT") { opcode = LE_OP_BLOCK; uses_protection = true;
+        else if (type == "OVERCURRENT_51") { opcode = LE_OP_BLOCK; uses_protection = true;
             if (state_descs.find(LE_BLK_OVERCURRENT) == state_descs.end()) state_descs[LE_BLK_OVERCURRENT] = 1; }
-        else if (type == "RECT2POLAR" || type == "LE_RECT2POLAR") { opcode = LE_OP_BLOCK; is_float_op = true; }
-        else if (type == "POLAR2RECT" || type == "LE_POLAR2RECT") { opcode = LE_OP_BLOCK; is_float_op = true; }
-        else if (type == "PHASOR_SHIFT" || type == "LE_PHASOR_SHIFT") { opcode = LE_OP_BLOCK; is_float_op = true; }
-        else if (type == "PHASOR_1P" || type == "LE_PHASOR_1P" || type == "LE_1P_WINDING") { opcode = LE_OP_BLOCK; uses_protection = true; }
-        else if (type == "PHASOR_3P" || type == "LE_PHASOR_3P") { opcode = LE_OP_BLOCK; uses_protection = true; }
-        else if (type == "FREQ_EST" || type == "LE_FREQ_EST" || type == "FREQ_TRACKER" || type == "LE_FREQ_TRACKER" || type == "ANSI_81" || type == "LE_ANSI_81") { opcode = LE_OP_BLOCK; uses_protection = true; }
-        else if (type == "SYM_COMP" || type == "LE_SYM_COMP") { opcode = LE_OP_BLOCK; uses_protection = true;
+        else if (type == "RECT2POLAR") { opcode = LE_OP_BLOCK; is_float_op = true; }
+        else if (type == "POLAR2RECT") { opcode = LE_OP_BLOCK; is_float_op = true; }
+        else if (type == "PHASOR_SHIFT") { opcode = LE_OP_BLOCK; is_float_op = true; }
+        else if (type == "PHASOR_1P") { opcode = LE_OP_BLOCK; uses_protection = true; }
+        else if (type == "PHASOR_3P") { opcode = LE_OP_BLOCK; uses_protection = true; }
+        else if (type == "FREQ_EST") { opcode = LE_OP_BLOCK; uses_protection = true; }
+        else if (type == "SYM_COMP") { opcode = LE_OP_BLOCK; uses_protection = true;
             if (state_descs.find(LE_BLK_SYMCOMP) == state_descs.end()) state_descs[LE_BLK_SYMCOMP] = 1; }
-        else if (type == "DIST_21" || type == "LE_DIST_21") { opcode = LE_OP_DIST_21; uses_protection = true;
+        else if (type == "DIST_21") { opcode = LE_OP_DIST_21; uses_protection = true;
             if (state_descs.find(LE_BLK_21) == state_descs.end()) state_descs[LE_BLK_21] = 1; }
-        else if (type == "I2C" || type == "LE_I2C") { opcode = LE_OP_I2C; uses_serial_bus = true; state_descs[LE_BLK_I2C] = 1; }
-        else if (type == "SPI" || type == "LE_SPI") { opcode = LE_OP_SPI; uses_serial_bus = true; state_descs[LE_BLK_SPI] = 1; }
-        else if (type == "LPF" || type == "LE_LPF" || type == "LPF_1P") { opcode = LE_OP_LPF_1P; uses_dsp = true; is_float_op = true; }
-        else if (type == "BIQUAD" || type == "LE_BIQUAD" || type == "BIQUAD_IIR") { opcode = LE_OP_BIQUAD_IIR; uses_dsp = true; is_float_op = true; }
-        else if (type == "MOVING_AVG" || type == "LE_MOVING_AVG" || type == "WINDOW_AVG") { opcode = LE_OP_MOVING_AVG; uses_dsp = true; is_float_op = true; }
-        else if (type == "RATE_LIMITER" || type == "LE_RATE_LIMITER" || type == "SLEW_LIMITER") { opcode = LE_OP_RATE_LIMITER; uses_dsp = true; is_float_op = true; }
-        else if (type == "DEADBAND" || type == "LE_DEADBAND") { opcode = LE_OP_DEADBAND; uses_dsp = true; is_float_op = true; }
-        else if (type == "WASHOUT" || type == "LE_WASHOUT") { opcode = LE_OP_WASHOUT; uses_dsp = true; is_float_op = true; }
-        else if (type == "PEAK_DETECTOR" || type == "LE_PEAK_DETECTOR" || type == "ENVELOPE") { opcode = LE_OP_PEAK_DETECTOR; uses_dsp = true; is_float_op = true; }
-        else if (type == "RMS" || type == "LE_RMS") { opcode = LE_OP_RMS; uses_dsp = true; is_float_op = true; }
-        else if (type == "MEDIAN" || type == "LE_MEDIAN" || type == "MEDIAN_FILTER") { opcode = LE_OP_MEDIAN; uses_dsp = true; is_float_op = true; }
-        else if (type == "DERIVATIVE" || type == "LE_DERIVATIVE") { opcode = LE_OP_DERIVATIVE; uses_dsp = true; is_float_op = true; }
-        else if (type == "ZERO_CROSSING" || type == "LE_ZERO_CROSSING") { opcode = LE_OP_ZERO_CROSSING; uses_dsp = true; is_float_op = true; }
-        else if (type == "LUT_1D" || type == "LE_LUT_1D" || type == "LUT") { opcode = LE_OP_LUT_1D; uses_dsp = true; is_float_op = true; }
-        else if (type == "TOTALIZER" || type == "LE_TOTALIZER") { opcode = LE_OP_TOTALIZER; uses_dsp = true; is_float_op = true; }
-        else if (type == "MIN_MAX_HOLD" || type == "LE_MIN_MAX_HOLD") { opcode = LE_OP_MIN_MAX_HOLD; uses_dsp = true; is_float_op = true; }
+        else if (type == "I2C") { opcode = LE_OP_I2C; uses_serial_bus = true; state_descs[LE_BLK_I2C] = 1; }
+        else if (type == "SPI") { opcode = LE_OP_SPI; uses_serial_bus = true; state_descs[LE_BLK_SPI] = 1; }
+        else if (type == "LPF") { opcode = LE_OP_LPF_1P; uses_dsp = true; is_float_op = true; }
+        else if (type == "BIQUAD") { opcode = LE_OP_BIQUAD_IIR; uses_dsp = true; is_float_op = true; }
+        else if (type == "MOVING_AVG") { opcode = LE_OP_MOVING_AVG; uses_dsp = true; is_float_op = true; }
+        else if (type == "RATE_LIMITER") { opcode = LE_OP_RATE_LIMITER; uses_dsp = true; is_float_op = true; }
+        else if (type == "DEADBAND") { opcode = LE_OP_DEADBAND; uses_dsp = true; is_float_op = true; }
+        else if (type == "WASHOUT") { opcode = LE_OP_WASHOUT; uses_dsp = true; is_float_op = true; }
+        else if (type == "PEAK_DETECTOR") { opcode = LE_OP_PEAK_DETECTOR; uses_dsp = true; is_float_op = true; }
+        else if (type == "RMS") { opcode = LE_OP_RMS; uses_dsp = true; is_float_op = true; }
+        else if (type == "MEDIAN") { opcode = LE_OP_MEDIAN; uses_dsp = true; is_float_op = true; }
+        else if (type == "DERIVATIVE") { opcode = LE_OP_DERIVATIVE; uses_dsp = true; is_float_op = true; }
+        else if (type == "ZERO_CROSSING") { opcode = LE_OP_ZERO_CROSSING; uses_dsp = true; is_float_op = true; }
+        else if (type == "LUT_1D") { opcode = LE_OP_LUT_1D; uses_dsp = true; is_float_op = true; }
+        else if (type == "TOTALIZER") { opcode = LE_OP_TOTALIZER; uses_dsp = true; is_float_op = true; }
+        else if (type == "MIN_MAX_HOLD") { opcode = LE_OP_MIN_MAX_HOLD; uses_dsp = true; is_float_op = true; }
 
         // Check for Custom Node
         const CustomNodeInfo* custom_def = nullptr;
         std::string custom_type = el.get("custom_type").as_string(el.get("type").as_string());
         if (custom_nodes.find(custom_type) != custom_nodes.end()) {
             custom_def = &custom_nodes[custom_type];
-        } else if (type == "CUSTOMNODE" || type == "LE_CUSTOM" || type == "LE_NODE_CUSTOM" || type == "LE_OP_EXT_CALL" || type == "EXT_CALL") {
+        } else if (type == "CUSTOM") {
             // Local fallback custom definition
             static CustomNodeInfo fallback_def;
             fallback_def.function_id = static_cast<uint8_t>((int)prop(el, "function_id", 1));
@@ -2610,7 +2641,7 @@ int CompilerCore::compile_ex(const std::string& circuit_json_str,
             continue;
         }
 
-if (type == "DIFF_87" || type == "DIFF" || type == "LE_DIFF_87" || type == "LE_DIFF") {
+if (type == "DIFF_87") {
             /* N-input dual-slope differential protection (ANSI 87): N complex phasors
              * -> bool trip. input_count is designer-defined (default 2); the dual-slope
              * restraint characteristic (o87p/slp1/irs1/slp2) is baked into the state
@@ -2661,7 +2692,7 @@ if (type == "DIFF_87" || type == "DIFF" || type == "LE_DIFF_87" || type == "LE_D
             continue;
         }
 
-if (type == "PHASE_COMP" || type == "TRANSFORM_33" || type == "TCOMP" || type == "LE_PHASE_COMP" || type == "LE_TRANSFORM_33") {
+if (type == "PHASE_COMP") {
             /* 3-phase transformer phase-shift compensation (ANSI 87T): three complex
              * phasors in -> three complex phasors out, transformed by the SEL
              * compensation matrix M(k) where k=comp (odd k s=1/sqrt(3), even k
@@ -2702,7 +2733,7 @@ if (type == "PHASE_COMP" || type == "TRANSFORM_33" || type == "TCOMP" || type ==
             continue;
         }
 
-        if (type == "SYM_COMP" || type == "LE_SYM_COMP") {
+        if (type == "SYM_COMP") {
             /* Symmetrical components: three complex phasors in -> zero, positive, and
              * negative sequence out, as complex phasors. The main output is the
              * positive sequence. */
@@ -2736,7 +2767,7 @@ if (type == "PHASE_COMP" || type == "TRANSFORM_33" || type == "TCOMP" || type ==
             continue;
         }
 
-if (type == "DIST_21" || type == "LE_DIST_21") {
+if (type == "DIST_21") {
             /* Mho distance (21): v_c, i_c complex phasors + offset_on boolean -> bool trip.
              * Prefault voltage memory uses the offset_on-independent threshold/duration
              * properties; the boolean only gates the mho-offset circle shift. */
@@ -2761,7 +2792,7 @@ if (type == "DIST_21" || type == "LE_DIST_21") {
                        static_cast<uint8_t>(state_instances[LE_BLK_21].size() - 1));
             continue;
         }
-        if (type == "OVERCURRENT_51" || type == "OVERCURRENT" || type == "LE_OVERCURRENT_51" || type == "LE_OVERCURRENT") {
+        if (type == "OVERCURRENT_51") {
             /* IEC/IEEE inverse-time overcurrent (ANSI 51) as a variable-arity BLOCK:
              * one COMPLEX phasor (the current) + a boolean ENABLE -> bool trip.
              * Enable is AND'd with the pickup evaluation BEFORE the timing
@@ -2863,7 +2894,7 @@ if (type == "DIST_21" || type == "LE_DIST_21") {
         }
         /* The type-specific block emissions above fall through here for the
          * generic LE_OP_BLOCK family (CLAMP_F, complex conversions, custom nodes). */
-        if (type == "COMPLEX2POLAR" || type == "LE_COMPLEX2POLAR") {
+        if (type == "COMPLEX2POLAR") {
             /* COMPLEX2POLAR: one complex in -> {mag, angle} floats (1-in/2-out). */
             std::vector<uint16_t> args;
             int n_in = 0;
@@ -2890,7 +2921,7 @@ if (type == "DIST_21" || type == "LE_DIST_21") {
             continue;
         }
 
-        if (type == "COMPLEX2RECT" || type == "LE_COMPLEX2RECT") {
+        if (type == "COMPLEX2RECT") {
             /* COMPLEX2RECT: one complex in -> {real, imag} floats (1-in/2-out). */
             std::vector<uint16_t> args;
             int n_in = 0;
@@ -2919,7 +2950,7 @@ if (type == "DIST_21" || type == "LE_DIST_21") {
             continue;
         }
 
-        if (type == "RECT2COMPLEX" || type == "LE_RECT2COMPLEX") {
+        if (type == "RECT2COMPLEX") {
             /* RECT2COMPLEX: {real, imag} floats -> one complex out (2-in/1-out). */
             std::vector<uint16_t> args;
             int n_in = 0;
@@ -2944,7 +2975,7 @@ if (type == "DIST_21" || type == "LE_DIST_21") {
             continue;
         }
 
-        if (type == "POLAR2COMPLEX" || type == "LE_POLAR2COMPLEX") {
+        if (type == "POLAR2COMPLEX") {
             /* POLAR2COMPLEX: {mag, angle} floats -> one complex out (2-in/1-out). */
             std::vector<uint16_t> args;
             int n_in = 0;
@@ -2969,7 +3000,7 @@ if (type == "DIST_21" || type == "LE_DIST_21") {
             continue;
         }
 
-        if (type == "CLAMP" || type == "LE_CLAMP") {
+        if (type == "CLAMP") {
             /* CLAMP: {value, min, max} floats -> one float out (3-in/1-out). */
             std::vector<uint16_t> args;
             int n_in = 0;
@@ -2993,7 +3024,7 @@ if (type == "DIST_21" || type == "LE_DIST_21") {
             continue;
         }
 
-if (type == "PHASOR_1P" || type == "LE_PHASOR_1P" || type == "LE_1P_WINDING") {
+if (type == "PHASOR_1P") {
             /* PHASOR_1P: complex output phasor (3-in/1-out with freq_hz input and self_sync property). */
             std::vector<uint16_t> args;
             int n_in = 0;
@@ -3031,7 +3062,7 @@ if (type == "PHASOR_1P" || type == "LE_PHASOR_1P" || type == "LE_1P_WINDING") {
             continue;
         }
 
-if (type == "PHASOR_3P" || type == "LE_PHASOR_3P") {
+if (type == "PHASOR_3P") {
     /* PHASOR_3P: three-phase synced phasor extractor (5-in/3-out). Banks three
      * independent single-phase phasor extractors (a, b, c) against a single bus
      * reference phasor (sync) and a single system frequency input (freq_hz).
@@ -3086,7 +3117,7 @@ if (type == "PHASOR_3P" || type == "LE_PHASOR_3P") {
             continue;
         }
 
-if (type == "FREQ_EST" || type == "LE_FREQ_EST" || type == "FREQ_TRACKER" || type == "LE_FREQ_TRACKER" || type == "ANSI_81" || type == "LE_ANSI_81") {
+if (type == "FREQ_EST") {
             /* FREQ_EST: ANSI 81 dynamic fundamental frequency estimator (1-in/2-out).
              * One float sample in; a float freq_hz and a bool `valid` out. Sampling
              * rate is strictly derived at runtime from le_rt_scan_dt(); NO sample-rate
@@ -3141,8 +3172,7 @@ if (type == "FREQ_EST" || type == "LE_FREQ_EST" || type == "FREQ_TRACKER" || typ
             continue;
         }
         /* Phasor conversions: 2-in (or 3-in) -> 2-out blocks (RECT2POLAR/POLAR2RECT/PHASOR_SHIFT). */
-        if (type == "RECT2POLAR" || type == "LE_RECT2POLAR" || type == "POLAR2RECT" ||
-            type == "LE_POLAR2RECT" || type == "PHASOR_SHIFT" || type == "LE_PHASOR_SHIFT") {
+        if (type == "RECT2POLAR" || type == "POLAR2RECT" || type == "PHASOR_SHIFT") {
             std::vector<uint16_t> args;
             uint8_t fid = LE_FUNC_NONE;
             int n_in = 0;
@@ -3151,15 +3181,15 @@ if (type == "FREQ_EST" || type == "LE_FREQ_EST" || type == "FREQ_TRACKER" || typ
                 consume_input(port_src);
                 n_in++;
             };
-            if (type == "RECT2POLAR" || type == "LE_RECT2POLAR") {
+            if (type == "RECT2POLAR") {
                 add_in(find_port({"a", "real", "in_a", "in"}), LE_CONST_ZERO_F);
                 add_in(find_port({"b", "imag", "in_b", "imaginary"}), LE_CONST_ZERO_F);
                 fid = LE_FUNC_RECT2POLAR;
-            } else if (type == "POLAR2RECT" || type == "LE_POLAR2RECT") {
+            } else if (type == "POLAR2RECT") {
                 add_in(find_port({"a", "mag", "in_a", "magnitude", "in"}), LE_CONST_ZERO_F);
                 add_in(find_port({"b", "angle", "in_b", "ang"}), LE_CONST_ZERO_F);
                 fid = LE_FUNC_POLAR2RECT;
-            } else if (type == "PHASOR_SHIFT" || type == "LE_PHASOR_SHIFT") {
+            } else if (type == "PHASOR_SHIFT") {
                 add_in(find_port({"a", "real", "in_a", "in"}), LE_CONST_ZERO_F);
                 add_in(find_port({"b", "imag", "in_b"}), LE_CONST_ZERO_F);
                 add_in(find_port({"delta", "delta_rad", "angle"}), LE_CONST_ZERO_F);
@@ -3183,8 +3213,8 @@ if (type == "FREQ_EST" || type == "LE_FREQ_EST" || type == "FREQ_TRACKER" || typ
             element_outputs_port[name]["mag"] = out0;
             element_outputs_port[name]["angle"] = out1;
             element_outputs_port[name]["ang"] = out1;
-            if (type == "POLAR2RECT" || type == "LE_POLAR2RECT" ||
-                type == "PHASOR_SHIFT" || type == "LE_PHASOR_SHIFT") {
+            if (type == "POLAR2RECT" ||
+                type == "PHASOR_SHIFT") {
                 element_outputs_port[name]["real"] = out0;
                 element_outputs_port[name]["imag"] = out1;
                 element_outputs_port[name].erase("magnitude");
@@ -3941,8 +3971,15 @@ if (type == "FREQ_EST" || type == "LE_FREQ_EST" || type == "FREQ_TRACKER" || typ
     /* Step 5b: Circuit-Driven NVRAM Requirements & Dynamic Partitioning */
     std::vector<le_nvram_range_t> coalesced_ranges;
     le_nvram_desc_t nvmd;
+    std::string nvram_error;
     bool has_nvmd = build_nvram_descriptor(circuit_doc, board_doc, elements, element_outputs,
-                                           element_outputs_port, alias_to_addr, coalesced_ranges, nvmd);
+                                           element_outputs_port, alias_to_addr, coalesced_ranges, nvmd, nvram_error);
+    if (!nvram_error.empty()) {
+        out_result->success = 0;
+        out_result->error_message = (char*)std::malloc(nvram_error.size() + 1);
+        std::strcpy(out_result->error_message, nvram_error.c_str());
+        return -1;
+    }
 
     /* Step 5c: Initial Register Image (RIMG) */
     std::vector<uint8_t> rimg;

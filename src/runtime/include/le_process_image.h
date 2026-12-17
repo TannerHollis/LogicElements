@@ -220,7 +220,7 @@ void le_process_image_set_scaler(le_process_image_t* img, uint8_t idx,
  * @param poll_tx_data Pointer to command or register address bytes transmitted during polling.
  * @param poll_tx_len Number of bytes to transmit during poll.
  * @param poll_rx_len Number of bytes to read into the receive buffer.
- * @param data_dest_addr Destination address in the process image (%R or %M), or `LE_ADDR_UNUSED`.
+ * @param data_dest_addr Destination address in the process image (%F or %B), or `LE_ADDR_UNUSED`.
  */
 void le_i2c_device_config(le_process_image_t* img, uint8_t idx, uint8_t addr_7bit,
                           const uint8_t* startup_data, uint8_t startup_len,
@@ -239,7 +239,7 @@ void le_i2c_device_config(le_process_image_t* img, uint8_t idx, uint8_t addr_7bi
  * @param poll_rate_ms Periodic poll interval in milliseconds (`0` for edge-triggered polling only).
  * @param poll_tx_data Pointer to command or register address bytes transmitted during polling.
  * @param poll_len Total number of bytes to transfer across MOSI and MISO.
- * @param data_dest_addr Destination address in the process image (%R or %M), or `LE_ADDR_UNUSED`.
+ * @param data_dest_addr Destination address in the process image (%F or %B), or `LE_ADDR_UNUSED`.
  */
 void le_spi_device_config(le_process_image_t* img, uint8_t idx, uint8_t cs_pin,
                           const uint8_t* startup_data, uint8_t startup_len,
@@ -500,7 +500,7 @@ LE_ALWAYS_INLINE void le_pi_set_int_fast(le_process_image_t* img, uint16_t addr,
 }
 
 /**
- * @brief Fast 32-bit word getter for bit-parallel operations across %I, %DIN, %DOUT, %B.
+ * @brief Fast 32-bit word getter for bit-parallel operations across %N, %IN, %OUT, %B.
  */
 LE_ALWAYS_INLINE uint32_t le_pi_get_word32_fast(const le_process_image_t* img, uint16_t addr)
 {
@@ -541,7 +541,7 @@ LE_ALWAYS_INLINE uint32_t le_pi_get_word32_fast(const le_process_image_t* img, u
 }
 
 /**
- * @brief Fast 32-bit word setter for bit-parallel operations across %I, %DIN, %DOUT, %B.
+ * @brief Fast 32-bit word setter for bit-parallel operations across %N, %IN, %OUT, %B.
  */
 LE_ALWAYS_INLINE void le_pi_set_word32_fast(le_process_image_t* img, uint16_t addr, uint32_t val)
 {

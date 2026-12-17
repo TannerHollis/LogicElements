@@ -23,20 +23,20 @@
   "pin_map": {
     "digital": {
       "inputs": {
-        "%I0": {"alias": "BTN_START", "desc": "Start Button"},
-        "%I1": {"alias": "BTN_STOP", "desc": "Stop Button"},
-        "%I2": {"alias": "LIMIT_SW", "desc": "Limit Switch"},
-        "%I3": {"alias": "IN3", "desc": "Digital Input 3"},
-        "%I4": {"alias": "IN4", "desc": "Digital Input 4"},
-        "%I5": {"alias": "IN5", "desc": "Digital Input 5"}
+        "%IN0": {"alias": "BTN_START", "desc": "Start Button"},
+        "%IN1": {"alias": "BTN_STOP", "desc": "Stop Button"},
+        "%IN2": {"alias": "LIMIT_SW", "desc": "Limit Switch"},
+        "%IN3": {"alias": "IN3", "desc": "Digital Input 3"},
+        "%IN4": {"alias": "IN4", "desc": "Digital Input 4"},
+        "%IN5": {"alias": "IN5", "desc": "Digital Input 5"}
       },
       "outputs": {
-        "%Q0": {"alias": "LED_BUILTIN", "desc": "Onboard LED"},
-        "%Q1": {"alias": "PUMP_RELAY", "desc": "Sump Pump Relay"},
-        "%Q2": {"alias": "VALVE_SOLENOID", "desc": "Inlet Solenoid Valve"},
-        "%Q3": {"alias": "OUT3", "desc": "Digital Output 3"},
-        "%Q4": {"alias": "OUT4", "desc": "Digital Output 4"},
-        "%Q5": {"alias": "OUT5", "desc": "Digital Output 5"}
+        "%OUT0": {"alias": "LED_BUILTIN", "desc": "Onboard LED"},
+        "%OUT1": {"alias": "PUMP_RELAY", "desc": "Sump Pump Relay"},
+        "%OUT2": {"alias": "VALVE_SOLENOID", "desc": "Inlet Solenoid Valve"},
+        "%OUT3": {"alias": "OUT3", "desc": "Digital Output 3"},
+        "%OUT4": {"alias": "OUT4", "desc": "Digital Output 4"},
+        "%OUT5": {"alias": "OUT5", "desc": "Digital Output 5"}
       }
     },
     "analog": {

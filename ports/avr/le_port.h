@@ -30,14 +30,14 @@ const le_hal_t* get_my_mcu_hal(void);
 void le_port_init(void);
 
 /**
- * @brief Reads physical hardware pins and updates Process Image inputs (%I).
+ * @brief Reads physical hardware pins and updates Process Image inputs (%IN).
  *
  * @param[in,out] img Pointer to the active process image table.
  */
 void le_port_read_inputs(le_process_image_t* img);
 
 /**
- * @brief Flushes Process Image outputs (%Q) to physical pins and relays.
+ * @brief Flushes Process Image outputs (%OUT) to physical pins and relays.
  *
  * @param[in] img Pointer to the active process image table.
  */

@@ -37,7 +37,7 @@ std::string format_address(uint16_t addr, int user_bool_count, int user_float_co
     if ((addr & 0xE000) == LE_REGION_INT_REG) {
         int i_idx = addr & 0x1FFF;
         if (user_int_count >= 0 && i_idx >= user_int_count) {
-            return "T_I[" + std::to_string(i_idx - user_int_count) + "]";
+            return "T_N[" + std::to_string(i_idx - user_int_count) + "]";
         }
         return "%N[" + std::to_string(i_idx) + "]";
     }

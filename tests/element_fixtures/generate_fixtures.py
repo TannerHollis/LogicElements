@@ -20,11 +20,11 @@ def e(name, etype, **props):
     return d
 
 
-def din(name, addr="%I0"):
+def din(name, addr="%IN0"):
     return e(name, "DIGITALINPUT", address=addr)
 
 
-def dout(name, addr="%Q0"):
+def dout(name, addr="%OUT0"):
     return e(name, "DIGITALOUTPUT", address=addr)
 
 
@@ -49,10 +49,10 @@ add("DIGITALOUTPUT", lambda: ([din("IN1"), dout("OUT1")], [net("IN1", "out", "OU
 add("ANALOGINPUT_plain", lambda: ([e("AI1", "ANALOGINPUT", channel=0, mode="raw")], []))
 add("ANALOGINPUT_scaled", lambda: ([e("AI1", "ANALOGINPUT", channel=0, mode="float",
     raw_min=0.0, raw_max=4095.0, scale_min=0.0, scale_max=100.0)], []))
-add("BOOLREGISTER", lambda: ([din("IN1"), e("M1", "BOOLREGISTER", address="%M0")],
+add("BOOLREGISTER", lambda: ([din("IN1"), e("M1", "BOOLREGISTER", address="%B0")],
     [net("IN1", "out", "M1", "in")]))
 add("FLOATREGISTER", lambda: ([e("C1", "CONSTANT", dataType="Float", value=1.0),
-    e("R1", "FLOATREGISTER", address="%R0")], [net("C1", "out", "R1", "in")]))
+    e("R1", "FLOATREGISTER", address="%F0")], [net("C1", "out", "R1", "in")]))
 add("INTREGISTER", lambda: ([din("IN1"), e("I1", "INTREGISTER", address="%N0")],
     [net("IN1", "out", "I1", "in")]))
 add("CONSTANT", lambda: ([e("C1", "CONSTANT", dataType="Boolean", value=True)], []))
@@ -66,7 +66,7 @@ for _t in ["AND", "OR", "XOR", "NAND", "NOR"]:
 for _t in ["AND", "OR", "XOR", "NAND", "NOR"]:
     def build_multi(t=_t):
         # Create a 3-input gate with inputs IN1, IN2, IN3
-        ins = [din("IN1", "%I0"), din("IN2", "%I1"), din("IN3", "%I2")]
+        ins = [din("IN1", "%IN0"), din("IN2", "%IN1"), din("IN3", "%IN2")]
         outs = [dout("OUT", "%OUT0")]
         # Use a single gate with multiple inputs (will be decomposed)
         gate = e(f"{t}3", t)
@@ -155,12 +155,12 @@ add("TOTALIZER", lambda: standalone("TOTALIZER", time_base_sec=1.0, scale_factor
 add("MIN_MAX_HOLD", lambda: standalone("MIN_MAX_HOLD", mode=0))
 
 # --- Tags (send+receive pair resolves to a single MOVE) ---
-add("TAG", lambda: ([din("IN1"), e("TS1", "TAG_SEND", direction="send", tag_name="T1"),
-    e("TR1", "TAG_RECEIVE", direction="receive", tag_name="T1"), dout("OUT1")],
+add("TAG", lambda: ([din("IN1"), e("TS1", "TAG", direction="send", tag_name="T1"),
+    e("TR1", "TAG", direction="receive", tag_name="T1"), dout("OUT1")],
     [net("IN1", "out", "TS1", "in"), net("TR1", "out", "OUT1", "in")]))
 
 # --- Board extensibility (local fallback def; no board profile required) ---
-add("LE_CUSTOM", lambda: standalone("LE_CUSTOM", function_id=0x81, output_type="bool"))
+add("CUSTOM", lambda: standalone("CUSTOM", function_id=0x81, output_type="bool"))
 
 
 def main(out_dir):

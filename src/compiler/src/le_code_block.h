@@ -3,7 +3,7 @@
  * @brief Expansion pass lowering high-level code block elements into primitive circuit schematics.
  *
  * This module implements a compiler frontend pass that synthesizes textual algorithm blocks
- * (`"CODE_BLOCK"` elements) into deterministic, cycle-accurate hardware element schematics
+ * (`"HDL_BLOCK"` elements) into deterministic, cycle-accurate hardware element schematics
  * (arithmetic units, multiplexers, and state registers).
  *
  * ## Language Specification & Grammar (EBNF)
@@ -82,9 +82,9 @@ struct CodeBlockResult {
 class CodeBlockExpander {
 public:
     /**
-     * @brief Synthesizes all "CODE_BLOCK" elements in a circuit schematic into primitive hardware elements.
+     * @brief Synthesizes all "HDL_BLOCK" elements in a circuit schematic into primitive hardware elements.
      *
-     * Scans @p circuit_doc for elements with `"type": "CODE_BLOCK"`. For each found block,
+     * Scans @p circuit_doc for elements with `"type": "HDL_BLOCK"`. For each found block,
      * parses its algorithm text, generates primitive logic gates, registers, and multiplexers,
      * appends them to the `"elements"` array, and synthesizes connecting `"nets"`.
      *

@@ -1,6 +1,6 @@
 # LogicElements HDL Block Guide
 
-This guide describes the **Hardware Description Language (HDL) Block** frontend in LogicElements. An HDL Block (`"HDL_BLOCK"`, with `"CODE_BLOCK"` supported as a backward-compatible alias) allows developers to write algorithmic and sequential control logic using high-level hardware description syntax.
+This guide describes the **Hardware Description Language (HDL) Block** frontend in LogicElements. An HDL Block (`"HDL_BLOCK"`) allows developers to write algorithmic and sequential control logic using high-level hardware description syntax.
 
 The compiler lowers HDL blocks at compile time into cycle-bounded primitive hardware elements (multiplexers, arithmetic units, logic gates, and registers) and synthesized nets. An HDL block executes with **zero runtime virtual machine interpreter overhead** and strictly bounded, cycle-accurate timing.
 
@@ -63,7 +63,7 @@ flowchart TD
 
 ## JSON Element Specification
 
-An HDL block is declared in a circuit's `"elements"` array using the `"type": "HDL_BLOCK"` (or `"CODE_BLOCK"`). Its interface specifies named input and output ports:
+An HDL block is declared in a circuit's `"elements"` array using the `"type": "HDL_BLOCK"`. Its interface specifies named input and output ports:
 
 ```json
 {
@@ -83,7 +83,7 @@ An HDL block is declared in a circuit's `"elements"` array using the `"type": "H
 
 ### Properties
 - `name` (string, required): Unique identifier for the element within the circuit.
-- `type` (string, required): `"HDL_BLOCK"` or `"CODE_BLOCK"`.
+- `type` (string, required): `"HDL_BLOCK"`.
 - `inputs` (array of objects, optional): Input port descriptors with `"name"` and `"type"` (`"bool"`, `"int"`, `"float"`, `"complex"`, or array types like `"float[4]"`).
 - `outputs` (array of objects, optional): Output port descriptors with `"name"` and `"type"`.
 - `code` (string, required): Hardware description logic.
@@ -128,7 +128,7 @@ reg int count = 0;
 
 When an identifier is declared `reg`:
 1. The compiler synthesizes a physical register element (`BOOLREGISTER`, `INTREGISTER`, `FLOATREGISTER`, or `COMPLEXREGISTER`).
-2. Its storage is allocated in the process image register region (`%B`, `%I`, `%F`, `%C`).
+2. Its storage is allocated in the process image register region (`%B`, `%N`, `%F`, `%C`).
 3. It retains its value across successive scan cycles.
 
 ### Non-Blocking Assignment and Unit Delay ($z^{-1}$)

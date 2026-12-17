@@ -174,10 +174,10 @@ static std::string circuit(const std::string& elements, const std::string& nets,
 }
 
 static const std::string INPUTS =
-    "{\"name\":\"IN0\",\"type\":\"DIGITALINPUT\",\"address\":\"%I0\"},"
-    "{\"name\":\"IN1\",\"type\":\"DIGITALINPUT\",\"address\":\"%I1\"},"
-    "{\"name\":\"IN2\",\"type\":\"DIGITALINPUT\",\"address\":\"%I2\"},"
-    "{\"name\":\"OUT0\",\"type\":\"DIGITALOUTPUT\",\"address\":\"%Q0\"}";
+    "{\"name\":\"IN0\",\"type\":\"DIGITALINPUT\",\"address\":\"%IN0\"},"
+    "{\"name\":\"IN1\",\"type\":\"DIGITALINPUT\",\"address\":\"%IN1\"},"
+    "{\"name\":\"IN2\",\"type\":\"DIGITALINPUT\",\"address\":\"%IN2\"},"
+    "{\"name\":\"OUT0\",\"type\":\"DIGITALOUTPUT\",\"address\":\"%OUT0\"}";
 
 /** IN0 -> OUT0, with the given recorder settings. */
 static std::string wire(const std::string& recorder)
@@ -344,7 +344,7 @@ static void test_triggers_per_level()
     Bench b;
     REQUIRE(b.compile(wire(R"({"trigger":"IN0","trigger_edge":"falling","levels":[
         {"length":4,"pre_trigger":0,"registers":["IN0"]},
-        {"length":4,"pre_trigger":0,"trigger":"IN1","trigger_edge":"both","registers":["%I1"]}]})")));
+        {"length":4,"pre_trigger":0,"trigger":"IN1","trigger_edge":"both","registers":["%IN1"]}]})")));
     REQUIRE(b.load());
     b.input(0, true); /* already on when the program starts, which is no edge */
     b.input(1, true);
@@ -444,7 +444,7 @@ static void test_numbers_and_outputs_of_blocks()
     const std::string elements = INPUTS + R"(,
         {"name":"AI","type":"ANALOGINPUT","channel":0,"mode":"raw"},
         {"name":"CNT","type":"CTU","preset":7},
-        {"name":"CB","type":"CODE_BLOCK","inputs":[{"name":"v","type":"float"}],
+        {"name":"CB","type":"HDL_BLOCK","inputs":[{"name":"v","type":"float"}],
          "outputs":[{"name":"Twice","type":"float"},{"name":"High","type":"bool"}],
          "code":"float Twice = v * 2.0f; bool High = v > 10.0f;"})";
     const std::string nets = net("IN0", "out", "OUT0", "in") + "," + net("AI", "out", "CB", "v") + "," +
@@ -484,7 +484,7 @@ static void test_signals_behind_tags_and_aliases()
         net("IN0", "out", "A", "a") + "," + net("IN1", "out", "A", "b") + "," + net("A", "out", "S", "in") + "," +
             net("R", "out", "OUT0", "in"),
         R"({"trigger":"Start","levels":[{"length":6,"pre_trigger":2,"registers":["R","S","A","in1","Start"]}]})");
-    json.insert(1, "\"aliases\":{\"Start\":\"%I0\"},");
+    json.insert(1, "\"aliases\":{\"Start\":\"%IN0\"},");
     REQUIRE(b.compile(json) && b.load());
     b.input(1, true);
     for (int i = 0; i < 12; i++) {
@@ -505,7 +505,7 @@ static void test_signals_at_several_rates()
     std::string json = circuit(
         INPUTS + R"(,{"name":"F1","type":"XOR"},{"name":"F2","type":"NOT"},{"name":"F3","type":"AND"},{"name":"F4","type":"XOR"},
             {"name":"S","type":"AND","rate":2},{"name":"K","type":"CTU","preset":100},
-            {"name":"OUT1","type":"DIGITALOUTPUT","address":"%Q1"})",
+            {"name":"OUT1","type":"DIGITALOUTPUT","address":"%OUT1"})",
         net("IN0", "out", "F1", "a") + "," + net("IN2", "out", "F1", "b") + "," + net("F1", "out", "F2", "in") + "," +
             net("F2", "out", "F3", "a") + "," + net("IN2", "out", "F3", "b") + "," + net("F3", "out", "F4", "a") + "," +
             net("F1", "out", "F4", "b") + "," + net("F4", "out", "OUT0", "in") + "," +
@@ -540,8 +540,9 @@ static void test_circuit_errors()
     };
     CHECK(rejects(R"({"trigger":"IN0","levels":[{"registers":["NOPE"]}]})", "no signal named 'NOPE'"));
     CHECK(rejects(R"({"trigger":"NOPE","levels":[{"registers":["IN0"]}]})", "no signal named 'NOPE'"));
-    CHECK(rejects(R"({"trigger":"IN0","levels":[{"registers":["%M5"]}]})", "Use the name of the element"));
-    CHECK(rejects(R"({"trigger":"IN0","levels":[{"registers":["%Q9"]}]})", "doesn't use '%Q9'"));
+    CHECK(rejects(R"({"trigger":"IN0","levels":[{"registers":["%B5"]}]})", "Use the name of the element"));
+    CHECK(rejects(R"({"trigger":"IN0","levels":[{"registers":["%OUT9"]}]})", "doesn't use '%OUT9'"));
+    CHECK(rejects(R"({"trigger":"IN0","levels":[{"registers":["%Q0"]}]})", "Write '%OUT0'"));
     CHECK(rejects(R"({"trigger":"IN0","trigger_edge":"up","levels":[{"registers":["IN0"]}]})", "'up'"));
     CHECK(rejects(R"({"trigger":"IN0","levels":[{"length":0,"registers":["IN0"]}]})", "\"length\""));
     CHECK(rejects(R"({"trigger":"IN0","levels":[{"length":1e12,"registers":["IN0"]}]})", "\"length\""));

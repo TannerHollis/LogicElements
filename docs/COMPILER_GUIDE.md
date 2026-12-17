@@ -235,15 +235,15 @@ Two elements only count as duplicates if their type, every connected input (port
 
 ### 5. Direct destination coalescing (DDC)
 
-When a gate's output drives a digital output (`%Q`) or user register (`%M`, `%R`), unoptimized compilation creates an intermediate temporary register and a trailing `MOVE` instruction:
+When a gate's output drives a digital output (`%OUT`) or user register (`%B`, `%F`), unoptimized compilation creates an intermediate temporary register and a trailing `MOVE` instruction:
 
 ```
 Unoptimized (-O0):
-  OP_AND   DIN[0], DIN[1]  -> T_BOOL[0]
-  OP_MOVE  T_BOOL[0]       -> DOUT[0]
+  OP_AND   %IN[0], %IN[1]  -> T_B[0]
+  OP_MOVE  T_B[0]       -> %OUT[0]
 
 Coalesced (-O2):
-  OP_AND   DIN[0], DIN[1]  -> DOUT[0]
+  OP_AND   %IN[0], %IN[1]  -> %OUT[0]
 ```
 
 Direct Destination Coalescing eliminates the redundant `OP_MOVE` instruction and frees the temporary register.
@@ -254,7 +254,7 @@ Performs reverse reachability analysis rooted at all hardware side-effect nodes:
 - Physical outputs (`DIGITALOUTPUT`, `DOUT`)
 - State registers (`BOOLREGISTER`, `FLOATREGISTER`, `INTREGISTER`)
 - Stateful elements (`TON`, `TOF`, `TP`, `CTU`, `CTD`, `CTUD`, `LATCH`, `SR`, `RS`)
-- Custom peripheral drivers (`LE_CUSTOM`) — emitted as an `LE_OP_BLOCK` with a custom function id
+- Custom peripheral drivers (`CUSTOM`) — emitted as an `LE_OP_BLOCK` with a custom function id
 - Protection relays and serial bus elements (`OVERCURRENT`, `DIFF_87`, `I2C`, `SPI`)
 
 Any pure logic gate whose output is never consumed and cannot affect circuit state is pruned from the emitted bytecode.
@@ -273,10 +273,10 @@ The compiler ingests standard circuit JSON containing `name`, optional `board_pr
     "modbus_address": 1
   },
   "elements": [
-    { "name": "START_PB", "type": "DIGITALINPUT", "address": "%I0" },
-    { "name": "STOP_PB",  "type": "DIGITALINPUT", "address": "%I1" },
+    { "name": "START_PB", "type": "DIGITALINPUT", "address": "%IN0" },
+    { "name": "STOP_PB",  "type": "DIGITALINPUT", "address": "%IN1" },
     { "name": "RUN_LATCH", "type": "LATCH", "dominant": "Reset Dominant" },
-    { "name": "MOTOR_CONTACTOR", "type": "DIGITALOUTPUT", "address": "%Q0" }
+    { "name": "MOTOR_CONTACTOR", "type": "DIGITALOUTPUT", "address": "%OUT0" }
   ],
   "nets": [
     {
@@ -304,7 +304,7 @@ The compiler ingests standard circuit JSON containing `name`, optional `board_pr
 | `ANALOGINPUT` | I/O | None | `val` / `out` | `channel`, optional `raw_min`, `raw_max`, `scale_min`, `scale_max` |
 | `BOOLREGISTER` | Storage | `in` | `out` | `address` (`%B0..%Bn`) or mapped alias |
 | `FLOATREGISTER` | Storage | `in` | `out` | `address` (`%F0..%Fn`) or mapped alias, optional `units` |
-| `INTREGISTER` | Storage | `in` | `out` | `address` (`%I0..%In`) or mapped alias, optional `value` |
+| `INTREGISTER` | Storage | `in` | `out` | `address` (`%N0..%Nn`) or mapped alias, optional `value` |
 | `COMPLEXREGISTER` | Storage | `in` | `out` | `address` (`%C0..%Cn`) or mapped alias |
 | `CONSTANT` | Math | None | `out` | `dataType` (`Boolean`/`Float`/`Integer`/`Complex`), `value` |
 | `AND`, `OR`, `XOR`, `NAND`, `NOR` | Logic | `a`, `b` (or fan-in `a`..`z`) | `out` | None |
@@ -326,7 +326,7 @@ The compiler ingests standard circuit JSON containing `name`, optional `board_pr
 | `OVERCURRENT_51`, `DIST_21`, `DIFF_87`, `PHASE_COMP` | Protection Relay | Phasors / Enable | Trip / Comp | Relay settings (`pickup`, `time_dial`, `reach`, `o87p`, etc.) |
 | `RECT2POLAR`, `POLAR2RECT`, `RECT2COMPLEX`, `COMPLEX2RECT` | Conversion | Inputs | Outputs | None |
 | `I2C`, `SPI` | Serial Bus | Clock / Data | Out | `addr`, `cs_pin`, `poll_rate_ms`, etc. |
-| `LE_CUSTOM` | Board Ext | Dynamic | Dynamic | `custom_type`, `function_id` |
+| `CUSTOM` | Board Ext | Dynamic | Dynamic | `custom_type`, `function_id` |
 
 ---
 
@@ -358,7 +358,7 @@ The optional `event_recorder` section makes the board record signals around a tr
 
 An `EVENT_REC_TRIG` element also sets a trigger. Connect the signal to its input `trig`, and choose a level with `target_level`, or 0 for all levels that have no other trigger.
 
-**Naming a signal.** Use the name of an element, `name.port` for another output or an output of an HDL block, an alias, or a pin such as `%I0` or `%Q2`. The compiler numbers `%B`, `%I`, `%F`, and `%C` registers itself, so a register number is only accepted if an element declares it as its `address`. A signal that doesn't exist is an error.
+**Naming a signal.** Use the name of an element, `name.port` for another output or an output of an HDL block, an alias, or a pin such as `%IN0` or `%OUT2`. The compiler numbers `%B`, `%N`, `%F`, and `%C` registers itself, so a register number is only accepted if an element declares it as its `address`. A signal that doesn't exist is an error.
 
 **What recording changes.** A recorded signal keeps a register of its own, even if the optimizer would remove or merge it. This can add instructions and registers, but it doesn't change the outputs. The samples are taken at the end of the scan, so one row shows the inputs, the logic, and the outputs of the same scan.
 
@@ -586,7 +586,7 @@ typedef struct {
     int         bool_reg_count;           /* Total boolean registers allocated (%B) */
     int         float_count;              /* Total float registers allocated (%F) */
     int         complex_count;            /* Total complex registers allocated (%C) */
-    int         int_count;                /* Total integer registers allocated (%I) */
+    int         int_count;                /* Total integer registers allocated (%N) */
     int         block_count;              /* Variable-arity function blocks instantiated */
     int         state_desc_count;         /* Distinct state block kinds allocated */
     uint32_t    state_img_len;            /* Preconfigured state image RAM bytes */
@@ -598,7 +598,7 @@ typedef struct {
     int         temp_float_count;         /* Peak temporary float registers */
     int         user_complex_count;       /* Explicit user %C registers */
     int         temp_complex_count;       /* Peak temporary complex registers */
-    int         user_int_count;           /* Explicit user %I registers */
+    int         user_int_count;           /* Explicit user %N registers */
     int         temp_int_count;           /* Peak temporary int registers */
     int         eliminated_instructions;  /* Instructions pruned by optimizer */
     int         eliminated_registers;     /* Registers saved by optimizer */
@@ -706,7 +706,7 @@ The `'HEAD'` chunk contains circuit sizing and register allocation metadata:
 | `0x0E` | `bool_reg_count` | `uint16_t` | Total internal boolean registers allocated (%B). |
 | `0x10` | `float_reg_count` | `uint16_t` | Total float registers allocated (%F). |
 | `0x12` | `complex_reg_count` | `uint16_t` | Total complex registers allocated (%C). |
-| `0x14` | `int_reg_count` | `uint16_t` | Total int registers allocated (%I). |
+| `0x14` | `int_reg_count` | `uint16_t` | Total int registers allocated (%N). |
 | `0x16` | `analog_in_count` | `uint16_t` | Total analog input channels allocated (%AIN). |
 | `0x18` | `block_count` | `uint16_t` | Number of variable-arity block descriptors. |
 | `0x1A` | `state_desc_count` | `uint16_t` | Number of state-group (directive) records. |
@@ -751,7 +751,7 @@ Inside an 8-byte instruction, the high 4 bits (`0xF000`) identify the register f
 | Analog Inputs | `0x2000 - 0x2FFF` | `%AIN[i]` | 12-bit index (up to 4,096 ADC channels) |
 | Analog Outputs | `0x3000 - 0x3FFF` | `%AOUT[i]` | 12-bit index (up to 4,096 DAC channels) |
 | Boolean Registers | `0x4000 - 0x5FFF` | `%B[i]` / `T_B[i]` | 13-bit index (up to 8,192 bit-packed booleans) |
-| Integer Registers | `0x6000 - 0x7FFF` | `%I[i]` / `T_I[i]` | 13-bit index (up to 8,192 32-bit integers) |
+| Integer Registers | `0x6000 - 0x7FFF` | `%N[i]` / `T_N[i]` | 13-bit index (up to 8,192 32-bit integers) |
 | Float Registers | `0x8000 - 0x9FFF` | `%F[i]` / `T_F[i]` | 13-bit index (up to 8,192 32-bit floats) |
 | Complex Registers | `0xA000 - 0xAFFF` | `%C[i]` / `T_C[i]` | 12-bit index (up to 4,096 complex phasor pairs) |
 | Reserved Primitives | `0xB000 - 0xBFFF` | — | Reserved for future primitives (e.g. `%L` int64) |
@@ -765,11 +765,8 @@ Inside an 8-byte instruction, the high 4 bits (`0xF000`) identify the register f
 > **Removal of Dedicated Timer/Counter Address Regions**:
 > In binary format v12, dedicated virtual address spaces for Timers and Counters were eliminated. Timers (`TON`, `TOF`, `TP`) and Counters (`CTU`, `CTD`, `CTUD`) are stateful blocks instantiated in the unified state image. Their instance index is held in the instruction's `modifier` byte, and their boolean outputs (`Q`) write directly to standard boolean destinations (`%B` temporary or user registers, or coalesced `%OUT` pins).
 
-> The legacy `%I` (digital input) / `%Q` / `%M` / `%R` spellings were renamed to
-> `%IN` / `%OUT` / `%B` / `%F` respectively in binary version `6`. Existing
-> element JSON using the old spellings is still accepted by the compiler, and
-> `DIN[i]` / `DOUT[i]` / `BOOL[i]` / `FLOAT[i]` / `INT[i]` / `AIN[i]` / `AOUT[i]` remain
-> valid synonyms in alias targets.
+> Each region has one name. Older names such as `%I`, `%Q`, `%M`, `%R`, or `DIN[0]` are errors,
+> and the message shows how to write the address.
 
 #### 2. Physical MCU RAM layout: dynamically packed workspace
 
@@ -780,14 +777,14 @@ On the physical device, all data resides in one unified RAM workspace (`le_proce
 │                        Target MCU RAM Workspace (LE_RAM_WORKSPACE_BYTES)                               │
 ├─────────────────┬───────────┬───────────┬───────────┬───────────┬───────────┬──────────────────────┤
 │ Bit-Packed Arena│ Floats    │ Integers  │ Complex   │ Analog In │ Analog Out│ Stateful Block Image │
-│ (%IN, %OUT, %B) │ (%F)      │ (%I)      │ (%C)      │ (%AIN)    │ (%AOUT)   │ (Timers, PID, DSP)   │
+│ (%IN, %OUT, %B) │ (%F)      │ (%N)      │ (%C)      │ (%AIN)    │ (%AOUT)   │ (Timers, PID, DSP)   │
 └─────────────────┴───────────┴───────────┴───────────┴───────────┴───────────┴──────────────────────┘
 0                 ▲           ▲           ▲           ▲           ▲           ▲
                   floats_off  ints_off    cmplx_off   ain_off     aout_off    state_workspace_base
 ```
 
 - **Bit packing**: Digital inputs, digital outputs, and boolean registers are packed 8-per-byte into the Bit-Packed Arena.
-- **Zero waste for unused types**: If a circuit does not declare any `%C` (complex), `%AOUT` (analog output), or `%I` (integer) registers, their byte offsets are identical and they consume **0 bytes** of MCU RAM.
+- **Zero waste for unused types**: If a circuit does not declare any `%C` (complex), `%AOUT` (analog output), or `%N` (integer) registers, their byte offsets are identical and they consume **0 bytes** of MCU RAM.
 - **Zero heap**: No dynamic allocation (`malloc`) takes place. Stateful structs (timers, counters, DSP filters, P&C relays) are copied verbatim from the preconfigured state image directly into RAM after the register arena. Capacity is validated at compile time (`arena_bytes + state_bytes <= workspace_bytes`).
 
 ### Timing descriptor (10 bytes, `timing_count == 1`)
@@ -888,15 +885,15 @@ To prevent tampering, unauthorized firmware modifications, and unsafe configurat
 
 ### Initial register image descriptor (`RIMG` Chunk Payload)
 
-When a circuit specifies non-zero initial values for registers (`BOOLREGISTER`, `INTREGISTER`, `FLOATREGISTER`, `COMPLEXREGISTER`) or declares initialized `reg` variables inside an `HDL_BLOCK` (or `CODE_BLOCK`), the compiler synthesizes an initial process-image memory image chunk (`'RIMG'`).
+When a circuit specifies non-zero initial values for registers (`BOOLREGISTER`, `INTREGISTER`, `FLOATREGISTER`, `COMPLEXREGISTER`) or declares initialized `reg` variables inside an `HDL_BLOCK`, the compiler synthesizes an initial process-image memory image chunk (`'RIMG'`).
 
 - **Chunk Tag**: `'RIMG'` (`0x474D4952`).
-- **Layout**: Binary memory dump spanning the process image registers (`%B`, `%I`, `%F`, `%C`) and constants, structured according to `le_process_image_regs_len(&header)`.
+- **Layout**: Binary memory dump spanning the process image registers (`%B`, `%N`, `%F`, `%C`) and constants, structured according to `le_process_image_regs_len(&header)`.
 - **Zero Runtime Overhead**: On boot (`le_loader_load` or `le_loader_load_micro`), the VM runtime pre-populates the process image memory directly from this chunk before execution scan 0. This eliminates the need for per-scan `LOAD_F` / `LOAD_I` instructions and allows stateful accumulation to persist seamlessly.
 
 ### Structured HDL blocks (`HDL_BLOCK` synthesis pass)
 
-The compiler includes an integrated hardware-synthesis frontend pass (`CodeBlockExpander`) that processes algorithmic and sequential logic written inside `"HDL_BLOCK"` elements (with `"CODE_BLOCK"` supported as a backward-compatible alias). Before intermediate representation construction and optimization, this pass compiles textual hardware description language (HDL) source code directly into deterministic, cycle-bounded primitive hardware elements (`MUX`, `CLAMP`, logic gates, arithmetic units, and state registers) and synthesized nets.
+The compiler includes an integrated hardware-synthesis frontend pass (`CodeBlockExpander`) that processes algorithmic and sequential logic written inside `"HDL_BLOCK"` elements. Before intermediate representation construction and optimization, this pass compiles textual hardware description language (HDL) source code directly into deterministic, cycle-bounded primitive hardware elements (`MUX`, `CLAMP`, logic gates, arithmetic units, and state registers) and synthesized nets.
 
 Because HDL blocks are lowered entirely during compilation into standard hardware elements, they require **no dedicated runtime virtual machine opcodes** and execute with strictly bounded, cycle-accurate timing.
 
@@ -915,7 +912,7 @@ flowchart TD
     Synthesized --> Pipeline["Optimizer & Bytecode CodeGen"]
 ```
 
-1. **Extraction**: `CodeBlockExpander::expand_code_blocks` extracts the `"code"` property and port declarations from each `HDL_BLOCK` (or `CODE_BLOCK`) element.
+1. **Extraction**: `CodeBlockExpander::expand_code_blocks` extracts the `"code"` property and port declarations from each `HDL_BLOCK` element.
 2. **Lexing & Parsing**: The embedded HDL code is tokenized and parsed into a formal AST hierarchy (`Expr`, `Stmt`, `FunctionDef`).
 3. **Hardware Synthesis**: Statements are lowered into primitive dataflow nets:
    - Arithmetic and logical expressions lower to discrete math blocks (`ADD_F`, `SUB_F`, `MUL_F`, `DIV_F`, `AND`, `OR`, `XOR`, etc.).
@@ -926,7 +923,7 @@ flowchart TD
 
 #### JSON element schema
 
-An HDL block is declared within a circuit's `"elements"` array using `"type": "HDL_BLOCK"` (or `"CODE_BLOCK"`). Inputs and outputs are declared as dynamic port descriptors:
+An HDL block is declared within a circuit's `"elements"` array using `"type": "HDL_BLOCK"`. Inputs and outputs are declared as dynamic port descriptors:
 
 ```json
 {
@@ -945,7 +942,7 @@ An HDL block is declared within a circuit's `"elements"` array using `"type": "H
 ```
 
 - `name` (string): Unique identifier for the element.
-- `type` (string): `"HDL_BLOCK"` (canonical) or `"CODE_BLOCK"`.
+- `type` (string): `"HDL_BLOCK"`.
 - `code` (string): Embedded HDL algorithm string.
 - `inputs` (array of objects): Declares input port identifiers and logical types (`"bool"`, `"int"`, `"float"`, `"complex"`).
 - `outputs` (array of objects): Declares output port identifiers and logical types (`"bool"`, `"int"`, `"float"`, `"complex"`).
@@ -1088,7 +1085,7 @@ automatically.
 ### Declaring aliases in a circuit
 
 Add a top-level `aliases` object mapping a name (1..7 characters) to a register
-target written in the canonical notation (`%B`, `%F`, `%I`, `%C`, `%IN`, `%OUT`,
+target written in the canonical notation (`%B`, `%F`, `%N`, `%C`, `%IN`, `%OUT`,
 `%AIN`):
 
 ```json
