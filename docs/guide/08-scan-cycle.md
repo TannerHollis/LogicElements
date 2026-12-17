@@ -6,6 +6,7 @@ The virtual machine does one thing: it goes through the list of instructions fro
 >
 > - What happens in a scan, and in which order.
 > - Why short signals get lost.
+> - Where each signal is in memory, and how to read its address.
 > - What forcing and pulsing a signal does.
 
 <a id="scan"></a>
@@ -53,11 +54,45 @@ With $T = 10$ ms and an estimated scan of 0.01 ms, the longest reaction is 10.01
 
 ## The process image
 
-All signals are in one block of static memory. When a program loads, the runtime cuts the block to the sizes that the program asks for, as the following figure shows.
+A board doesn't know the names in your circuit file. `START` and `PUMP` stay on your computer, because text would take memory and time. The board only knows places in memory, and the process image is the block that holds them: one place for each signal.
+
+You meet these places in three situations:
+
+- The listing shows them instead of names, such as `%B[2]`. To read it, you need to know what the letters mean.
+- A connected computer uses them to [watch or change a signal](#force).
+- Your [custom nodes](16-custom-nodes.md) get them as arguments.
+
+When a program loads, the runtime cuts the block to the sizes that the program asks for, as the following figure shows.
 
 ![One block of memory, divided into bits for inputs, outputs, and Boolean registers, and numbers for floating-point, integer, complex, and analog values.](figures/08-memory.svg "The process image in memory")
 
-The state of timers and filters follows in the same workspace, and [records of signals](15-communicate.md#records) are at its end. With the default settings, the workspace has 2048 bytes. If a program needs more, the loader refuses it with status -5.
+<a id="regions"></a>
+
+### Regions and addresses
+
+An address is a number of 16 bits. That is enough for every signal, and small enough for three of them to fit into one [instruction](06-compiler.md#instruction). The upper bits say what kind of signal it is, which is called the *region*. The lower bits count within the region. The following table lists the regions.
+
+| Region | Written as | First address | One place holds |
+| --- | --- | --- | --- |
+| Digital inputs | `%IN0` | `0x0000` | One bit |
+| Digital outputs | `%OUT0` | `0x1000` | One bit |
+| Analog inputs | `%AIN0` | `0x2000` | A floating-point number |
+| Analog outputs | `%AOUT0` | `0x3000` | A floating-point number |
+| Boolean registers | `%B0` | `0x4000` | One bit |
+| Integer registers | `%N0` | `0x6000` | A 32-bit integer |
+| Floating-point registers | `%F0` | `0x8000` | A floating-point number |
+| Complex registers | `%C0` | `0xA000` | Two floating-point numbers |
+| Constants | `TRUE`, `0.0f` | `0xC000` | A fixed value, such as 0, 1, or 60 |
+
+For example, `0x8001` is in the region that starts at `0x8000`, and is place 1 there. So it's `%F1`, the second floating-point register.
+
+The first four regions are copies of the pins, and [your circuit says which pin is which](04-circuits-and-elements.md#pins). The registers hold everything in between, such as the result of a comparison. The compiler hands them out, and the number of a register can change when you edit the circuit. Even if you give a register an `address`, the compiler doesn't use it.
+
+> **Tip:** Don't write the number of a register into a program on your computer. Give the signal an [alias](04-circuits-and-elements.md#aliases), and look it up by name.
+
+### Memory
+
+The process image shares its memory with the state of timers and filters. This block is called the *workspace*. [Records of signals](15-communicate.md#records) are at its end. With the default settings, the workspace has 2048 bytes. If a program needs more, the loader refuses it with status -5.
 
 Boolean values take one bit each. An access to an address outside its region stops the scan with status -6.
 
@@ -114,6 +149,7 @@ A 0.05 s pulse on the alias START, at 10 ms per scan: 1 1 1 1 1 0 0 0
 
 - A scan reads the inputs, runs all instructions, and writes the outputs.
 - A signal has to last longer than one period to be seen.
+- The board knows places and not names. The compiler chooses the places of all signals except pins.
 - The worst reaction time is one period plus the time of one scan.
 - A force is a single write. The program can overwrite it in the next scan.
 

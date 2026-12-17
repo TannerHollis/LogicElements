@@ -1,5 +1,6 @@
 """Variables, aliases, and what the compiler refuses."""
 from bench import Bench, compile_circuit, load_circuit
+from le_compiler import LeCompiler
 
 for delay in (0.5, 2.0):
     circuit = load_circuit("pump.json")
@@ -29,25 +30,29 @@ def attempt(what: str, change) -> None:
 def circular(c): c["variables"] = {"A": "B", "B": "A", "TRIP_DELAY_S": 2.0}
 def missing(c): c["variables"]["TRIP_DELAY_S"] = "BASE * 2"
 def ghost_property(c): c["elements"][5]["preset"] = "%NOWHERE% * 1000"
-def double_driver(c): c["elements"][-1]["address"] = "%Q0"
+def double_driver(c): c["elements"][-1]["address"] = "%OUT0"
 def misspelled_net(c): c["nets"][0]["inputs"][0]["name"] = "HIHG"
+def misspelled_port(c): c["nets"][0]["inputs"][0]["port"] = "q"
+def misspelled_property(c): c["elements"][5]["presett"] = c["elements"][5].pop("preset")
 def unknown_type(c): c["elements"][4]["type"] = "CMP_GREATER"
+def two_sources(c): c["nets"].append({"output": {"name": "STOP", "port": "out"}, "inputs": [{"name": "HIGH", "port": "a"}]})
+def wrong_pin(c): c["elements"][0]["address"] = "%OUT0"
 
 
 attempt("Two variables that need each other", circular)
 attempt("A variable that uses an unknown name", missing)
 attempt("A property that uses an unknown name", ghost_property)
-attempt("Two elements that drive %Q0", double_driver)
+attempt("Two elements that drive %OUT0", double_driver)
 attempt("A net to an element that isn't there", misspelled_net)
 attempt("An unknown element type", unknown_type)
+attempt("A net to a port that isn't there", misspelled_port)
+attempt("A property that doesn't exist", misspelled_property)
+attempt("Two nets to one input", two_sources)
+attempt("An output pin for an input", wrong_pin)
 
-print("\nThe address field of a pin")
-for written in ("%I3", "%IN3"):
-    pins = {"elements": [{"name": "A", "type": "DIGITALINPUT", "address": written}, {"name": "B", "type": "DIGITALOUTPUT", "address": "%Q0"}],
-            "nets": [{"output": {"name": "A", "port": "out"}, "inputs": [{"name": "B", "port": "in"}]}]}
-    for pin in range(4):
-        bench = Bench(compile_circuit(pins))
-        bench[f"%IN{pin}"] = True
-        bench.step()
-        if bench["%OUT0"]:
-            print(f"  {written} reads pin {pin}")
+print("\nWithout the net from HIGH to OVERLOAD")
+circuit = load_circuit("pump.json")
+circuit["nets"] = [net for net in circuit["nets"] if net["output"]["name"] != "HIGH"]
+compiler = LeCompiler()
+compiler.compile(circuit)
+print(next(line for line in compiler.disassembly_text.splitlines() if "TON" in line))

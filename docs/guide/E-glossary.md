@@ -53,7 +53,7 @@ The numbers come from a standard list of protection functions. The following one
 | Process image | Table with the values of all signals | [8](08-scan-cycle.md#image) |
 | Program | The compiled circuit, a `.lebin` file | [9](09-program-file.md) |
 | Record | Values of signals from many scans around a trigger | [15](15-communicate.md#records) |
-| Register | Place for a value. In an HDL block, a variable that lasts over scans. | [4](04-circuits-and-elements.md#addresses), [5](05-hdl-blocks.md#registers) |
+| Register | Place for a value. In an HDL block, a variable that lasts over scans. | [8](08-scan-cycle.md#regions), [5](05-hdl-blocks.md#registers) |
 | Restraint current | Sum of the sizes of all currents into a zone | [12](12-protection.md#differential) |
 | Retained | Kept when the power goes off | [14](14-storage-and-swaps.md#retained) |
 | RMS | Root mean square, the effective value of an alternating signal | [11](11-timers-and-control.md#filters) |

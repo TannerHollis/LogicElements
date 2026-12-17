@@ -12,7 +12,7 @@ circuit = {
         {"name": "NOT_B", "type": "NOT"}, {"name": "G1", "type": "AND"}, {"name": "G2", "type": "AND"},
         {"name": "G3", "type": "AND"}, {"name": "G4", "type": "OR"}, {"name": "UNUSED", "type": "XOR"},
         {"name": "PRODUCT", "type": "MUL"}, {"name": "SUM", "type": "ADD"},
-        {"name": "O0", "type": "DIGITALOUTPUT", "address": "%Q0"}, {"name": "O1", "type": "ANALOGOUTPUT", "channel": 0},
+        {"name": "O0", "type": "DIGITALOUTPUT", "address": "%OUT0"}, {"name": "O1", "type": "ANALOGOUTPUT", "channel": 0},
     ],
     "nets": [
         WIRE("B", ("NOT_B", "in"), ("UNUSED", "b")), WIRE("A", ("G1", "a"), ("G2", "a"), ("UNUSED", "a")),

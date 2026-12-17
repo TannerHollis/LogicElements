@@ -107,9 +107,9 @@ fields with the circuit's properties, then appends the raw bytes to the image.
 | `DEADBAND` | `threshold`,`center` |
 | `WASHOUT` | `alpha` |
 | `DERIVATIVE` | `alpha`,`gain` |
-| `ZERO_CROSSING` | `hysteresis`,`sample_rate_hz` |
+| `ZERO_CROSSING` | `hysteresis` |
 | `LUT_1D` | `x[]`, `y[]`, `num_points` |
-| `TOTALIZER` | `time_base_sec`,`scale_factor`,`sample_time_sec`,`max_limit` |
+| `TOTALIZER` | `time_base_sec`,`scale_factor`,`max_limit` |
 | `MIN_MAX_HOLD` | `mode` |
 | `OVERCURRENT_51` | `pickup`,`time_dial`,`curve_type` |
 | `PID` | `kp`,`ki`,`kd`,`out_min`,`out_max` |
@@ -604,7 +604,7 @@ stays stable relative to it instead of rotating with the system frequency.
   - When `self_sync` = true: Output angle is 0-degree referenced (self-synchronized)
 
 ```json
-{ "name": "P1", "type": "PHASOR_1P", "samples_per_cycle": 16, "scan_rate_hz": 2400.0, "self_sync": false }
+{ "name": "P1", "type": "PHASOR_1P", "samples_per_cycle": 16, "self_sync": false }
 ```
 ```
 [0000]  PHASOR_1P      BLK[0]       fn:0x05      -> 2->1 [AIN[0] CMPLX[0] | T_CMPLX[0]]
@@ -634,7 +634,7 @@ self-sync logic, sharing all element properties.
   magnitudes ≈ amplitude and angles ≈ φ_a/φ_b/φ_c.
 
 ```json
-{ "name": "P3", "type": "PHASOR_3P", "samples_per_cycle": 16, "scan_rate_hz": 2400.0, "self_sync": false }
+{ "name": "P3", "type": "PHASOR_3P", "samples_per_cycle": 16, "self_sync": false }
 ```
 ```
 [0000]  PHASOR_3P      BLK[0]       fn:0x10      -> 5->3 [AIN[0] AIN[1] AIN[2] CMPLX[0] AIN[3] | T_CMPLX[0] T_CMPLX[1] T_CMPLX[2]]
@@ -827,9 +827,9 @@ instruction; `modifier` carries the per-kind instance index.
 | `RMS` | `RMS` | `window_size` |
 | `MEDIAN` | `MEDIAN` | `window_size` |
 | `DERIVATIVE` | `DERIVATIVE` | `alpha`, `gain` |
-| `ZERO_CROSSING` | `ZERO_CROSSING` | `hysteresis`, `sample_rate_hz` |
+| `ZERO_CROSSING` | `ZERO_CROSSING` | `hysteresis` |
 | `LUT_1D` | `LUT_1D` | `x`[], `y`[] breakpoints |
-| `TOTALIZER` | `TOTALIZER` | `time_base_sec`, `scale_factor`, `sample_time_sec`, `max_limit` |
+| `TOTALIZER` | `TOTALIZER` | `time_base_sec`, `scale_factor`, `max_limit` |
 | `MIN_MAX_HOLD` | `MIN_MAX_HOLD` | `mode` |
 
 Example disassembly:

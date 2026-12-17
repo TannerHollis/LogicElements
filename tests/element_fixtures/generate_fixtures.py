@@ -122,7 +122,7 @@ add("PID", lambda: standalone("PID", kp=1.0, ki=0.1, kd=0.0, out_min=-100.0, out
 add("OVERCURRENT_51", lambda: standalone("OVERCURRENT_51", pickup=1.0, time_dial=1.0))
 add("RECT2POLAR", lambda: standalone("RECT2POLAR"))
 add("POLAR2RECT", lambda: standalone("POLAR2RECT"))
-add("PHASOR_SHIFT", lambda: standalone("PHASOR_SHIFT", delta_deg=45.0))
+add("PHASOR_SHIFT", lambda: standalone("PHASOR_SHIFT"))
 add("PHASOR_1P", lambda: standalone("PHASOR_1P", samples_per_cycle=16))
 add("PHASOR_3P", lambda: standalone("PHASOR_3P", samples_per_cycle=16))
 add("FREQ_EST", lambda: standalone("FREQ_EST", nominal_freq_hz=60.0, hysteresis=0.05,
@@ -139,7 +139,7 @@ add("SPI", lambda: standalone("SPI", cs_pin=0))
 
 # --- DSP & filters ---
 add("LPF", lambda: standalone("LPF", alpha=0.5))
-add("BIQUAD", lambda: standalone("BIQUAD", filter_type="Lowpass", b0=0.067455,
+add("BIQUAD", lambda: standalone("BIQUAD", b0=0.067455,
     b1=0.134911, b2=0.067455, a1=-1.142981, a2=0.412802))
 add("MOVING_AVG", lambda: standalone("MOVING_AVG", window_size=8))
 add("RATE_LIMITER", lambda: standalone("RATE_LIMITER", rising_rate=10.0, falling_rate=10.0))
@@ -149,10 +149,9 @@ add("PEAK_DETECTOR", lambda: standalone("PEAK_DETECTOR", decay_rate=0.995))
 add("RMS", lambda: standalone("RMS", window_size=16))
 add("MEDIAN", lambda: standalone("MEDIAN", window_size=5))
 add("DERIVATIVE", lambda: standalone("DERIVATIVE", alpha=0.5, gain=1.0))
-add("ZERO_CROSSING", lambda: standalone("ZERO_CROSSING", hysteresis=0.01, sample_rate_hz=1000.0))
+add("ZERO_CROSSING", lambda: standalone("ZERO_CROSSING", hysteresis=0.01))
 add("LUT_1D", lambda: standalone("LUT_1D", x=[0.0, 1.0], y=[0.0, 10.0]))
-add("TOTALIZER", lambda: standalone("TOTALIZER", time_base_sec=1.0, scale_factor=1.0,
-    sample_time_sec=0.01))
+add("TOTALIZER", lambda: standalone("TOTALIZER", time_base_sec=1.0, scale_factor=1.0))
 add("MIN_MAX_HOLD", lambda: standalone("MIN_MAX_HOLD", mode=0))
 
 # --- Tags (send+receive pair resolves to a single MOVE) ---

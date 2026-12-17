@@ -1,0 +1,501 @@
+/**
+ * @file le_circuit_check.cpp
+ * @brief Finds names in a circuit that don't exist, and replaces formulas by their values.
+ *
+ * The later steps read ports and properties by name, and fall back to a default if they don't find
+ * one. So a misspelled name would change what the circuit does, without a message. The table below
+ * lists the names that they know. If you add a port or a property there, add it here too.
+ */
+
+#include "le_compiler_core.h"
+#include "le_element_registry.h"
+
+#include <algorithm>
+#include <cctype>
+#include <cstring>
+#include <set>
+#include <sstream>
+
+namespace LogicElements {
+
+namespace {
+
+/* In a list of inputs, the names of one input are separated by a comma, and inputs by a space. */
+#define LE_IN_A "in,a,in_a,in_0,input_0,input,x,pv"
+#define LE_IN_B "b,in_b,in_1,input_1"
+#define LE_IN_ABC "a,phase_a,ia,in_a,ca b,phase_b,ib,in_b,cb c,phase_c,ic,in_c,cc"
+
+enum class Inputs { Listed, Gate, Differential, Any };
+
+struct ElementNames {
+    const char* types;            /* main names of the types */
+    const char* inputs;
+    const char* outputs;          /* besides the ones in ONE_OUTPUT or ANY_OUTPUT */
+    const char* numbers = "";     /* properties that can be a formula */
+    const char* others = "";      /* properties with text, true or false, or a list */
+    bool one_output = true;
+    Inputs kind = Inputs::Listed;
+};
+
+const char* const ANY_OUTPUT = "out output";
+const char* const ONE_OUTPUT = "out output q o y result value out_0 output_0";
+
+/* Properties that every element may have */
+const char* const COMMON = "name type id address alias rate retentive dataType data_type feedback_state hdl_reg custom_type";
+
+/* Remarks, and the layout of an editor. Names that start with an underscore are also allowed. */
+const char* const REMARKS = "description comment comments label notes note title position pos x y width height rotation color group style";
+
+const ElementNames NAMES[] = {
+    {"DIGITALINPUT", "", "in"},
+    {"DIGITALOUTPUT", "", "", "", "", true, Inputs::Any},
+    {"BOOLREGISTER LE_NODE_DIGITAL", "", "", "", "value", true, Inputs::Any},
+    {"ANALOGINPUT", "", "in raw scaled", "channel raw_min raw_max scale_min scale_max", "mode clamp units"},
+    {"ANALOGOUTPUT", "", "", "channel", "", true, Inputs::Any},
+    {"INTREGISTER FLOATREGISTER", "", "", "value", "", true, Inputs::Any},
+    {"COMPLEXREGISTER", "", "", "value real imag", "", true, Inputs::Any},
+    {"CONSTANT", "", "", "", "value"},
+    {"TAG", "", "", "", "direction tag_name", true, Inputs::Any},
+    {"EVENT_REC_TRIG", "trig,trigger," LE_IN_A, "", "target_level", "trigger_edge"},
+
+    {"AND OR XOR NAND NOR", "", "", "", "", true, Inputs::Gate},
+    {"MOVE MOVE_I MOVE_F MOVE_C NOT NEG NEG_I WORD_NOT ABS SQRT SIN COS TAN ASIN ACOS ATAN EXP LOG LOG10", LE_IN_A, ""},
+    {"ADD SUB MUL DIV MIN MAX ADD_I SUB_I MUL_I DIV_I WORD_AND WORD_OR WORD_XOR CADD CSUB CMUL CDIV", LE_IN_A " " LE_IN_B, ""},
+    {"CMP_EQ CMP_NE CMP_GT CMP_GE CMP_LT CMP_LE", LE_IN_A " " LE_IN_B, ""},
+    {"ATAN2", "a,in_a,in,input,in_0,input_0,y,pv b,in_b,in_1,input_1,x", ""},
+    {"POW", LE_IN_A " b,in_b,in_1,input_1,y", ""},
+    {"FMA FMS", LE_IN_A " " LE_IN_B " c,in_c,in_2,input_2,acc,addend,z", ""},
+    {"MUX", "sel,select,selector,s,in_sel in0,input_0,a,in_a in1,input_1,b,in_b", ""},
+    {"CLAMP", "in,value,a,in_a,x,input min,lo,low,min_val,b,in_b max,hi,high,max_val", ""},
+
+    {"SR RS", "set,s,input_0,in,a reset,r,input_1,b", ""},
+    {"LATCH", "set,s,input_0,in,a reset,r,input_1,b", "", "", "dominant"},
+    {"RTRIG FTRIG", "in,clk,i,a,input,input_0 hist,h,history,b,prev", ""},
+    {"TON TOF TP", "in,i,input,clk,a,input_0 pt,preset_ms,preset,time,b,input_1", "et elapsed elapsed_time val", "preset preset_ms"},
+    {"CTU", "cu,count_up,clk,cnt,in,a,input,input_0 reset,r,rst,load,ld,b,input_1", "qu cv count val current_value", "preset presetvalue"},
+    {"CTD", "cd,count_down,cu,clk,cnt,in,a,input,input_0 reset,load,ld,r,rst,b,input_1", "qd cv count val current_value", "preset presetvalue"},
+    {"CTUD", "cu,count_up,clk,cnt,in,a,input,input_0 cd,count_down,b,input_1", "qu qd cv count val current_value", "preset presetvalue"},
+
+    {"PID", "a,sp,setpoint,in_a,in,input,in_0,input_0 b,pv,measured,in_b,in_1,input_1", "", "kp ki kd out_min out_max"},
+    {"LPF WASHOUT", LE_IN_A " alpha," LE_IN_B, "", "alpha"},
+    {"DERIVATIVE", LE_IN_A " alpha," LE_IN_B, "", "alpha gain"},
+    {"BIQUAD", LE_IN_A, "", "b0 b1 b2 a1 a2"},
+    {"MOVING_AVG RMS MEDIAN", LE_IN_A, "", "window_size"},
+    {"RATE_LIMITER", LE_IN_A, "", "rising_rate falling_rate"},
+    {"DEADBAND", LE_IN_A, "", "threshold center"},
+    {"PEAK_DETECTOR", LE_IN_A, "", "decay_rate"},
+    {"ZERO_CROSSING", "in,a,in_a,input,input_0,x,rate reset,rst,b,in_b,input_1", "freq freq_hz", "hysteresis"},
+    {"LUT_1D", LE_IN_A, "", "num_points", "x y"},
+    {"TOTALIZER", "in,a,in_a,input,input_0,x,rate reset,rst,b,in_b,input_1", "total", "time_base_sec scale_factor max_limit"},
+    {"MIN_MAX_HOLD", "in,a,in_a,input,input_0,x,rate reset,rst,b,in_b,input_1", "", "mode"},
+
+    {"PHASOR_1P", "sample,in,a,x,pv sync,sync_complex,ref,b,sync_phasor freq_hz,freq,freq_measured", "phasor", "samples_per_cycle self_sync"},
+    {"PHASOR_3P", "sample_a,a,in_a,sa,x sample_b,b,in_b,sb sample_c,c,in_c,sc sync,sync_complex,ref,sync_phasor freq_hz,freq,freq_measured",
+     "phasor_a phasor_b phasor_c a b c pa pb pc phase_a phase_b phase_c out_a out_b out_c", "samples_per_cycle self_sync", "", false},
+    {"FREQ_EST", "sample,in,x,a,pv", "freq_hz freq valid lock tracking", "nominal_freq_hz hysteresis min_freq_hz max_freq_hz filter_alpha", "", false},
+    {"SYM_COMP", "a,phase_a,ia,in_a,ca,input_0 b,phase_b,ib,in_b,cb,input_1 c,phase_c,ic,in_c,cc,input_2",
+     "seq_0 seq_1 seq_2 i0 i1 i2 s0 s1 s2 zero positive negative", "", "", false},
+    {"PHASE_COMP", LE_IN_ABC, "a b c pa pb pc phase_a phase_b phase_c ia ib ic out_a out_b out_c", "compensation comp tcomp", "", false},
+    {"DIFF_87", "", "trip", "input_count o87p pickup slp1 irs1 ips1 slp2", "", true, Inputs::Differential},
+    {"DIST_21", "v,voltage,v_c,cplx_v,a,in_a i,current,i_c,cplx_i,b,in_b offset_on,offset_en,offset,oe", "trip",
+     "reach reach_ohms line_angle line_angle_deg offset offset_ohms offset_angle offset_angle_deg prefault_v_threshold prefault_v_duration prefault_duration_ms"},
+    {"OVERCURRENT_51", "a,current,i_c,cplx_i,in,in_a enable,en,on,in_b,b", "trip",
+     "pickup time_dial curve_a curve_b curve_p a_coeff b_coeff p_coeff", "curve_type"},
+
+    {"COMPLEX2POLAR", "in,a,c,complex,in_a", "mag magnitude angle ang", "", "", false},
+    {"COMPLEX2RECT", "in,a,c,complex,in_a", "real re r imag im i", "", "", false},
+    {"RECT2COMPLEX", "real,a,in_a,in,x imag,imaginary,b,in_b,y", ""},
+    {"POLAR2COMPLEX", "mag,magnitude,a,in_a,in angle,ang,b,in_b", ""},
+    {"RECT2POLAR", "a,real,in_a,in b,imag,in_b,imaginary", "mag magnitude angle ang", "", "", false},
+    {"POLAR2RECT", "a,mag,in_a,magnitude,in b,angle,in_b,ang", "real imag", "", "", false},
+    {"PHASOR_SHIFT", "a,real,in_a,in b,imag,in_b delta_rad,delta,angle", "real imag", "", "", false},
+
+    {"I2C", LE_IN_A " " LE_IN_B, "", "addr poll_rate_ms poll_tx_len poll_rx_len data_dest_addr"},
+    {"SPI", LE_IN_A " " LE_IN_B, "", "cs_pin poll_rate_ms poll_len data_dest_addr"},
+};
+
+std::string upper(std::string s) { for (char& c : s) c = (char)std::toupper((unsigned char)c); return s; }
+std::string lower(std::string s) { for (char& c : s) c = (char)std::tolower((unsigned char)c); return s; }
+
+std::string trim(const std::string& s)
+{
+    const size_t b = s.find_first_not_of(" \t\r\n"), e = s.find_last_not_of(" \t\r\n");
+    return b == std::string::npos ? "" : s.substr(b, e - b + 1);
+}
+
+std::vector<std::string> split(const std::string& list, char separator)
+{
+    std::vector<std::string> out;
+    std::istringstream in(list);
+    for (std::string item; std::getline(in, item, separator);) if (!item.empty()) out.push_back(item);
+    return out;
+}
+
+void append(std::vector<std::string>& to, const std::vector<std::string>& from) { to.insert(to.end(), from.begin(), from.end()); }
+bool contains(const std::vector<std::string>& list, const std::string& s) { return std::find(list.begin(), list.end(), s) != list.end(); }
+
+const ElementNames* names_of(const std::string& main_type)
+{
+    for (const auto& n : NAMES) if (contains(split(n.types, ' '), main_type)) return &n;
+    return nullptr;
+}
+
+/** Number of characters to insert, delete, replace, or swap with their neighbor. */
+size_t distance(const std::string& a, const std::string& b)
+{
+    std::vector<std::vector<size_t>> d(a.size() + 1, std::vector<size_t>(b.size() + 1));
+    for (size_t i = 0; i <= a.size(); i++) {
+        for (size_t j = 0; j <= b.size(); j++) {
+            if (i == 0 || j == 0) { d[i][j] = i + j; continue; }
+            d[i][j] = std::min({d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] != b[j - 1])});
+            if (i > 1 && j > 1 && a[i - 1] == b[j - 2] && a[i - 2] == b[j - 1]) d[i][j] = std::min(d[i][j], d[i - 2][j - 2] + 1);
+        }
+    }
+    return d[a.size()][b.size()];
+}
+
+/** "; did you mean 'x'?" for a similar name, or a list of the names that exist. */
+std::string hint(const std::string& wrong, const std::vector<std::string>& names, const std::string& list_title = "",
+                 const std::vector<std::string>& list = {})
+{
+    const std::string* best = nullptr;
+    size_t best_distance = std::min<size_t>(3, (wrong.size() + 1) / 2 + 1);
+    for (const auto& n : names) {
+        const size_t d = distance(lower(wrong), lower(n));
+        if (d < best_distance && d < wrong.size()) { best = &n; best_distance = d; }
+    }
+    if (best) return "; did you mean '" + *best + "'?";
+    if (list_title.empty()) return ".";
+    if (list.empty()) return "; it has none.";
+    std::string s = "; " + list_title + ": ";
+    for (size_t i = 0; i < list.size(); i++) s += (i ? ", " : "") + list[i];
+    return s + ".";
+}
+
+/** Index of the input that a port of a gate or a differential belongs to, or -1. */
+int numbered_input(const std::string& port, bool differential)
+{
+    for (int k = 0; k < 3; k++) {
+        static const char* const GATE[] = {"a,in_a,in_0,input_0,in,input", "b,in_b,in_1,input_1", "c,in_c,in_2,input_2"};
+        static const char* const DIFF[] = {"in,a,input_0,in_0,complex,in_a,i1,i_1,ia", "b,input_1,in_1,in_b,i2,i_2,ib", "c,input_2,in_2"};
+        if (contains(split(differential ? DIFF[k] : GATE[k], ','), port)) return k;
+    }
+    if (port.size() == 1 && port[0] >= 'd' && port[0] <= 'z') return port[0] - 'a';
+    if (!differential && port.size() == 4 && port.rfind("in_", 0) == 0 && port[3] >= 'd' && port[3] <= 'z') return port[3] - 'a';
+    for (const std::string prefix : {"in_", "input_"}) {
+        if (port.rfind(prefix, 0) != 0) continue;
+        const std::string n = port.substr(prefix.size());
+        if (n.empty() || n.size() > 2 || !std::all_of(n.begin(), n.end(), [](unsigned char c) { return std::isdigit(c); })) continue;
+        const int k = std::stoi(n);
+        if (std::to_string(k) == n) return k;
+    }
+    return -1;
+}
+
+/** What an element of the circuit offers to nets and other names. */
+struct Element {
+    std::string type;                 /* as written, for messages */
+    Inputs input_kind = Inputs::Any;
+    int input_count = 32;
+    bool exact_case = false;          /* HDL blocks tell upper case from lower case */
+    bool any_output = false;
+    std::vector<std::string> inputs, shown_inputs;
+    std::map<std::string, std::string> same_input;   /* other name of an input -> its first name */
+    std::map<std::string, std::string> driven_by;    /* input -> element that drives it */
+    std::vector<std::string> outputs, shown_outputs;
+};
+
+/** Adds a pin of an HDL block. An array has one port for each item. */
+void add_block_pin(const JsonValue& pin, bool output, std::vector<std::string>& ports, std::vector<std::string>& shown)
+{
+    const std::string name = pin.get("name").as_string();
+    const std::string type = pin.get("type").as_string();
+    const size_t bracket = type.find('[');
+    if (bracket == std::string::npos) {
+        ports.push_back(name);
+        shown.push_back(name);
+        return;
+    }
+    const int count = std::clamp(std::atoi(type.c_str() + bracket + 1), 0, 4096);
+    for (int k = 0; k < count; k++) {
+        const std::string n = std::to_string(k);
+        ports.push_back(name + "_" + n);
+        if (output) append(ports, {name + "[" + n + "]", name + "." + n});
+    }
+    shown.push_back(name + "_0 to " + name + "_" + std::to_string(count - 1));
+}
+
+} // namespace
+
+bool CompilerCore::check_circuit(JsonValue& circuit_doc, const std::map<std::string, CustomNodeInfo>& custom_nodes, const std::map<std::string, std::string>& pin_names, std::string& out_error)
+{
+    std::vector<std::string> errors;
+    std::map<std::string, Element> by_name;
+
+    auto evaluate_property = [&](JsonValue& v, const std::string& where) {
+        if (v.is_number()) return;
+        if (v.is_bool()) { v = JsonValue(v.as_bool() ? 1.0 : 0.0); return; }
+        if (!v.is_string()) { errors.push_back(where + " needs a number or a formula."); return; }
+        if (trim(v.as_string()).empty()) return;
+        std::string error;
+        const double value = evaluate(v.as_string(), error);
+        if (!error.empty()) errors.push_back(where + ": " + error + ".");
+        else v = JsonValue(value);
+    };
+
+    if (circuit_doc.contains("variables") && !circuit_doc.get("variables").is_object()) {
+        errors.push_back("'variables' has to be an object, such as {\"LIMIT\": 120}.");
+    }
+
+    if (circuit_doc.contains("elements")) {
+        for (JsonValue& el : circuit_doc["elements"].arr_val) {
+            if (!el.is_object()) continue;
+            const std::string name = el.get("name").as_string();
+            const std::string raw_type = el.get("type").as_string();
+            std::string type = upper(trim(raw_type));
+            if (name.empty()) { errors.push_back("An element of the type '" + raw_type + "' has no name."); continue; }
+            const std::string who = "Element '" + name + "'";
+            if (by_name.count(name)) errors.push_back("There is more than one element with the name '" + name + "'.");
+            Element& info = by_name[name];
+            info = Element();
+            info.type = raw_type;
+
+            /* Nodes of the board profile, and calls of a function by its number */
+            const std::string custom_type = el.get("custom_type").as_string(raw_type);
+            const auto custom = custom_nodes.find(custom_type);
+            if (custom != custom_nodes.end()) {
+                info.input_kind = Inputs::Listed;
+                info.inputs = {"in", "a", "b"};
+                for (size_t i = 0; i < custom->second.inputs.size(); i++) {
+                    info.inputs.push_back(lower(custom->second.inputs[i].name));
+                    info.inputs.push_back("input_" + std::to_string(i));
+                    info.same_input["input_" + std::to_string(i)] = lower(custom->second.inputs[i].name);
+                    info.shown_inputs.push_back(custom->second.inputs[i].name);
+                }
+                info.outputs = split(ONE_OUTPUT, ' ');
+                if (!custom->second.outputs.empty()) { /* only the first one can be used */
+                    info.outputs.push_back(lower(custom->second.outputs[0].name));
+                    info.shown_outputs.push_back(custom->second.outputs[0].name);
+                }
+                continue;
+            }
+            if (type == "CUSTOMNODE" || type == "LE_CUSTOM" || type == "LE_NODE_CUSTOM" || type == "LE_OP_EXT_CALL" || type == "EXT_CALL") {
+                if (el.contains("custom_type")) {
+                    errors.push_back(who + ": unknown custom node '" + custom_type + "'. Compile with the board profile that describes it.");
+                }
+                if (el.contains("function_id")) evaluate_property(el["function_id"], who + ", property 'function_id'");
+                info.any_output = true;
+                continue;
+            }
+
+            /* HDL blocks have the ports that they declare. Their code is checked when it is compiled. */
+            if (type == "CODE_BLOCK" || type == "LE_CODE_BLOCK" || type == "CODEBLOCK" || type == "HDL_BLOCK" || type == "LE_HDL_BLOCK" || type == "HDLBLOCK") {
+                info.input_kind = Inputs::Listed;
+                info.exact_case = true;
+                for (const auto& pin : el.get("inputs").as_array()) add_block_pin(pin, false, info.inputs, info.shown_inputs);
+                for (const auto& pin : el.get("outputs").as_array()) add_block_pin(pin, true, info.outputs, info.shown_outputs);
+                std::vector<std::string> known = split("code inputs outputs variables", ' ');
+                append(known, split(COMMON, ' '));
+                append(known, split(REMARKS, ' '));
+                for (const auto& kv : el.as_object()) {
+                    if (kv.first.empty() || kv.first[0] == '_' || contains(known, kv.first)) continue;
+                    errors.push_back(who + " (" + raw_type + ") has no property '" + kv.first + "'" + hint(kv.first, known));
+                }
+                continue;
+            }
+
+            /* Main name of the type */
+            if (type == "TAG_SEND" || type == "TAG_RECEIVE" || type == "LE_TAG_SEND" || type == "LE_TAG_RECEIVE") {
+                if (!el.contains("direction")) el["direction"] = JsonValue(type.find("SEND") != std::string::npos ? "send" : "receive");
+                type = "TAG";
+            } else if (type == "LE_CONSTANT") {
+                type = "CONSTANT";
+            } else if (type == "LE_EVENT_REC_TRIG") {
+                type = "EVENT_REC_TRIG";
+            } else if (type == "PHASOR_1P_SELF_SYNC") {
+                type = "PHASOR_1P";
+                el["self_sync"] = JsonValue(1.0);
+            } else if (const ElementTraits* traits = ElementRegistry::lookup(type)) {
+                type = traits->canonical_type;
+            }
+            const ElementNames* names = names_of(type);
+            if (!names) {
+                std::vector<std::string> known = ElementRegistry::type_names();
+                known.push_back("CONSTANT");
+                known.push_back("EVENT_REC_TRIG");
+                known.push_back("HDL_BLOCK");
+                for (const auto& cn : custom_nodes) known.push_back(cn.first);
+                const std::string h = hint(raw_type, known);
+                errors.push_back(who + ": unknown type '" + raw_type + "'" + h +
+                                 (h == "." ? " A custom node needs the board profile that describes it." : ""));
+                info.any_output = true;
+                continue;
+            }
+            el["type"] = JsonValue(type);
+
+            /* Data type */
+            const char* dt_key = el.contains("dataType") ? "dataType" : "data_type";
+            std::string dt = lower(trim(el.get(dt_key).as_string()));
+            if (!dt.empty()) {
+                if (dt == "boolean") dt = "bool";
+                else if (dt == "real" || dt == "double") dt = "float";
+                else if (dt == "integer" || dt == "int32" || dt == "uint32") dt = "int";
+                if (dt != "bool" && dt != "float" && dt != "int" && dt != "complex") {
+                    errors.push_back(who + ": unknown data type '" + el.get(dt_key).as_string() + "'; use bool, int, float, or complex.");
+                } else if (type == "CONSTANT" && dt == "complex") {
+                    errors.push_back(who + ": a constant can't be complex. Use a COMPLEXREGISTER with 'real' and 'imag'.");
+                } else {
+                    el[dt_key] = JsonValue(dt);
+                }
+            }
+
+            /* Properties */
+            const std::vector<std::string> numbers = split(names->numbers, ' ');
+            std::vector<std::string> own = numbers;
+            append(own, split(names->others, ' '));
+            std::vector<std::string> known = own;
+            append(known, split(COMMON, ' '));
+            append(known, split(REMARKS, ' '));
+            for (auto& kv : el.obj_val) {
+                const std::string& key = kv.first;
+                JsonValue& value = kv.second;
+                const std::string where = who + ", property '" + key + "'";
+                if (key.empty() || key[0] == '_') continue;
+                if (!contains(known, key)) {
+                    errors.push_back(who + " (" + raw_type + ") has no property '" + key + "'" + hint(key, known, "it has", own));
+                } else if (contains(numbers, key)) {
+                    evaluate_property(value, where);
+                } else if (key == "value" && type == "CONSTANT" && (dt == "float" || dt == "int")) {
+                    evaluate_property(value, where);
+                } else if ((key == "value" && contains(own, key)) || key == "clamp" || key == "retentive") {
+                    evaluate_property(value, where);
+                    value = JsonValue(value.as_double() != 0.0);
+                } else if (type == "LUT_1D" && (key == "x" || key == "y")) {
+                    if (!value.is_array()) errors.push_back(where + " needs a list.");
+                    for (size_t i = 0; i < value.arr_val.size(); i++) evaluate_property(value.arr_val[i], where + ", point " + std::to_string(i + 1));
+                }
+            }
+            if (type == "TAG") {
+                const std::string dir = lower(el.get("direction").as_string());
+                if (dir != "send" && dir != "receive" && dir != "recv" && !dir.empty()) {
+                    errors.push_back(who + ": unknown direction '" + el.get("direction").as_string() + "'; use send or receive.");
+                }
+            }
+
+            /* The pin. An address that isn't understood must not lead to another pin. */
+            const bool analog = type == "ANALOGINPUT" || type == "ANALOGOUTPUT";
+            std::string address = trim(el.get("address").as_string());
+            const auto pin_name = pin_names.find(address);
+            if (pin_name != pin_names.end()) {
+                address = pin_name->second;
+                el["address"] = JsonValue(address);
+            }
+            if (!address.empty() && (analog || type == "DIGITALINPUT" || type == "DIGITALOUTPUT")) {
+                const bool input = type == "ANALOGINPUT" || type == "DIGITALINPUT";
+                const uint16_t region = analog ? (input ? LE_REGION_AIN : LE_REGION_AOUT) : (input ? LE_REGION_DIN : LE_REGION_DOUT);
+                uint16_t pin = 0;
+                if (!parse_register_addr(address, &pin) || (pin & LE_ADDR_REGION_MASK) != region) {
+                    const char* example = analog ? (input ? "%AIN0" : "%AOUT0") : (input ? "%IN0" : "%OUT0");
+                    errors.push_back(who + ": '" + address + "' isn't the address of " + (analog ? "an analog " : "a digital ") +
+                                     (input ? "input" : "output") + ". Write it like '" + example + "'.");
+                } else if (analog) {
+                    const int index = pin & LE_ADDR_INDEX_MASK;
+                    if (el.contains("channel") && el.get("channel").is_number() && el.get("channel").as_int() != index) {
+                        errors.push_back(who + ": the address '" + address + "' and the channel " + std::to_string(el.get("channel").as_int()) + " contradict each other.");
+                    }
+                    el["channel"] = JsonValue((double)index);
+                }
+            }
+
+            /* Ports */
+            info.input_kind = names->kind;
+            for (const auto& input : split(names->inputs, ' ')) {
+                const std::vector<std::string> spellings = split(input, ',');
+                append(info.inputs, spellings);
+                for (const auto& s : spellings) info.same_input.emplace(s, spellings[0]);
+                if (spellings[0] == "b" && info.shown_inputs.size() == 1 && info.shown_inputs[0] == "in") info.shown_inputs[0] = "a";
+                info.shown_inputs.push_back(spellings[0]);
+            }
+            if (names->kind == Inputs::Differential) {
+                info.input_count = std::clamp((int)el.get("input_count").as_double(2.0), 2, 30);
+            }
+            info.outputs = split(names->one_output ? ONE_OUTPUT : ANY_OUTPUT, ' ');
+            info.shown_outputs = {"out"};
+            append(info.outputs, split(names->outputs, ' '));
+            append(info.shown_outputs, split(names->outputs, ' '));
+        }
+    }
+
+    std::vector<std::string> element_names;
+    for (const auto& kv : by_name) element_names.push_back(kv.first);
+
+    auto check_input = [&](Element& e, const std::string& name, std::string port, const std::string& source) {
+        const std::string written = port;
+        if (!e.exact_case) port = lower(port);
+        std::string input = e.same_input.count(port) ? e.same_input[port] : port;
+        const std::string start = "Element '" + name + "' (" + e.type + ") has no input '" + written + "'";
+        if (e.input_kind == Inputs::Gate || e.input_kind == Inputs::Differential) {
+            const bool differential = e.input_kind == Inputs::Differential;
+            const int k = numbered_input(port, differential);
+            input = std::to_string(k);
+            if (k < 0) {
+                errors.push_back(start + "; its inputs are: a, b, c, ... or input_0, input_1, ...");
+                return;
+            }
+            if (k >= e.input_count) {
+                errors.push_back(start + "; it has " + std::to_string(e.input_count) + " inputs" + (differential ? ". Set 'input_count' to change that." : "."));
+            }
+        } else if (e.input_kind == Inputs::Listed && !contains(e.inputs, port)) {
+            errors.push_back(start + hint(written, e.inputs, "its inputs are", e.shown_inputs));
+            return;
+        } else if (e.input_kind == Inputs::Any) {
+            if (e.any_output) return;   /* unknown type, already reported */
+            input = "in";
+        }
+        const auto first = e.driven_by.emplace(input, source);
+        if (!first.second && first.first->second != source) {
+            errors.push_back("The input '" + written + "' of the element '" + name + "' has two sources, '" + first.first->second + "' and '" + source + "'.");
+        }
+    };
+
+    for (const JsonValue& net : circuit_doc.get("nets").as_array()) {
+        if (!net.is_object()) continue;
+        const std::string source = net.get("output").get("name").as_string();
+        const std::vector<JsonValue>& inputs = net.get("inputs").as_array();
+        const auto from = by_name.find(source);
+        if (from == by_name.end()) {
+            std::string to = inputs.empty() ? "" : inputs[0].get("name").as_string();
+            errors.push_back((source.empty() ? "A net has no source" : "A net comes from the element '" + source + "', which doesn't exist") +
+                             (to.empty() ? "" : " (it goes to '" + to + "')") + (source.empty() ? "." : hint(source, element_names)));
+        } else if (!from->second.any_output) {
+            const Element& e = from->second;
+            const std::string port = net.get("output").get("port").as_string(e.exact_case ? "" : "out");
+            if (!contains(e.outputs, e.exact_case ? port : lower(port))) {
+                errors.push_back("Element '" + source + "' (" + e.type + ") has no output '" + port + "'" +
+                                 hint(port, e.outputs, "its outputs are", e.shown_outputs));
+            }
+        }
+        const std::string source_port = lower(net.get("output").get("port").as_string("out"));
+        const std::string from_signal = source_port == "out" ? source : source + "." + source_port;
+        for (const JsonValue& input : inputs) {
+            if (!input.is_object()) continue;
+            const std::string target = input.get("name").as_string();
+            const auto to = by_name.find(target);
+            if (to == by_name.end()) {
+                errors.push_back("A net from '" + source + "' goes to the element '" + target + "', which doesn't exist" + hint(target, element_names));
+            } else {
+                check_input(to->second, target, input.get("port").as_string(to->second.exact_case ? "" : "input_0"), from_signal);
+            }
+        }
+    }
+
+    if (errors.empty()) return true;
+    out_error = "Circuit Error: ";
+    if (errors.size() > 1) out_error += std::to_string(errors.size()) + " problems:";
+    const size_t shown = std::min<size_t>(errors.size(), 20);
+    for (size_t i = 0; i < shown; i++) out_error += (errors.size() > 1 ? "\n  " : "") + errors[i];
+    if (errors.size() > shown) out_error += "\n  ... and " + std::to_string(errors.size() - shown) + " more.";
+    return false;
+}
+
+} // namespace LogicElements

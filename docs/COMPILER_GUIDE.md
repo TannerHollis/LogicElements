@@ -276,7 +276,7 @@ The compiler ingests standard circuit JSON containing `name`, optional `board_pr
     { "name": "START_PB", "type": "DIGITALINPUT", "address": "%I0" },
     { "name": "STOP_PB",  "type": "DIGITALINPUT", "address": "%I1" },
     { "name": "RUN_LATCH", "type": "LATCH", "dominant": "Reset Dominant" },
-    { "name": "MOTOR_CONTACTOR", "type": "DIGITALOUTPUT", "address": "%Q0", "safe_state": 0 }
+    { "name": "MOTOR_CONTACTOR", "type": "DIGITALOUTPUT", "address": "%Q0" }
   ],
   "nets": [
     {
@@ -299,8 +299,8 @@ The compiler ingests standard circuit JSON containing `name`, optional `board_pr
 
 | Type Name | Category | Inputs | Outputs | Required properties |
 | :--- | :--- | :--- | :--- | :--- |
-| `DIGITALINPUT` | I/O | None | `out` | `address` (`%IN0..%INn`) or mapped alias |
-| `DIGITALOUTPUT` | I/O | `in` | None | `address` (`%OUT0..%OUTn`) or mapped alias, optional `safe_state` |
+| `DIGITALINPUT` | I/O | None | `out` | `address` (`%IN0..%INn`) or a pin name of the board profile |
+| `DIGITALOUTPUT` | I/O | `in` | None | `address` (`%OUT0..%OUTn`) or a pin name of the board profile |
 | `ANALOGINPUT` | I/O | None | `val` / `out` | `channel`, optional `raw_min`, `raw_max`, `scale_min`, `scale_max` |
 | `BOOLREGISTER` | Storage | `in` | `out` | `address` (`%B0..%Bn`) or mapped alias |
 | `FLOATREGISTER` | Storage | `in` | `out` | `address` (`%F0..%Fn`) or mapped alias, optional `units` |
@@ -433,6 +433,31 @@ reference produces a compile error:
 Variable Error: undefined variable reference: Missing
 Variable Error: circular variable reference: B
 ```
+
+A property or a constant that uses an unknown variable is reported with its place:
+
+```
+Circuit Error: Element 'OVERLOAD', property 'preset': undefined variable reference: NOWHERE.
+```
+
+---
+
+## Name checks
+
+Before anything else, the compiler looks up every name in the circuit (`le_circuit_check.cpp`). It
+refuses the circuit, and lists up to 20 mistakes at once, if it finds one of the following:
+
+- An element without a name, or two elements with the same name.
+- An unknown `type`, `custom_type`, or `dataType`.
+- A property that the type doesn't have.
+- A net from or to an element or port that doesn't exist, including the pins of HDL blocks and custom nodes.
+- An input with two different sources.
+- The `address` of a pin element that isn't a pin of its kind, or that contradicts its `channel`.
+- A formula that can't be worked out.
+
+The properties `description`, `comment`, `comments`, `label`, `notes`, `note`, `title`, the layout
+properties `position`, `pos`, `x`, `y`, `width`, `height`, `rotation`, `color`, `group`, and `style`,
+and every property that starts with an underscore are free for remarks and editors.
 
 Direct scalar expressions, indirect (variable-on-variable) definitions, cycle
 detection, and undefined-variable rejection are all covered by the compiler test
@@ -1177,6 +1202,11 @@ When constructing circuits programmatically or authoring custom tools, declare D
   "name": "AnalogFilterPipeline",
   "elements": [
     {
+      "name": "AIN0",
+      "type": "ANALOGINPUT",
+      "channel": 0
+    },
+    {
       "name": "LPF1",
       "type": "LPF",
       "alpha": 0.2
@@ -1184,7 +1214,6 @@ When constructing circuits programmatically or authoring custom tools, declare D
     {
       "name": "BIQUAD1",
       "type": "BIQUAD",
-      "filter_type": "Lowpass",
       "b0": 0.067455,
       "b1": 0.134911,
       "b2": 0.067455,

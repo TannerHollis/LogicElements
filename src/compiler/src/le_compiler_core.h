@@ -148,13 +148,37 @@ public:
     int build_variables(const JsonValue& circuit_doc);
 
     /**
-     * @brief Evaluates an arithmetic expression containing variable references and numeric constants.
+     * @brief Parses the name of a signal, such as `%IN3`, `%I3`, `%Q0`, `%F2`, or `%B[4]`.
      *
-     * @param[in] expr Expression string to evaluate (e.g. `"%GAIN% * 2.5"`).
-     * @param[in] var_values Map of resolved variable identifiers to double values.
-     * @return Computed double value.
+     * @param[in] in Name of the signal.
+     * @param[out] out Receives the address in the process image.
+     * @return `true` if the region and the number are valid.
      */
-    [[nodiscard]] static double eval_expr(const std::string& expr, const std::map<std::string, double>& var_values);
+    [[nodiscard]] static bool parse_register_addr(const std::string& in, uint16_t* out);
+
+    /**
+     * @brief Evaluates a formula that may use the circuit's variables.
+     *
+     * @param[in] formula Formula, such as `"%GAIN% * 2.5"`.
+     * @param[in,out] error Receives the first problem, such as an undefined variable.
+     * @return The value, or 0 after an error.
+     */
+    double evaluate(const std::string& formula, std::string& error);
+
+    /**
+     * @brief Checks every name in the circuit, and prepares the elements for the following steps.
+     *
+     * Types, elements, ports, and properties that don't exist are errors, like formulas that can't
+     * be evaluated. In a correct circuit, formulas are replaced by their values, and other names
+     * for a type by its main name. Runs before HDL blocks are expanded, so that messages name
+     * what the user has written.
+     *
+     * @param[in,out] circuit_doc Root circuit JSON document.
+     * @param[in] custom_nodes Custom nodes of the board profile.
+     * @param[out] out_error All problems, one per line.
+     * @return `true` if the circuit has no problems.
+     */
+    bool check_circuit(JsonValue& circuit_doc, const std::map<std::string, CustomNodeInfo>& custom_nodes, const std::map<std::string, std::string>& pin_names, std::string& out_error);
 
     /**
      * @brief Parses an optional board profile JSON document and extracts configuration and pin limits.
@@ -300,15 +324,6 @@ public:
         uint32_t record_bytes,
         std::vector<std::string>& out_errors
     );
-
-    /**
-     * @brief Parses a register or pin address, such as "%I0", "AIN2", or "%R[4]".
-     *
-     * @param[in] in Text to parse.
-     * @param[out] out Process image address.
-     * @return True if @p in is an address.
-     */
-    static bool parse_register_addr(const std::string& in, uint16_t* out);
 
 private:
     /* Register Allocator */

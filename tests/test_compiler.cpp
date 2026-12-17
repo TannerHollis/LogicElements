@@ -954,9 +954,9 @@ void test_data_processing_and_dsp_nodes()
             { "name": "AIN1", "type": "ANALOGINPUT", "channel": 0, "mode": "float" },
             { "name": "MED1", "type": "MEDIAN_FILTER", "window_size": 5 },
             { "name": "DERIV1", "type": "DERIVATIVE", "alpha": 0.8, "gain": 10.0 },
-            { "name": "ZC1", "type": "ZERO_CROSSING", "hysteresis": 0.5, "sample_rate": 1000.0 },
-            { "name": "LUT1", "type": "LUT_1D", "points": [ {"x": 0.0, "y": 0.0}, {"x": 100.0, "y": 10.0} ] },
-            { "name": "TOT1", "type": "TOTALIZER", "time_base": 60.0, "scale": 1.0 },
+            { "name": "ZC1", "type": "ZERO_CROSSING", "hysteresis": 0.5 },
+            { "name": "LUT1", "type": "LUT_1D", "num_points": 2, "x": [0.0, 100.0], "y": [0.0, 10.0] },
+            { "name": "TOT1", "type": "TOTALIZER", "time_base_sec": 60.0, "scale_factor": 1.0 },
             { "name": "MM1", "type": "MIN_MAX_HOLD", "mode": 0 },
             { "name": "R1", "type": "FLOATREGISTER" },
             { "name": "R2", "type": "FLOATREGISTER" },
@@ -2220,8 +2220,7 @@ void test_json_error_paths()
     TEST_ASSERT(!(rc2 == 0 && r2.success), "non-object root rejected");
     le_compile_result_free(&r2);
 
-    // Unknown element types are tolerated (lenient contract): the element is
-    // compiled away to zero instructions instead of failing the build.
+    // Unknown element types are rejected by name.
     const char* unknown = R"({
         "name": "Bad",
         "elements": [ { "name": "X1", "type": "NO_SUCH_ELEMENT" } ],
@@ -2229,21 +2228,14 @@ void test_json_error_paths()
     })";
     le_compile_result_t r3;
     int rc3 = le_compile_json(unknown, nullptr, &r3);
-    TEST_ASSERT(rc3 == 0 && r3.success, "unknown element type compiles (lenient)");
-    if (rc3 == 0 && r3.success) {
-        le_vm_t vm;
-        le_vm_init(&vm);
-        TEST_ASSERT(le_loader_load(&vm, r3.binary_data, r3.binary_size) == LE_OK, "unknown-type binary loads");
-        TEST_ASSERT(vm.instruction_count == 0, "unknown-type element emits zero instructions");
-    }
+    TEST_ASSERT(!(rc3 == 0 && r3.success), "unknown element type rejected");
+    TEST_ASSERT(r3.error_message && std::strstr(r3.error_message, "NO_SUCH_ELEMENT"), "the message names the type");
     le_compile_result_free(&r3);
 }
 
 void test_net_error_paths()
 {
-    // Nets to nonexistent source elements are tolerated (lenient wiring): the
-    // unresolved consumer falls back to its idle default (false/0) instead of a
-    // hard compile error. Lock in that contract.
+    // A net from an element that doesn't exist is rejected by name.
     const char* dangling = R"({
         "name": "Dangling",
         "elements": [ { "name": "IN1", "type": "DIGITALINPUT", "address": "%IN0" },
@@ -2253,15 +2245,8 @@ void test_net_error_paths()
     })";
     le_compile_result_t r1;
     int rc1 = le_compile_json(dangling, nullptr, &r1);
-    TEST_ASSERT(rc1 == 0 && r1.success, "dangling net source compiles (lenient wiring)");
-    if (rc1 == 0 && r1.success) {
-        le_vm_t vm;
-        le_vm_init(&vm);
-        TEST_ASSERT(le_loader_load(&vm, r1.binary_data, r1.binary_size) == LE_OK, "dangling-net binary loads");
-        le_vm_step(&vm, 0);
-        TEST_ASSERT(!le_process_image_get_bool(&vm.image, LE_ADDR_MAKE_DOUT(0)),
-                    "unresolved gate source defaults to false");
-    }
+    TEST_ASSERT(!(rc1 == 0 && r1.success), "dangling net source rejected");
+    TEST_ASSERT(r1.error_message && std::strstr(r1.error_message, "GHOST"), "the message names the source");
     le_compile_result_free(&r1);
 
     // An unknown tag sender is surfaced as a warning, not a hard error.
@@ -2397,7 +2382,7 @@ void test_binary_header_fields()
     TEST_ASSERT(h.version == LE_BIN_VERSION, "version field equals LE_BIN_VERSION");
     TEST_ASSERT(h.timing_count == 1, "compiler always emits the 8-byte timing descriptor");
     TEST_ASSERT(h.digital_in_count == 1, "digital in count header field");
-    TEST_ASSERT(h.digital_out_count == 1, "digital out count header field");
+    TEST_ASSERT(h.digital_out_count == 2, "digital out count header field");
     TEST_ASSERT(h.bool_reg_count == 1, "bool reg count header field");
     TEST_ASSERT(h.float_reg_count == 1, "float reg count header field");
     TEST_ASSERT(h.int_reg_count == 1, "int reg count header field");
@@ -3575,9 +3560,9 @@ void test_multi_rate_compilation_and_execution()
             { "name": "AND1", "type": "AND" },
             { "name": "OUT1", "type": "DIGITALOUTPUT", "address": "%Q0" },
             { "name": "AIN1", "type": "ANALOGINPUT", "address": "%AIN0" },
-            { "name": "LPF1", "type": "LPF", "cutoff_hz": 10.0 },
+            { "name": "LPF1", "type": "LPF", "alpha": 0.1 },
             { "name": "OUT_F0", "type": "FLOATREGISTER", "address": "%F0" },
-            { "name": "TOT1", "type": "TOTALIZER", "scale": 1.0 },
+            { "name": "TOT1", "type": "TOTALIZER", "scale_factor": 1.0 },
             { "name": "OUT_F1", "type": "FLOATREGISTER", "address": "%F1" }
         ],
         "nets": [
@@ -6128,10 +6113,10 @@ void test_compiler_adversarial_stress_and_edge_cases()
                         {"name": "out_b", "type": "int"}
                     ]
                 },
-                {"name": "OUT_D0", "type": "DOUT", "bit": 0},
-                {"name": "OUT_OV", "type": "DOUT", "bit": 1},
-                {"name": "OUT_H",  "type": "DOUT", "bit": 2},
-                {"name": "OUT_B",  "type": "DOUT", "bit": 3}
+                {"name": "OUT_D0", "type": "DIGITALOUTPUT", "address": "%Q0"},
+                {"name": "OUT_OV", "type": "DIGITALOUTPUT", "address": "%Q1"},
+                {"name": "OUT_H",  "type": "DIGITALOUTPUT", "address": "%Q2"},
+                {"name": "OUT_B",  "type": "DIGITALOUTPUT", "address": "%Q3"}
             ],
             "nets": [
                 {"output": {"name": "CB", "port": "out_d0"}, "inputs": [{"name": "OUT_D0", "port": "in"}]},
@@ -6204,7 +6189,7 @@ void test_compiler_adversarial_stress_and_edge_cases()
                     "code": ";;; int x = 10; ;;; { ; ; } int y = 20; ;;; out = x + y;",
                     "outputs": [{"name": "out", "type": "int"}]
                 },
-                {"name": "OUT", "type": "DOUT", "bit": 0}
+                {"name": "OUT", "type": "DIGITALOUTPUT", "address": "%Q0"}
             ],
             "nets": [
                 {"output": {"name": "CB", "port": "out"}, "inputs": [{"name": "OUT", "port": "in"}]}
@@ -6227,7 +6212,7 @@ void test_compiler_adversarial_stress_and_edge_cases()
                     "code": "float a = +5.0; complex c1 = complex(1.0, 2.0); complex c2 = -c1; complex c3 = c1 + complex(3.0, 4.0); bool eq = (c1 == complex(1.0, 2.0)); bool ne = (c1 != c2); out_eq = eq && ne;",
                     "outputs": [{"name": "out_eq", "type": "bool"}]
                 },
-                {"name": "OUT", "type": "DOUT", "bit": 0}
+                {"name": "OUT", "type": "DIGITALOUTPUT", "address": "%Q0"}
             ],
             "nets": [
                 {"output": {"name": "CB", "port": "out_eq"}, "inputs": [{"name": "OUT", "port": "in"}]}
@@ -6673,6 +6658,226 @@ void test_swap_keeps_value_from_outside()
     TEST_ASSERT(near_to(le_pi_get_aout(&vm.image, 0), 70.0f), "another initial value is a new setting");
 }
 
+/* Compiles a circuit that has RUN_PINS, and returns the error message, or "" if it compiles. */
+static std::string compile_error(const std::string& elements, const std::vector<std::string>& nets,
+                                 const std::string& variables = "{}", const std::string& board = "")
+{
+    std::string json = "{\"name\":\"Err\",\"variables\":" + variables + ",\"elements\":[" + RUN_PINS + elements + "],\"nets\":[";
+    for (size_t i = 0; i < nets.size(); i++) json += (i ? "," : "") + nets[i];
+    json += "]}";
+    le_compiler_options_t opt = le_compiler_options_init(LE_OPT_FULL);
+    le_compile_result_t res;
+    int rc = le_compile_json_ex(json.c_str(), board.empty() ? nullptr : board.c_str(), &opt, &res);
+    std::string msg = (rc == 0 && res.success == 1) ? "" : (res.error_message ? res.error_message : "no message");
+    le_compile_result_free(&res);
+    return msg;
+}
+
+static void expect_error(const std::string& msg, const std::vector<std::string>& parts, const char* what)
+{
+    TEST_ASSERT(!msg.empty(), what << " is an error");
+    for (const auto& p : parts) TEST_ASSERT(msg.find(p) != std::string::npos, what << ": no '" << p << "' in: " << msg);
+}
+
+void test_unknown_names_are_errors()
+{
+    const std::string ton = "{\"name\":\"T\",\"type\":\"TON\",\"preset\":500}";
+    const std::vector<std::string> ok = {wire("D0", "out", "T", "in"), wire("T", "out", "Q0", "in")};
+    TEST_ASSERT(compile_error(ton, ok).empty(), "the correct circuit compiles: " << compile_error(ton, ok));
+
+    expect_error(compile_error(ton, {wire("D9", "out", "T", "in"), ok[1]}), {"'D9'"}, "unknown source");
+    expect_error(compile_error(ton, {wire("D0", "out", "TT", "in"), ok[1]}), {"'TT'"}, "unknown target");
+    expect_error(compile_error(ton, {wire("D0", "out", "T", "inn"), ok[1]}), {"'T'", "'inn'", "did you mean 'in'"}, "unknown input port");
+    expect_error(compile_error(ton, {ok[0], wire("T", "elapsd", "Q0", "in")}), {"'T'", "'elapsd'", "did you mean 'elapsed'"}, "unknown output port");
+    expect_error(compile_error("{\"name\":\"T\",\"type\":\"TOM\",\"preset\":500}", ok), {"'T'", "'TOM'", "did you mean"}, "unknown type");
+    expect_error(compile_error("{\"name\":\"T\",\"type\":\"TON\",\"prest\":500}", ok), {"'T'", "'prest'", "did you mean 'preset'"}, "unknown property");
+    expect_error(compile_error("{\"name\":\"T\",\"type\":\"TON\",\"preset\":\"%DELAY%\"}", ok), {"'T'", "'preset'", "DELAY"}, "unknown variable");
+    expect_error(compile_error("{\"name\":\"T\",\"type\":\"TON\",\"preset\":\"DELAY * 1000\"}", ok), {"'T'", "'preset'", "DELAY"}, "unknown bare variable");
+    expect_error(compile_error(ton + "," + ton, ok), {"'T'", "more than one"}, "two elements with one name");
+    expect_error(compile_error("{\"type\":\"TON\",\"preset\":500}", {}), {"no name"}, "element without a name");
+    expect_error(compile_error("{\"name\":\"K\",\"type\":\"CONSTANT\",\"dataType\":\"flaot\",\"value\":2}", {}), {"'K'", "'flaot'"}, "unknown data type");
+
+    /* An input that the element would not read */
+    expect_error(compile_error("{\"name\":\"N\",\"type\":\"NOT\"}", {wire("D0", "out", "N", "b")}), {"'N'", "'b'"}, "second input of a NOT");
+    const std::string ph = "{\"name\":\"P\",\"type\":\"RECT2COMPLEX\"},";
+    expect_error(compile_error(ph + "{\"name\":\"DF\",\"type\":\"DIFF_87\"}", {wire("P", "out", "DF", "c")}), {"'DF'", "input_count"}, "third input of a differential");
+    TEST_ASSERT(compile_error(ph + "{\"name\":\"DF\",\"type\":\"DIFF_87\",\"input_count\":3}", {wire("P", "out", "DF", "c")}).empty(), "with input_count 3 it exists");
+    expect_error(compile_error("{\"name\":\"L\",\"type\":\"SR\"}", {wire("L", "q_not", "Q0", "in")}), {"'L'", "'q_not'"}, "inverted output that doesn't exist");
+
+    expect_error(compile_error(ton, {ok[0], wire("D1", "out", "T", "in"), ok[1]}), {"'T'", "two sources", "'D0'", "'D1'"}, "two nets to one input");
+    expect_error(compile_error("{\"name\":\"A\",\"type\":\"ADD\"}", {wire("X0", "out", "A", "a"), wire("X1", "out", "A", "in")}), {"'A'", "two sources"}, "two names of one input");
+    expect_error(compile_error("", {wire("D0", "out", "Q0", "in"), wire("D1", "out", "Q0", "a")}), {"'Q0'", "two sources"}, "two nets to one output pin");
+
+    TEST_ASSERT(compile_error(ton, {ok[0], ok[0], ok[1]}).empty(), "the same net twice is harmless");
+    const std::string unknown_gate = compile_error("{\"name\":\"A\",\"type\":\"ADDD\"}", {wire("X0", "out", "A", "a"), wire("X1", "out", "A", "b")});
+    TEST_ASSERT(unknown_gate.find("two sources") == std::string::npos, "an unknown type causes one error: " << unknown_gate);
+
+    const std::string list_error = compile_error("", {}, "[{\"A\":1}]");
+    expect_error(list_error, {"variables", "object"}, "a list of variables");
+
+    /* All mistakes come at once */
+    expect_error(compile_error("{\"name\":\"T\",\"type\":\"TON\",\"prest\":500}", {wire("D9", "out", "T", "inn"), ok[1]}), {"'prest'", "'D9'", "'inn'"}, "several mistakes");
+
+    /* Remarks and the layout of an editor are no mistakes */
+    const std::string notes = "{\"name\":\"T\",\"type\":\"TON\",\"preset\":500,\"description\":\"d\",\"comment\":\"c\",\"x\":1,\"y\":2,\"_tool\":{\"a\":1}}";
+    TEST_ASSERT(compile_error(notes, ok).empty(), "remarks are allowed: " << compile_error(notes, ok));
+}
+
+void test_unknown_names_of_blocks_and_custom_nodes()
+{
+    const std::string hdl = "{\"name\":\"B\",\"type\":\"HDL_BLOCK\",\"inputs\":[{\"name\":\"u\",\"type\":\"float\"}],"
+                            "\"outputs\":[{\"name\":\"v\",\"type\":\"float\"}],\"code\":\"v = u * 2.0;\"}";
+    const std::vector<std::string> ok = {wire("X0", "out", "B", "u"), wire("B", "v", "Y0", "in")};
+    TEST_ASSERT(compile_error(hdl, ok).empty(), "the block compiles: " << compile_error(hdl, ok));
+    expect_error(compile_error(hdl, {wire("X0", "out", "B", "uu"), ok[1]}), {"'B'", "'uu'"}, "unknown input of a block");
+    expect_error(compile_error(hdl, {ok[0], wire("B", "w", "Y0", "in")}), {"'B'", "'w'"}, "unknown output of a block");
+
+    const std::string board = "{\"custom_nodes\":[{\"type\":\"MY_NODE\",\"function_id\":130,"
+                              "\"inputs\":[{\"name\":\"speed\",\"type\":\"float\"}],\"outputs\":[{\"name\":\"level\",\"type\":\"float\"}]}]}";
+    const std::string node = "{\"name\":\"C\",\"type\":\"MY_NODE\"}";
+    TEST_ASSERT(compile_error(node, {wire("X0", "out", "C", "speed"), wire("C", "level", "Y0", "in")}, "{}", board).empty(),
+                "the custom node compiles: " << compile_error(node, {wire("X0", "out", "C", "speed"), wire("C", "level", "Y0", "in")}, "{}", board));
+    expect_error(compile_error(node, {wire("X0", "out", "C", "sped")}, "{}", board), {"'C'", "'sped'", "did you mean 'speed'"}, "unknown input of a custom node");
+    expect_error(compile_error(node, {}), {"'MY_NODE'", "board profile"}, "custom node without its profile");
+}
+
+static float preset_of(const std::string& property, const std::string& variables)
+{
+    std::string json = "{\"name\":\"P\",\"variables\":" + variables + ",\"elements\":[" + RUN_PINS +
+                       "{\"name\":\"T\",\"type\":\"TON\"," + property + "}],\"nets\":[" + wire("D0", "out", "T", "in") + "," + wire("T", "out", "Q0", "in") + "]}";
+    le_compile_result_t res;
+    le_compiler_options_t opt = le_compiler_options_init(LE_OPT_FULL);
+    float ms = -1.0f;
+    if (le_compile_json_ex(json.c_str(), nullptr, &opt, &res) == 0 && res.success == 1) {
+        static le_vm_t vm;
+        le_vm_init(&vm);
+        if (le_loader_load(&vm, res.binary_data, res.binary_size) == LE_OK)
+            ms = (float)((le_timer_state_t*)le_rt_state(LE_BLK_TIMER, 0))->preset_ms;
+    } else std::cerr << "    " << (res.error_message ? res.error_message : "") << "\n";
+    le_compile_result_free(&res);
+    return ms;
+}
+
+/* %AOUT0 after one scan with 3.0 at %AIN0 */
+static float value_of(const std::string& elements, const std::vector<std::string>& nets, const std::string& variables, int level)
+{
+    std::string json = "{\"name\":\"V\",\"variables\":" + variables + ",\"elements\":[" + RUN_PINS + elements + "],\"nets\":[";
+    for (size_t i = 0; i < nets.size(); i++) json += (i ? "," : "") + nets[i];
+    json += "]}";
+    le_compile_result_t res;
+    le_compiler_options_t opt = le_compiler_options_init(static_cast<le_opt_level_t>(level));
+    float v = -999.0f;
+    if (le_compile_json_ex(json.c_str(), nullptr, &opt, &res) == 0 && res.success == 1) {
+        static le_vm_t vm;
+        le_vm_init(&vm);
+        le_loader_load(&vm, res.binary_data, res.binary_size);
+        le_vm_start(&vm);
+        set_ain(vm, 0, 3.0f);
+        uint32_t t = 0;
+        run_scans(vm, t, 1);
+        v = le_pi_get_aout(&vm.image, 0);
+    } else std::cerr << "    " << (res.error_message ? res.error_message : "") << "\n";
+    le_compile_result_free(&res);
+    return v;
+}
+
+void test_formulas_in_every_property()
+{
+    const std::string vars = "{\"DELAY\":2.5,\"SMALL\":0.00001,\"BIG\":\"%DELAY% * 1e10\",\"ON\":true}";
+    TEST_ASSERT(preset_of("\"preset_ms\":\"%DELAY% * 1000\"", vars) == 2500.0f, "formula in preset_ms");
+    TEST_ASSERT(preset_of("\"preset_ms\":\"%DELAY%\"", "{\"DELAY\":750}") == 750.0f, "variable in preset_ms");
+    TEST_ASSERT(preset_of("\"preset\":\"DELAY * 1000\"", vars) == 2500.0f, "variable without percent signs");
+    TEST_ASSERT(preset_of("\"preset\":\"%SMALL% * 1e8\"", vars) == 1000.0f, "a small variable keeps its exponent");
+    TEST_ASSERT(preset_of("\"preset\":\"1e3 * 2\"", vars) == 2000.0f, "exponent in a number");
+    TEST_ASSERT(preset_of("\"preset\":\"%BIG% / 1e7\"", vars) == 2500.0f, "a formula that uses another");
+    TEST_ASSERT(preset_of("\"preset\":\"max(100, -%DELAY% + 2 ^ 1)\"", vars) == -1.0f, "an unknown operator is an error");
+
+    for (int level = 0; level <= 3; level++) {
+        const std::vector<std::string> sum = {wire("X0", "out", "A", "a"), wire("K", "out", "A", "b"), wire("A", "out", "Y0", "in")};
+        const std::string add = ",{\"name\":\"A\",\"type\":\"ADD\"}";
+        TEST_ASSERT(near_to(value_of("{\"name\":\"K\",\"type\":\"CONSTANT\",\"dataType\":\"float\",\"value\":\"%DELAY% * 2\"}" + add, sum, vars, level), 8.0f), "float constant, level " << level);
+        TEST_ASSERT(near_to(value_of("{\"name\":\"K\",\"type\":\"FLOATREGISTER\",\"value\":\"%DELAY% * 2\"}" + add, sum, vars, level), 8.0f), "initial value of a register, level " << level);
+        const std::vector<std::string> sel = {wire("X0", "out", "M", "in1"), wire("X1", "out", "M", "in0"), wire("K", "out", "M", "sel"), wire("M", "out", "Y0", "in")};
+        const std::string mux = ",{\"name\":\"M\",\"type\":\"MUX\",\"dataType\":\"float\"}";
+        for (const char* k : {"\"dataType\":\"bool\",\"value\":\"%ON%\"", "\"dataType\":\"Boolean\",\"value\":true", "\"dataType\":\"bool\",\"value\":\"%DELAY% - 1\""})
+            TEST_ASSERT(near_to(value_of(std::string("{\"name\":\"K\",\"type\":\"CONSTANT\",") + k + "}" + mux, sel, vars, level), 3.0f), "constant " << k << ", level " << level);
+        TEST_ASSERT(near_to(value_of("{\"name\":\"L\",\"type\":\"LUT_1D\",\"num_points\":2,\"x\":[0,\"%DELAY% * 4\"],\"y\":[0,\"DELAY * 40\"]}",
+                                     {wire("X0", "out", "L", "in"), wire("L", "out", "Y0", "in")}, vars, level), 30.0f), "points of a curve, level " << level);
+        /* Types that were in the table, but did nothing */
+        TEST_ASSERT(near_to(value_of("{\"name\":\"A\",\"type\":\"MUL_F\"}", {wire("X0", "out", "A", "a"), wire("X0", "out", "A", "b"), wire("A", "out", "Y0", "in")}, vars, level), 9.0f), "MUL_F, level " << level);
+    }
+    const std::vector<std::string> none;
+    expect_error(compile_error("{\"name\":\"T\",\"type\":\"TON\",\"preset\":\"5 s\"}", none), {"'preset'"}, "a unit in a formula");
+    expect_error(compile_error("{\"name\":\"T\",\"type\":\"TON\",\"preset\":\"(1 + 2\"}", none), {"'preset'"}, "a missing bracket");
+    expect_error(compile_error("{\"name\":\"T\",\"type\":\"TON\",\"preset\":\"sinus(1)\"}", none), {"'preset'", "sinus"}, "an unknown function");
+    expect_error(compile_error("{\"name\":\"T\",\"type\":\"TON\",\"preset\":\"1 / %Z%\"}", none, "{\"Z\":0}"), {"'preset'", "zero"}, "a division by zero");
+    expect_error(compile_error("{\"name\":\"T\",\"type\":\"TON\",\"preset\":[5]}", none), {"'preset'"}, "a list for a number");
+}
+
+void test_self_sync_and_pid_ports()
+{
+    for (const char* v : {"true", "1"}) {
+        std::vector<uint8_t> b = build_circuit(std::string(RUN_PINS) + "{\"name\":\"P\",\"type\":\"PHASOR_1P\",\"self_sync\":" + v + "},{\"name\":\"M\",\"type\":\"COMPLEX2POLAR\"}",
+                                               {wire("X0", "out", "P", "sample"), wire("P", "phasor", "M", "in"), wire("M", "mag", "Y0", "in")});
+        static le_vm_t vm;
+        le_vm_init(&vm);
+        TEST_ASSERT(!b.empty() && le_loader_load(&vm, b.data(), b.size()) == LE_OK, "load");
+        TEST_ASSERT(((le_phasor_state_t*)le_rt_state(LE_BLK_PHASOR, 0))->self_sync, "self_sync: " << v);
+    }
+    /* kp = 2, setpoint 3, measured value 0 */
+    for (const char* sp : {"a", "sp"}) {
+        std::string pv = (std::string(sp) == "a") ? "b" : "pv";
+        float v = value_of("{\"name\":\"R\",\"type\":\"PID\",\"kp\":2}", {wire("X0", "out", "R", sp), wire("X1", "out", "R", pv), wire("R", "out", "Y0", "in")}, "{}", 2);
+        TEST_ASSERT(near_to(v, 6.0f), "PID with the port " << sp << " gives " << v);
+    }
+}
+
+void test_pin_addresses()
+{
+    /* Each spelling leads to its own pin. Before, '%IN3' was the next free one. */
+    auto pin_of = [](const std::string& type, const std::string& address, const std::string& out_address) {
+        std::vector<uint8_t> b = build_circuit("{\"name\":\"A\",\"type\":\"" + type + "\",\"address\":\"" + address + "\"},{\"name\":\"B\",\"type\":\"DIGITALOUTPUT\",\"address\":\"" + out_address + "\"}",
+                                               {wire("A", "out", "B", "in")});
+        static le_vm_t vm;
+        for (int in = 0; in < 6; in++) {
+            le_vm_init(&vm);
+            if (b.empty() || le_loader_load(&vm, b.data(), b.size()) != LE_OK) return -1;
+            le_vm_start(&vm);
+            uint32_t t = 0;
+            set_din(vm, in, true);
+            run_scans(vm, t, 1);
+            for (int out = 0; out < 6; out++) if (get_dout(vm, out)) return in * 10 + out;
+        }
+        return -2;
+    };
+    for (const char* in : {"%I3", "%IN3", "IN3", "%DIN3", "%IN[3]", "%i3"})
+        for (const char* out : {"%Q4", "%OUT4", "%DOUT4"}) TEST_ASSERT(pin_of("DIGITALINPUT", in, out) == 34, in << " to " << out << " gives " << pin_of("DIGITALINPUT", in, out));
+
+    expect_error(compile_error("{\"name\":\"A\",\"type\":\"DIGITALINPUT\",\"address\":\"%Q3\"}", {}), {"'A'", "'%Q3'", "%IN0"}, "output address for an input");
+    expect_error(compile_error("{\"name\":\"A\",\"type\":\"DIGITALINPUT\",\"address\":\"PIN3\"}", {}), {"'A'", "'PIN3'"}, "unknown address");
+    expect_error(compile_error("{\"name\":\"A\",\"type\":\"ANALOGINPUT\",\"address\":\"%AIN3\",\"channel\":2}", {}), {"'A'", "contradict"}, "address and channel that differ");
+
+    /* A name from the board profile */
+    const char* board = R"({"name":"B","pin_map":{"inputs":{"%IN5":{"alias":"ESTOP"}}}})";
+    const char* named = R"({"name":"N","elements":[{"name":"A","type":"DIGITALINPUT","address":"ESTOP"}],"nets":[],"aliases":{"X":"A"}})";
+    const char* plain = R"({"name":"N","elements":[{"name":"A","type":"DIGITALINPUT","address":"%IN5"}],"nets":[],"aliases":{"X":"A"}})";
+    le_compile_result_t r1, r2;
+    TEST_ASSERT(le_compile_json(named, board, &r1) == 0 && le_compile_json(plain, board, &r2) == 0, "both compile: " << r1.error_message);
+    TEST_ASSERT(r1.binary_size == r2.binary_size && std::memcmp(r1.binary_data, r2.binary_data, r1.binary_size) == 0, "the name leads to the pin of the profile");
+    le_compile_result_free(&r1);
+    le_compile_result_free(&r2);
+
+    std::vector<uint8_t> b = build_circuit("{\"name\":\"A\",\"type\":\"ANALOGINPUT\",\"address\":\"%AIN2\",\"mode\":\"raw\"},{\"name\":\"B\",\"type\":\"ANALOGOUTPUT\",\"address\":\"%AOUT1\"}", {wire("A", "out", "B", "in")});
+    static le_vm_t vm;
+    le_vm_init(&vm);
+    TEST_ASSERT(!b.empty() && le_loader_load(&vm, b.data(), b.size()) == LE_OK, "load");
+    le_vm_start(&vm);
+    uint32_t t = 0;
+    set_ain(vm, 2, 7.0f);
+    run_scans(vm, t, 1);
+    TEST_ASSERT(near_to(le_pi_get_aout(&vm.image, 1), 7.0f), "an analog input can have an address");
+}
+
 void test_swap_keeps_latch()
 {
     std::string el = std::string(RUN_PINS) + "{\"name\":\"L\",\"type\":\"SR\"}";
@@ -6942,6 +7147,11 @@ int main()
     RUN_TEST(test_swap_uses_new_settings);
     RUN_TEST(test_swap_constant_takes_place_of_working_register);
     RUN_TEST(test_swap_keeps_latch);
+    RUN_TEST(test_unknown_names_are_errors);
+    RUN_TEST(test_unknown_names_of_blocks_and_custom_nodes);
+    RUN_TEST(test_formulas_in_every_property);
+    RUN_TEST(test_self_sync_and_pid_ports);
+    RUN_TEST(test_pin_addresses);
     RUN_TEST(test_swap_carries_filters_and_relays);
     RUN_TEST(test_swap_keeps_value_from_outside);
     RUN_TEST(test_reset_starts_program_over);

@@ -298,7 +298,7 @@ The loaded `.lebin` circuit designates required retentive registers, SER depth, 
 
 ```
 circuit.json + board.json
-  1. Parse & validate elements/nets, map %IN/%OUT/%AIN/%AOUT/%B/%I/%F/%C pins & aliases
+  1. Parse JSON, look up every name & evaluate formulas (le_circuit_check.cpp, le_formula.cpp), map %IN/%OUT/%AIN/%AOUT/%B/%I/%F/%C pins & aliases
   2. Structured HDL block expansion (HDLBlockExpander: lowers HDL_BLOCK / CODE_BLOCK into MUX/clamp/logic/regs)
   3. Build Intermediate Representation (IR graph & tags)
   4. Multi-pass optimizer (fixed-point passes: constant folding, boolean simplification,
