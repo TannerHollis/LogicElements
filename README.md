@@ -1,7 +1,5 @@
 <div align="center">
 
-<img src="docs/images/logo.svg" alt="" width="120">
-
 # LogicElements
 
 **Draw the logic. Compile it. Change what a microcontroller does without touching its firmware.**
@@ -14,7 +12,7 @@ A compiler and a small C runtime for control logic, from pump interlocks to prot
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/circuit-dark.svg">
-  <img src="docs/images/circuit-light.svg" alt="The circuit of a pump with a start button, a stop button, and an overload timer. Next to it are the eight instructions that it compiles to, and a run in which the overload stops the pump.">
+  <img src="docs/images/circuit-light.svg" alt="Function block diagram of a pump. The current is compared with a limit of 120 A. After a 2 s timer, it stops the pump and turns on the lamp. START and STOP are the buttons.">
 </picture>
 
 </div>
@@ -22,6 +20,19 @@ A compiler and a small C runtime for control logic, from pump interlocks to prot
 ## The circuit is data
 
 Describe gates, timers, and relays in a JSON file. The compiler turns them into a program of a few hundred bytes, and the runtime on the microcontroller runs it at a fixed rate. To change the logic, upload a new program. The firmware stays as it is.
+
+The pump at the top takes eight instructions:
+
+```text
+SCALE_F   %AIN[0]  SCL[0]   ->  %F[1]
+CMP_GT    %F[1]    %F[0]    ->  %B[2]
+TON       %B[2]             ->  %B[2]
+SR        %B[2]    %IN[0]   ->  %B[1]
+OR        %IN[1]   %B[2]    ->  %B[2]
+MOVE      %B[1]             ->  %OUT[1]
+RS        %IN[0]   %B[2]    ->  %B[0]
+MOVE      %B[0]             ->  %OUT[0]
+```
 
 ## From interlocks to relays
 
@@ -33,7 +44,7 @@ Describe gates, timers, and relays in a JSON file. The compiler turns them into 
         <img src="docs/images/curve-light.svg" alt="Trip times of the runtime on the curve of an inverse-time overcurrent relay.">
       </picture>
       <br><b>Time overcurrent</b><br>
-      IEC and IEEE curves. Each dot is a trip time of the real runtime.
+      IEC and IEEE curves. The line is the formula, and each cross is a trip time of the real runtime.
     </td>
     <td width="50%" valign="top">
       <picture>
