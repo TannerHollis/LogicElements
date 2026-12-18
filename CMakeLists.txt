@@ -229,3 +229,18 @@ if(UNIX AND NOT APPLE)
 endif()
 add_test(NAME ElementAssemblyTests
          COMMAND test_element_assembly ${CMAKE_CURRENT_SOURCE_DIR}/tests/element_fixtures)
+
+# Committing an upload on boards without RAM for their slots: the runtime is built again in
+# each low-memory mode, with one flash sector per slot.
+foreach(LE_LOW_RAM_MODE SINGLE_CACHE ZERO_RAM)
+    string(TOLOWER ${LE_LOW_RAM_MODE} LE_LOW_RAM_NAME)
+    add_executable(test_storage_commit_${LE_LOW_RAM_NAME} tests/test_storage_commit.c ${LOGIC_ELEMENTS_SOURCES})
+    target_compile_definitions(test_storage_commit_${LE_LOW_RAM_NAME} PRIVATE
+        LE_STORAGE_PARTITION_MODE=LE_STORAGE_PARTITION_${LE_LOW_RAM_MODE}
+        LE_SLOT_SIZE_BYTES=4096
+        LE_STORAGE_SECTOR_SIZE=4096)
+    if(UNIX AND NOT APPLE)
+        target_link_libraries(test_storage_commit_${LE_LOW_RAM_NAME} PRIVATE m)
+    endif()
+    add_test(NAME StorageCommit_${LE_LOW_RAM_MODE} COMMAND test_storage_commit_${LE_LOW_RAM_NAME})
+endforeach()
