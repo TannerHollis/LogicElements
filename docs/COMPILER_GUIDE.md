@@ -548,7 +548,7 @@ Target board profiles define physical microcontroller limits and configuration:
 
 ## C API reference
 
-Header: [`src/compiler/include/le_compiler.h`](file:///c:/Users/tanne/OneDrive/Documents/GitHub/LogicElements/src/compiler/include/le_compiler.h)
+Header: [`src/compiler/include/le_compiler.h`](../src/compiler/include/le_compiler.h)
 
 ### `le_compile_json_ex`
 

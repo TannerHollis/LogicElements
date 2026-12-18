@@ -108,7 +108,7 @@ LogicElements turns any microcontroller into a field-programmable PLC where:
 
 ## The `le_hal_t` interface
 
-Defined in [`src/runtime/include/le_hal.h`](file:///c:/Users/tanne/OneDrive/Documents/GitHub/LogicElements/src/runtime/include/le_hal.h), the HAL connects LogicElements to physical hardware via function pointers.
+Defined in [`src/runtime/include/le_hal.h`](../src/runtime/include/le_hal.h), the HAL connects LogicElements to physical hardware via function pointers.
 
 For boards supporting UART upload and custom extensions, the following structure members interface with your platform:
 
@@ -326,7 +326,7 @@ Operational NVRAM persists:
 
 ### Circuit-Driven Dynamic NVRAM Allocation
 
-LogicElements defines the total physical NVRAM pool capacity via `LE_NVRAM_TOTAL_BYTES` (default 16 KB) in `include/le_board_config.h` and [`le_nvram.h`](file:///c:/Users/tanne/OneDrive/Documents/GitHub/LogicElements/src/runtime/include/le_nvram.h).
+LogicElements defines the total physical NVRAM pool capacity via `LE_NVRAM_TOTAL_BYTES` (default 16 KB) in `include/le_board_config.h` and [`le_nvram.h`](../src/runtime/include/le_nvram.h).
 
 Rather than hardcoding static partition offsets at compile time, the loaded `.lebin` circuit designates its required retentive registers, SER history depth, and oscillography event records. The runtime validates that the circuit's total requirements fit within `LE_NVRAM_TOTAL_BYTES`, dynamically calculates region offsets, and writes them into the 64-byte NVRAM manifest (`le_nvram_manifest_t`) at offset `0x0000`:
 

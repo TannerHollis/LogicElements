@@ -165,7 +165,7 @@ int main(void)
 
 ## 3. Centralized Configuration (`le_board_config.h` & `le_config.h`)
 
-All default compile-time limits, memory pools, core topologies, and feature flags are centralized in [`src/runtime/include/le_config.h`](file:///c:/Users/tanne/OneDrive/Documents/GitHub/LogicElements/src/runtime/include/le_config.h).
+All default compile-time limits, memory pools, core topologies, and feature flags are centralized in [`src/runtime/include/le_config.h`](../src/runtime/include/le_config.h).
 
 Each target board overrides these defaults by providing its own `include/le_board_config.h`:
 1. Passing compiler `-D` flags in CMake / Makefile.

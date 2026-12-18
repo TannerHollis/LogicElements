@@ -212,7 +212,7 @@ calls the board HAL `ext_call`:
 
 ### State block X-Macro architecture (`le_blocks.def`)
 
-All stateful runtime blocks (timers, counters, DSP filters, protection elements) are declared in a centralized X-Macro table: [`src/runtime/include/le_blocks.def`](file:///c:/Users/tanne/OneDrive/Documents/GitHub/LogicElements/src/runtime/include/le_blocks.def).
+All stateful runtime blocks (timers, counters, DSP filters, protection elements) are declared in a centralized X-Macro table: [`src/runtime/include/le_blocks.def`](../src/runtime/include/le_blocks.def).
 
 ```c
 LE_BLOCK_DEF(id, val, name, struct_type, feature_gate)
