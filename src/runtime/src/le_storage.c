@@ -5,6 +5,7 @@
 
 #include "le_storage.h"
 #include "le_loader.h"
+#include "le_process_image.h"
 #include <string.h>
 
 static bool storage_erase_flash_sector(const le_hal_t* hal, const le_storage_sector_t* sec)
@@ -54,6 +55,83 @@ static bool storage_write_to_flash(const le_hal_t* hal, const le_storage_sector_
     }
     return true;
 }
+
+#if LE_PHYSICAL_SLOT_COUNT <= 1
+/** IEEE 802.3 CRC32 that can be fed in pieces: start with 0xFFFFFFFF, end with ~crc. Same as le_crc32(). */
+static uint32_t storage_crc32_update(uint32_t crc, const uint8_t* data, size_t len)
+{
+    for (size_t i = 0; i < len; i++) {
+        crc ^= data[i];
+        for (int j = 0; j < 8; j++) {
+            crc = (crc & 1u) ? ((crc >> 1) ^ 0xEDB88320U) : (crc >> 1);
+        }
+    }
+    return crc;
+}
+
+/**
+ * Checks a container in flash as le_loader_validate() checks one in RAM, reading it in small pieces:
+ * the container header and its CRC, the bounds and the payload CRC of every chunk, and what the
+ * program header asks of the board. A board without RAM for a whole slot can then refuse a broken
+ * upload before it erases anything.
+ *
+ * @param[out] out_total The size of the container, to copy.
+ */
+static le_status_t storage_validate_in_flash(const le_hal_t* hal, const le_storage_sector_t* sec, size_t* out_total)
+{
+    le_container_header_t cont;
+    if (!hal->storage_read(sec, 0, (uint8_t*)&cont, sizeof(cont))) return LE_ERR_STORAGE;
+    if (cont.magic != LE_BIN_MAGIC) return LE_ERR_INVALID_MAGIC;
+    if (cont.version != LE_CONTAINER_VERSION) return LE_ERR_INVALID_VERSION;
+    if (cont.total_size < sizeof(cont) || cont.total_size > LE_SLOT_SIZE_BYTES) return LE_ERR_OUT_OF_BOUNDS;
+    le_container_header_t zeroed = cont;
+    zeroed.header_crc32 = 0;
+    if (le_crc32((const uint8_t*)&zeroed, sizeof(zeroed)) != cont.header_crc32) return LE_ERR_CRC_MISMATCH;
+
+    bool have_head = false;
+    le_header_t head;
+    size_t off = sizeof(cont);
+    for (uint16_t i = 0; i < cont.chunk_count; i++) {
+        le_chunk_header_t chk;
+        if (off + sizeof(chk) > (size_t)cont.total_size) return LE_ERR_OUT_OF_BOUNDS;
+        if (!hal->storage_read(sec, (uint32_t)off, (uint8_t*)&chk, sizeof(chk))) return LE_ERR_STORAGE;
+        off += sizeof(chk);
+        if (off + (size_t)chk.length > (size_t)cont.total_size) return LE_ERR_OUT_OF_BOUNDS;
+
+        uint32_t crc = 0xFFFFFFFFu;
+        uint8_t piece[64];
+        for (size_t done = 0; done < chk.length;) {
+            size_t n = chk.length - done < sizeof(piece) ? chk.length - done : sizeof(piece);
+            if (!hal->storage_read(sec, (uint32_t)(off + done), piece, n)) return LE_ERR_STORAGE;
+            crc = storage_crc32_update(crc, piece, n);
+            done += n;
+        }
+        if ((chk.length == 0 ? 0u : ~crc) != chk.crc32) return LE_ERR_CRC_MISMATCH; /* le_crc32 of nothing is 0 */
+
+        if (chk.tag == LE_CHUNK_TAG_HEAD) {
+            if (chk.length < sizeof(head)) return LE_ERR_INVALID_HEADER;
+            if (!hal->storage_read(sec, (uint32_t)off, (uint8_t*)&head, sizeof(head))) return LE_ERR_STORAGE;
+            have_head = true;
+        }
+        off += chk.length;
+    }
+    if (!have_head) return LE_ERR_INVALID_HEADER;
+
+    if (head.digital_in_count > LE_MAX_DIGITAL_IN ||
+        head.digital_out_count > LE_MAX_DIGITAL_OUT ||
+#if LE_ENABLE_ANALOG
+        head.analog_in_count > LE_MAX_ANALOG_IN ||
+        head.analog_out_count > LE_MAX_ANALOG_OUT ||
+#endif
+        (uint32_t)le_process_image_regs_len(&head) + (uint32_t)head.state_img_len > (uint32_t)LE_RAM_WORKSPACE_BYTES)
+    {
+        return LE_ERR_CAPACITY;
+    }
+
+    *out_total = cont.total_size;
+    return LE_OK;
+}
+#endif
 
 void le_storage_init(le_storage_t* storage, const le_hal_t* hal)
 {
@@ -240,27 +318,19 @@ le_status_t le_storage_commit_upload(le_storage_t* storage, uint8_t target_slot,
         const le_storage_sector_t* phantom_sec = le_storage_get_sector(phantom);
         const le_storage_sector_t* target_sec  = le_storage_get_sector(target_slot);
 
-        uint8_t buf[256];
-        if (!storage->hal->storage_read(phantom_sec, 0, buf, sizeof(buf))) {
-            return LE_ERR_STORAGE;
+        /* The whole staged image is checked before the target is erased: a broken or truncated
+         * transfer fails here, and the program in the target slot stays as it was. */
+        size_t to_copy = 0;
+        le_status_t status = storage_validate_in_flash(storage->hal, phantom_sec, &to_copy);
+        if (status != LE_OK) {
+            return status;
         }
-        uint32_t magic = *(const uint32_t*)buf;
-        size_t program_total = expected_size;
-
-        if (magic == LE_BIN_MAGIC) {
-            const le_container_header_t* cont = (const le_container_header_t*)buf;
-            if (cont->version != LE_CONTAINER_VERSION) {
-                return LE_ERR_INVALID_VERSION;
-            }
-            if (program_total == 0) program_total = cont->total_size;
-        } else {
-            return LE_ERR_INVALID_MAGIC;
+        if (expected_size > 0 && expected_size < to_copy) {
+            return LE_ERR_OUT_OF_BOUNDS; /* fewer bytes arrived than the container says it has */
         }
 
         uint8_t copy_buf[256];
         size_t copied = 0;
-        size_t to_copy = (program_total > 0 && program_total <= LE_SLOT_SIZE_BYTES) ?
-                         program_total : LE_SLOT_SIZE_BYTES;
 
         if (!storage_erase_flash_sector(storage->hal, target_sec)) {
             return LE_ERR_STORAGE;
@@ -275,6 +345,12 @@ le_status_t le_storage_commit_upload(le_storage_t* storage, uint8_t target_slot,
                 return LE_ERR_STORAGE;
             }
             copied += chunk;
+        }
+
+        /* And the copy is checked too, in case the flash didn't take it */
+        size_t written = 0;
+        if (storage_validate_in_flash(storage->hal, target_sec, &written) != LE_OK || written != to_copy) {
+            return LE_ERR_STORAGE;
         }
 #if LE_PHYSICAL_SLOT_COUNT == 1
         if (target_slot == storage->active_slot && storage->hal->storage_read) {
