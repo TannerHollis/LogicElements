@@ -134,7 +134,7 @@ The following table provides the typical Flash (ROM) and static RAM footprint fo
 | **Complex Numbers & Phasors** | `LE_ENABLE_COMPLEX` | ~2.4 KB | 0 B | Complex registers (`%C`), rectangular $\leftrightarrow$ polar conversions (`RECT2POLAR`, `POLAR2RECT`, `RECT2COMPLEX`, `POLAR2COMPLEX`), complex arithmetic (`CADD`, `CSUB`, `CMUL`, `CDIV`). |
 | **DSP & Real-Time Filtering** | `LE_ENABLE_DSP` | ~4.5 KB | 0 B *(workspace)* | Lowpass filters (`LPF`), biquad IIR filters (`BIQUAD`), moving average (`MOVING_AVG`), rate limiter (`RATE_LIMITER`), deadband (`DEADBAND`), washout filter (`WASHOUT`), peak detector (`PEAK_DETECTOR`), true RMS (`RMS`), median filter (`MEDIAN`), derivative (`DERIVATIVE`), zero-crossing detector (`ZERO_CROSSING`), 1D lookup table (`LUT_1D`), totalizer (`TOTALIZER`), min/max hold (`MIN_MAX_HOLD`), PID controller (`PID`). |
 | **Protective Relay Elements** | `LE_ENABLE_PROTECTION` | ~6.2 KB | 0 B *(workspace)* | ANSI 51 Time-Overcurrent (`OVERCURRENT_51`), ANSI 87 Differential (`DIFF_87`), ANSI 21 Distance Impedance (`DIST_21`), ANSI 87T Phase Angle Transformer Compensation (`PHASE_COMP`), Phasor DFT Extraction (`PHASOR_1P`, `PHASOR_3P`), Symmetrical Components (`SYM_COMP`), Frequency Tracking (`FREQ_EST`, ANSI 81). |
-| **Program Storage Manager** | *(Standard loader)* | ~1.6 KB | 0 B *(XIP)* / $(N+1)\times S$ *(RAM)* | Multi-slot flash/EEPROM manager, atomic staging with hidden phantom slot, sector pre-erase, page programming, and CRC32 verification. |
+| **Program Storage Manager** | *(Standard loader)* | ~1.6 KB | 0 B *(XIP)* / $(N+1)\times S$ *(RAM)* | Multi-slot flash/EEPROM manager, staging in a hidden phantom slot, checked before the target is erased, sector pre-erase, page programming, and CRC32 verification. |
 | **Operational NVRAM & Journal** | `LE_NVRAM_BACKEND` | ~2.2 KB | ~80 B | Retentive register persistence, Sequence of Events (SER) log, Transient Disturbance Recorder (oscillography), circular sector wear-leveling journal. |
 | **Serial Comms Protocol** | *(Optional comms)* | ~2.8 KB | ~320 B | Framed packet transport (`le_comms.c`), CCITT CRC-16 validation, live program streaming, process-image telemetry streaming, force/override I/O. |
 | **Interactive Terminal CLI** | *(Optional CLI)* | ~3.1 KB | ~128 B | ASCII debug shell (`help`, `status`, `caps`, `image`, `set`, `pulse`, `slot`, `start`, `stop`, `reset`, `timing`). Stripped in production. |
@@ -281,7 +281,7 @@ slices, and config, then autostarts if flagged. For deeply resource-constrained 
 without dynamic memory or crypto overhead.
 
 `le_storage` manages **multi-slot** flash/EEPROM partitions and slot
-activation with a hidden **phantom slot** for atomic, CRC32-verified uploads,
+activation with a hidden **phantom slot** for CRC32-verified uploads,
 allowing several independent programs to be stored and switched live.
 
 `le_nvram` provides persistent storage for:

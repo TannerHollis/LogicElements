@@ -28,7 +28,7 @@ With Visual Studio, the results are in `build/Release`. The following table list
 | `le` | The command-line tool with all its [subcommands](B-commands.md) |
 | `le_compile` | The same compiler as a small separate tool |
 | `le_sim` | A minimal simulator |
-| `test_c_runtime`, `test_compiler`, `test_host_comms`, `test_event_recorder`, `test_safe_outputs`, `test_element_assembly` | The tests |
+| `test_c_runtime`, `test_compiler`, `test_host_comms`, `test_event_recorder`, `test_safe_outputs`, `test_element_assembly`, `test_storage_commit_single_cache`, `test_storage_commit_zero_ram` | The tests |
 
 For firmware, you don't need CMake. Add the files in `src/runtime/src`, the folder `src/runtime/include`, and your [port](13-port-a-board.md) to the project of your board.
 
@@ -42,7 +42,7 @@ After the build, run all tests with the following command:
 ctest --test-dir build -C Release --output-on-failure
 ```
 
-The six suites cover the following:
+The eight suites cover the following:
 
 | Suite | Checks | What it covers |
 | --- | ---: | --- |
@@ -52,6 +52,7 @@ The six suites cover the following:
 | `EventRecorderTests` | 2424 | Recording signals, from the circuit to the rows that the computer reads |
 | `SafeOutputsTests` | 82 | The safe values of outputs, after a stop, a failed scan, a load, and a swap |
 | `ElementAssemblyTests` | 83 | One circuit for each element, and the instruction that it has to give |
+| `StorageCommit_SINGLE_CACHE`, `StorageCommit_ZERO_RAM` | 15 each | Broken uploads on boards that keep their slots in flash only: the slot keeps its program |
 
 All of them passed on Windows when this chapter was written. [Test coverage](../TEST_COVERAGE.md) has more detail, with slightly older numbers. The tests run on a computer with a simulated board. None of them tests a port, a real clock, or real flash memory.
 
