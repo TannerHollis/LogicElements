@@ -2,7 +2,7 @@
 
 Each `<SPEC>.json` in `tests/element_fixtures/` is a **minimal, canonical LogicElements
 circuit** whose nominal element is derived from the filename. The test suite
-[`tests/test_element_assembly.c`](file:///c:/Users/tanne/OneDrive/Documents/GitHub/LogicElements/tests/test_element_assembly.c) compiles every fixture through the C compiler API
+[`tests/test_element_assembly.c`](../tests/test_element_assembly.c) compiles every fixture through the C compiler API
 at `-O0` (the 1:1 schematic-to-bytecode mapping), parses the emitted
 disassembly, and asserts that the *exactly expected* opcode mnemonic appears —
 and that no-op elements emit zero instructions.

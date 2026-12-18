@@ -43,6 +43,7 @@ The following problems come from reading the code, and weren't tried:
 - The AVR port has no driver for the I2C bus. Its profile says so, and the compiler refuses the element `I2C` for it. With the Arduino libraries, it has none for SPI either, and the element reports a failure.
 - The STM32 port keeps programs in memory only, and reading the ADC and the serial port isn't written yet.
 - The settings in `ports/template` use names that the runtime doesn't define.
+- If the power goes off while a board writes an upload to a slot, the slot is left empty or damaged. A second copy of each slot would prevent this, at the cost of flash. See [Slots](14-storage-and-swaps.md).
 
 <a id="design"></a>
 

@@ -165,7 +165,7 @@ int main(void)
 
 ## 3. Centralized Configuration (`le_board_config.h` & `le_config.h`)
 
-All default compile-time limits, memory pools, core topologies, and feature flags are centralized in [`src/runtime/include/le_config.h`](file:///c:/Users/tanne/OneDrive/Documents/GitHub/LogicElements/src/runtime/include/le_config.h).
+All default compile-time limits, memory pools, core topologies, and feature flags are centralized in [`src/runtime/include/le_config.h`](../src/runtime/include/le_config.h).
 
 Each target board overrides these defaults by providing its own `include/le_board_config.h`:
 1. Passing compiler `-D` flags in CMake / Makefile.
@@ -391,7 +391,7 @@ LogicElements stores compiled `.lebin` programs in non-volatile flash partitions
 ### The Phantom Staging Slot Rule
 To prevent network drops or bad serial transmissions from bricking a live controller, the storage manager requires:
 $$\text{Physical Flash Slots Reserved} = \text{LE\_MAX\_CONFIG\_SLOTS} + 1$$
-The extra partition at index `LE_SLOT_PHANTOM` (`0xFF` / `LE_MAX_CONFIG_SLOTS`) is the **phantom scratch slot**. Incoming programs stream into the phantom slot first. Only when the full program is received and passes full IEEE 802.3 CRC32 verification is it atomically committed to the target user slot.
+The extra partition at index `LE_SLOT_PHANTOM` (`0xFF` / `LE_MAX_CONFIG_SLOTS`) is the **phantom scratch slot**. Incoming programs stream into the phantom slot first. Only when the full program is received and passes full IEEE 802.3 CRC32 verification is it copied to the target user slot. In the `ZERO_RAM` and `SINGLE_CACHE` modes, the check reads the phantom from flash in small pieces, before the target sector is erased. The copy itself isn't atomic: a power loss between the erase and the end of the write leaves the target slot empty or damaged, and the loader then refuses it.
 
 ### Declarative Sector Descriptors (`le_board_config.c`)
 Rather than forcing board implementers to write manual slot offset math and sector erase boundary detection inside their HAL drivers, the layout is defined declaratively in `src/le_board_config.c`:

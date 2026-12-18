@@ -16,7 +16,9 @@ Flash memory is divided into *slots*, three by default. One of them is active. T
 
 An upload first goes to a hidden slot. When it's complete, the board checks it like any [program file](09-program-file.md#checks), and only then copies it to the slot that you asked for. So a broken connection can't destroy a program that works. The board refuses uploads to the active slot.
 
-> **Note:** This depends on enough memory for the hidden copy. Boards with a single buffer in memory, or none, check only the first bytes of the file before they store it. The full check then happens when the program is loaded.
+Boards with a single buffer in memory, or none, keep the hidden copy in flash. They check it there, a few bytes at a time, before they erase the slot.
+
+> **Caution:** If the power goes off while the board writes the program to the slot, the slot is left empty or damaged. The board then refuses to start it, and after a restart it runs the built-in program instead of a damaged slot 0. Upload again to repair the slot.
 
 After a restart, `le_storage_autostart_or_demo` loads slot 0, or a built-in program if the slot is empty or damaged.
 

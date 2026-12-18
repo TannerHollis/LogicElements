@@ -24,7 +24,7 @@ LogicElements provides a low-overhead binary framing protocol:
 | `0x83` | `LE_CMD_CUSTOM_NODES_DATA` | Custom node JSON definitions payload response |
 | `0x10` | `LE_CMD_PROG_BEGIN` | Announces `.lebin` size + target slot; opens a phantom-staged upload |
 | `0x11` | `LE_CMD_PROG_CHUNK` | Streams a 32–128 byte chunk into the phantom slot |
-| `0x12` | `LE_CMD_PROG_END` | Full CRC32-validates the phantom, atomically commits it to the target slot |
+| `0x12` | `LE_CMD_PROG_END` | Full CRC32-validates the phantom, then copies it to the target slot |
 | `0x15` | `LE_CMD_SELECT_SLOT` | Activate a stored config slot into the VM — payload `[slot:u8]` |
 | `0x20` | `LE_CMD_GET_IMAGE` | Requests snapshot of `%IN`, `%OUT`, `%B` for live UI watch window |
 | `0x30` | `LE_CMD_CONTROL` | START (1), STOP (2), RESET (3) execution |
