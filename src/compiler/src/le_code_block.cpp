@@ -494,6 +494,7 @@ public:
         }
 
         TypeKind tk = in_then.kind;
+        if (tk == TypeKind::Int && in_else.kind == TypeKind::Float) tk = TypeKind::Float;
         std::string dt_str = "float";
         if (tk == TypeKind::Bool) dt_str = "bool";
         else if (tk == TypeKind::Int) dt_str = "int";

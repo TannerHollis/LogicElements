@@ -6835,6 +6835,7 @@ void test_hdl_complex_with_numbers()
         {"x = b ? 5.0 : p;", 5, 0}, {"x = b ? p : f;", 3, 4}, {"if (!b) { x = p; } else { x = 7.0; }", 7, 0},
         {"x = complex(1.0, 2.0);", 1, 2}, {"x = 5.0;", 5, 0}, {"x = f;", 2, 0}, {"complex q = 5.0; x = q * p;", 15, 20},
         {"reg complex q = 1.0; x = q; q = 2.0;", 2, 0}, {"complex q[2]; q[0] = p; q[1] = f; x = q[0] * q[1];", 6, 8},
+        {"float m = b ? 0.5 : 1; float k = !b ? 1 : 0.5; x = complex(m, k);", 0.5f, 0.5f},
         {"complex twice(complex a) { return 2.0 * a; } x = twice(p);", 6, 8}, {"complex same(complex a) { return a; } x = same(f);", 2, 0}};
     for (const auto& test : cases) {
         std::vector<uint8_t> b = build_circuit(complex_block(test.code), nets);
