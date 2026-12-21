@@ -99,7 +99,7 @@ If the element belongs into LogicElements itself, go through these steps:
 
 ## Change this guide
 
-The guide is in `docs/guide`, with one Markdown file per chapter. The [README of the guide](README.md) describes how to write, draw the figures, and build the PDF. If you change something that an example prints, run the script in `examples` again, and copy the new output into the chapter.
+The guide is in `docs/guide`, with one Markdown file per chapter. The [README of the guide](README.md) describes how to write, draw the figures, and build the PDF and the website. If you change something that an example prints, run the script in `examples` again, and copy the new output into the chapter.
 
 ## What to remember
 
