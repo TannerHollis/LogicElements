@@ -165,6 +165,24 @@ static void le_vm_release_safe_outputs(le_vm_t* vm)
 #endif
 }
 
+/** @brief Milliseconds for the timers. The microseconds start over every 71.6 minutes. Dividing them by
+ *  1000 would then let the time jump, and every timer that runs would end at once. */
+static uint32_t le_vm_clock_ms(le_vm_t* vm, uint32_t now_us)
+{
+    const uint32_t elapsed = now_us - vm->clock_us;
+    if (vm->clock_started && elapsed < 0x80000000UL) {
+        const uint32_t rest = elapsed % 1000u + vm->clock_rest_us;
+        vm->clock_ms += elapsed / 1000u + rest / 1000u;
+        vm->clock_rest_us = (uint16_t)(rest % 1000u);
+    } else { /* the first step, or the clock of the host went back */
+        vm->clock_ms = now_us / 1000u;
+        vm->clock_rest_us = (uint16_t)(now_us % 1000u);
+        vm->clock_started = 1;
+    }
+    vm->clock_us = now_us;
+    return vm->clock_ms;
+}
+
 le_status_t le_vm_step_us(le_vm_t* vm, uint32_t now_us)
 {
     if (!vm) return LE_ERR_NULL_PTR;
@@ -186,7 +204,7 @@ le_status_t le_vm_step_us(le_vm_t* vm, uint32_t now_us)
         if (!granted) vm->last_scan_us = now_us;
     }
 
-    uint32_t now_ms = now_us / 1000u;
+    const uint32_t now_ms = le_vm_clock_ms(vm, now_us);
     uint32_t t0 = (g_le_hal && g_le_hal->get_time_us) ? g_le_hal->get_time_us() : 0u;
 #if LE_ENABLE_EVENT_REC
     uint64_t record_time_us = le_event_rec_tick(&vm->event_rec, now_us);
@@ -202,7 +220,7 @@ le_status_t le_vm_step_us(le_vm_t* vm, uint32_t now_us)
                 vm->pulses[i].clear_after_ms = now_ms + vm->pulses[i].duration_ms;
                 continue;
             }
-            if (now_ms >= vm->pulses[i].clear_after_ms) {
+            if ((uint32_t)(now_ms - vm->pulses[i].clear_after_ms) < 0x80000000UL) {
                 le_process_image_set_active(&vm->image, vm->pulses[i].addr, false);
                 vm->pulses[i].active = false;
                 vm->pulses[i].clear_after_ms = 0;
