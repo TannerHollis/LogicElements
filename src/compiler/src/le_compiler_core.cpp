@@ -762,6 +762,68 @@ void CompilerCore::detect_cycles_and_oscillators(
         find_feedback(node_name);
     }
 
+    /* A loop can also go through an element with a memory, such as a timer. The memory isn't the output, so one
+     * element of the loop has to keep its output until the next scan. Registers do that anyway. */
+    static const std::set<std::string> WITH_PLACE = {"DIGITALOUTPUT", "ANALOGOUTPUT", "LATCH", "SR", "RS"};
+    static const std::set<std::string> GATES = {
+        "AND", "OR", "XOR", "NAND", "NOR", "NOT", "MOVE", "MOVE_F", "MOVE_I", "MOVE_C", "ADD", "SUB", "MUL", "DIV", "MIN", "MAX", "ABS", "NEG",
+        "CMP_EQ", "CMP_NE", "CMP_GT", "CMP_GE", "CMP_LT", "CMP_LE"};
+    static const std::set<std::string> WITH_MEMORY = {
+        "TON", "TOF", "TP", "RTRIG", "FTRIG", "PID", "LPF", "WASHOUT", "DERIVATIVE", "RATE_LIMITER", "MOVING_AVG", "TOTALIZER"};
+    auto type_of = [&](const std::string& name) {
+        const auto it = elem_by_name.find(name);
+        return it == elem_by_name.end() ? std::string() : to_upper_str(it->second.get("type").as_string());
+    };
+    auto keeps_output = [&](const std::string& name) {
+        const std::string type = type_of(name);
+        if (type == "BOOLREGISTER" || type == "INTREGISTER" || type == "FLOATREGISTER" || type == "COMPLEXREGISTER") return true;
+        const auto it = elem_by_name.find(name);
+        return feedback_state_nodes.count(name) > 0 ||
+               (it != elem_by_name.end() && (it->second.get("feedback_state").as_bool(false) || it->second.get("hdl_reg").as_bool(false)));
+    };
+    std::set<std::string> other_outputs; /* elements that something reads at an output besides the main one */
+    for (const auto& net : nets) {
+        if (!net.is_object()) continue;
+        const std::string port = to_lower_str(net.get("output").get("port").as_string("out"));
+        if (port != "out" && port != "output" && port != "q" && !port.empty()) other_outputs.insert(net.get("output").get("name").as_string());
+    }
+
+    std::set<std::string> finished, unbroken;
+    std::vector<std::string> path;
+    std::function<bool(const std::string&)> find_loop = [&](const std::string& name) { /* leaves the loop in path */
+        if (finished.count(name) || unbroken.count(name) || keeps_output(name)) return false;
+        const auto again = std::find(path.begin(), path.end(), name);
+        if (again != path.end()) {
+            path.erase(path.begin(), again);
+            return true;
+        }
+        path.push_back(name);
+        const auto it = net_graph.find(name);
+        if (it != net_graph.end()) {
+            for (const std::string& source : it->second) if (find_loop(source)) return true;
+        }
+        path.pop_back();
+        finished.insert(name);
+        return false;
+    };
+    for (const auto& entry : net_graph) {
+        for (path.clear(); find_loop(entry.first); path.clear()) {
+            std::string keeper;
+            for (const std::string& name : path) if (keeper.empty() && WITH_PLACE.count(type_of(name))) keeper = name;
+            for (const std::string& name : path) if (keeper.empty() && GATES.count(type_of(name))) keeper = name;
+            for (const std::string& name : path) if (keeper.empty() && WITH_MEMORY.count(type_of(name)) && !other_outputs.count(name)) keeper = name;
+            if (!keeper.empty()) {
+                feedback_state_nodes.insert(keeper);
+                continue;
+            }
+            std::string names;
+            for (auto it = path.rbegin(); it != path.rend(); ++it) names += *it + " -> ";
+            oscillator_warnings.push_back("Warning: The loop " + names + path.back() + " has no element that keeps its value until the next scan, so one of its "
+                                          "inputs reads 0. Add a register to the loop.");
+            unbroken.insert(path.back());
+        }
+    }
+
     for (const std::string& fn : feedback_state_nodes) {
         if (element_outputs.find(fn) == element_outputs.end()) {
             int t = deduce_element_type(fn, elem_by_name, custom_nodes);
@@ -2464,6 +2526,7 @@ int CompilerCore::compile_ex(const std::string& circuit_json_str,
             if (state_descs.find(LE_BLK_PID) == state_descs.end()) state_descs[LE_BLK_PID] = 1; }
         else if (type == "OVERCURRENT_51") { opcode = LE_OP_BLOCK; uses_protection = true;
             if (state_descs.find(LE_BLK_OVERCURRENT) == state_descs.end()) state_descs[LE_BLK_OVERCURRENT] = 1; }
+        else if (type == "DIRECTIONAL_67" || type == "RECLOSE_79") { opcode = LE_OP_BLOCK; uses_protection = true; }
         else if (type == "RECT2POLAR") { opcode = LE_OP_BLOCK; is_float_op = true; }
         else if (type == "POLAR2RECT") { opcode = LE_OP_BLOCK; is_float_op = true; }
         else if (type == "PHASOR_SHIFT") { opcode = LE_OP_BLOCK; is_float_op = true; }
@@ -2874,6 +2937,103 @@ if (type == "DIST_21") {
                        static_cast<uint8_t>(state_instances[LE_BLK_21].size() - 1));
             continue;
         }
+        if (type == "DIRECTIONAL_67" || type == "RECLOSE_79") {
+            std::vector<uint16_t> args;
+            auto add_in = [&](const std::vector<std::string>& ports, uint16_t def_addr) {
+                const std::string src = find_port(ports);
+                args.push_back(block_src_addr(src, def_addr));
+                consume_input(src);
+            };
+            /* The first output is the main one, which is also "out". */
+            auto add_out = [&](TempType kind, const std::vector<std::string>& ports) {
+                int t = -1;
+                const uint16_t o = kind == TempType::Bool ? acquire_temp_bool(t) : kind == TempType::Int ? acquire_temp_int(t) : acquire_temp_float(t);
+                for (const std::string& port : ports) element_outputs_port[name][port] = o;
+                if (element_outputs.find(name) == element_outputs.end()) {
+                    node_temp_idx[name] = t;
+                    node_temp_type[name] = kind;
+                    element_outputs[name] = o;
+                }
+                args.push_back(o);
+            };
+            auto word = [&](const char* property, const char* wanted) {
+                return to_lower_str(el.get(property).as_string("")) == wanted;
+            };
+            element_outputs.erase(name);
+
+            if (type == "DIRECTIONAL_67") {
+                /* A voltage and a current -> forward, reverse. The angles are baked as numbers, so that
+                 * the board needs no sine or cosine for them. */
+                add_in({"v", "voltage", "v_c", "polarizing", "a", "in_a"}, LE_CONST_ZERO_C);
+                add_in({"i", "current", "i_c", "b", "in_b"}, LE_CONST_ZERO_C);
+                add_in({"enable", "en", "on"}, LE_CONST_TRUE);
+                add_in({"restraint", "restraint_current", "i_restraint"}, LE_CONST_ZERO_C);
+
+                const double degree = 3.14159265358979323846 / 180.0;
+                le_directional_state_t st{};
+                st.method = word("method", "angle") ? LE_DIRECTION_ANGLE : LE_DIRECTION_IMPEDANCE;
+                st.forward_without_v = word("without_voltage", "forward");
+                st.turn = le_c_make((float)std::cos(prop(el, "angle", 60.0) * degree), (float)std::sin(prop(el, "angle", 60.0) * degree));
+                st.z_forward = (float)prop(el, "z_forward", 0.0);
+                st.z_reverse = (float)prop(el, "z_reverse", st.z_forward);
+                st.margin = (float)prop(el, "margin", 0.25);
+                const double sector = prop(el, "sector", 90.0);
+                st.cos_sector = sector >= 90.0 ? 0.0f : (float)std::cos(sector * degree);
+                st.min_current = (float)prop(el, "min_current", 0.1);
+                st.min_current_reverse = (float)prop(el, "min_current_reverse", st.min_current);
+                st.min_voltage = (float)prop(el, "min_voltage", 1.0);
+                st.restraint_ratio = (float)prop(el, "restraint_ratio", 0.0);
+                st.memory_s = (float)prop(el, "memory_time", 0.1);
+                state_descs[LE_BLK_DIRECTIONAL]++;
+                append_state(LE_BLK_DIRECTIONAL, &st, sizeof(st));
+
+                add_out(TempType::Bool, {"forward", "fwd", "out"});
+                add_out(TempType::Bool, {"reverse", "rev"});
+                add_out(TempType::Float, {"measured"});
+                push_block(LE_FUNC_DIRECTIONAL_67, args, 4, 3, static_cast<uint8_t>(state_instances[LE_BLK_DIRECTIONAL].size() - 1));
+                continue;
+            }
+
+            add_in({"start", "initiate", "trip", "in", "a"}, LE_CONST_FALSE);
+            add_in({"closed", "breaker", "breaker_closed", "b"}, LE_CONST_FALSE);
+            add_in({"enable", "en", "on"}, LE_CONST_TRUE);
+            add_in({"block", "drive_to_lockout"}, LE_CONST_FALSE);
+            add_in({"pause", "stall"}, LE_CONST_FALSE);
+            add_in({"permit", "permission", "supervision"}, LE_CONST_TRUE);
+            add_in({"advance", "skip", "count_shot"}, LE_CONST_FALSE);
+            add_in({"reset", "rst", "r"}, LE_CONST_FALSE);
+            add_in({"dead_time", "open_time"}, LE_CONST_ZERO_F);
+
+            auto ms = [&](const std::string& property, double seconds) {
+                return (uint32_t)(prop(el, property, seconds) * 1000.0 + 0.5);
+            };
+            le_reclose_state_t st{};
+            st.shots = (uint8_t)prop(el, "shots", 2.0);
+            /* A shot without a time of its own uses the time of the one before. */
+            double open_s = 0.5;
+            for (int k = 0; k < LE_RECLOSE_MAX_SHOTS; k++) {
+                open_s = prop(el, "open_time_" + std::to_string(k + 1), k == 1 && !el.contains("open_time_1") ? 10.0 : open_s);
+                st.open_ms[k] = (uint32_t)(open_s * 1000.0 + 0.5);
+            }
+            st.reset_ms = ms("reset_time", 30.0);
+            st.lockout_reset_ms = ms("lockout_reset_time", 10.0);
+            st.close_ms = ms("close_time", 1.0);
+            st.permit_ms = ms("permit_timeout", 10.0);
+            st.trip_ms = ms("trip_timeout", 1.0);
+            st.fixed_pulse = word("close_mode", "pulse");
+            st.time_from_start = word("open_time_from", "start");
+            st.opened = word("opened_without_start", "reclose") ? LE_OPENED_RECLOSE : word("opened_without_start", "ignore") ? LE_OPENED_IGNORE : LE_OPENED_LOCKOUT;
+            st.ready_at_power_up = word("power_up", "ready");
+            state_descs[LE_BLK_RECLOSE]++;
+            append_state(LE_BLK_RECLOSE, &st, sizeof(st));
+
+            add_out(TempType::Bool, {"close", "out"});
+            for (const char* port : {"ready", "cycle", "lockout", "success"}) add_out(TempType::Bool, {port});
+            for (const char* port : {"shot", "state", "reason"}) add_out(TempType::Int, {port});
+            add_out(TempType::Float, {"time_left"});
+            push_block(LE_FUNC_RECLOSE_79, args, 9, 9, static_cast<uint8_t>(state_instances[LE_BLK_RECLOSE].size() - 1));
+            continue;
+        }
         if (type == "OVERCURRENT_51") {
             /* IEC/IEEE inverse-time overcurrent (ANSI 51) as a variable-arity BLOCK:
              * one COMPLEX phasor (the current) + a boolean ENABLE -> bool trip.
@@ -2915,6 +3075,8 @@ if (type == "DIST_21") {
                     case LE_CURVE_IEEE_EXTREME:    *A=28.2f;    *B=0.1217f; *p=2.0f;  break;
                     case LE_CURVE_IEEE_SHORT:      *A=0.00342f; *B=0.00262f;*p=0.02f; break;
                     case LE_CURVE_IEEE_LONG:       *A=26.13f;   *B=0.349f;  *p=2.0f;  break;
+                    /* The runtime doesn't use these, but firmware without this curve does: time_dial * 1 */
+                    case LE_CURVE_DEFINITE:        *A=1e-30f;   *B=1.0f;    *p=1.0f;  break;
                     default:                       *A=13.5f;    *B=0.0f;    *p=1.0f;  break; /* IEC Very Inverse */
                 }
             };
@@ -2957,6 +3119,8 @@ if (type == "DIST_21") {
                 }
                 oc_st.curve_type = ctype;
                 curve_abp(oc_st.curve_type, &oc_st.a_coeff, &oc_st.b_coeff, &oc_st.p_coeff);
+                /* A time of 0 is at once. A dial of 0 would be replaced by 1. */
+                if (ctype == LE_CURVE_DEFINITE && !(oc_st.time_dial > 1e-6f)) oc_st.time_dial = 1e-6f;
             }
             /* Sanitize degenerate resolved coefficients (defensive). */
             if (!(oc_st.a_coeff > 0.0f) || !(oc_st.p_coeff > 0.0f)) {
@@ -3912,6 +4076,8 @@ if (type == "FREQ_EST") {
                     case LE_FUNC_PHASE_COMP: return 18;
                     case LE_FUNC_SYM_COMP:  return 18;
                     case LE_FUNC_OVERCURRENT_51: return 8;                 /* phasor mag + integrate */
+                    case LE_FUNC_DIRECTIONAL_67: return 14;
+                    case LE_FUNC_RECLOSE_79: return 14;
                     default: return 4;      /* custom node / future builtin */
                 }
             }

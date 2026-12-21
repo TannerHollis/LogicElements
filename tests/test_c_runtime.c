@@ -2086,6 +2086,46 @@ void test_heap_allocator(void)
     TEST_ASSERT(le_rt_state(LE_BLK_LPF, 0) == NULL, "unbound kind resolves to NULL");
 }
 
+/* Blocks usually run in the order of the table, but a program may use them in any order. */
+void test_blocks_in_any_order(void)
+{
+    printf("Running test_blocks_in_any_order...\n");
+    le_process_image_t img;
+    test_img_init(&img);
+    test_rt_reset();
+    for (int i = 0; i < 4; i++) le_process_image_set_float(&img, LE_ADDR_MAKE_FLOAT(i), 3.0f + (float)i);
+    le_process_image_set_complex(&img, LE_ADDR_MAKE_CMPLX(0), le_c_make(0.0f, 2.0f));
+
+    /* Descriptors of different sizes: clamp (3 + 1), size and angle (1 + 2), clamp (3 + 1) */
+    uint16_t table[3 * LE_BLOCK_DESC_HEADER_BYTES / 2 + 11];
+    uint8_t* at = (uint8_t*)table;
+    const uint8_t ins[3] = {3, 1, 3}, outs[3] = {1, 2, 1};
+    const uint16_t args[3][4] = {
+        {LE_ADDR_MAKE_FLOAT(3), LE_ADDR_MAKE_FLOAT(0), LE_ADDR_MAKE_FLOAT(1), LE_ADDR_MAKE_FLOAT(8)},
+        {LE_ADDR_MAKE_CMPLX(0), LE_ADDR_MAKE_FLOAT(9), LE_ADDR_MAKE_FLOAT(10)},
+        {LE_ADDR_MAKE_FLOAT(0), LE_ADDR_MAKE_FLOAT(1), LE_ADDR_MAKE_FLOAT(2), LE_ADDR_MAKE_FLOAT(11)}};
+    for (int i = 0; i < 3; i++) {
+        const le_block_desc_t d = {ins[i], outs[i], 0, 0};
+        const size_t bytes = (size_t)(ins[i] + outs[i]) * sizeof(uint16_t);
+        memcpy(at, &d, sizeof(d));
+        memcpy(at + LE_BLOCK_DESC_HEADER_BYTES, args[i], bytes);
+        at += LE_BLOCK_DESC_HEADER_BYTES + bytes;
+    }
+    const uint8_t orders[3][3] = {{0, 1, 2}, {2, 1, 0}, {1, 2, 0}};
+    for (int o = 0; o < 3; o++) {
+        le_instruction_t program[3];
+        for (int i = 0; i < 4; i++) le_process_image_set_float(&img, LE_ADDR_MAKE_FLOAT(8 + i), 0.0f);
+        for (int i = 0; i < 3; i++) {
+            const le_instruction_t inst = {LE_OP_BLOCK, orders[o][i] == 1 ? LE_FUNC_COMPLEX2POLAR : LE_FUNC_CLAMP_F, orders[o][i], LE_ADDR_UNUSED, LE_ADDR_UNUSED};
+            program[i] = inst;
+        }
+        TEST_ASSERT(le_exec_program(program, 3, &img, 0, (const le_block_desc_t*)table, 3) == LE_OK, "blocks run in this order");
+        TEST_ASSERT(le_process_image_get_float(&img, LE_ADDR_MAKE_FLOAT(8)) == 4.0f, "the first block found its values");
+        TEST_ASSERT(fabsf(le_process_image_get_float(&img, LE_ADDR_MAKE_FLOAT(9)) - 2.0f) < 0.01f, "the second block found its values");
+        TEST_ASSERT(le_process_image_get_float(&img, LE_ADDR_MAKE_FLOAT(11)) == 4.0f, "the third block found its values");
+    }
+}
+
 void test_overcurrent(void)
 {
     printf("Running test_overcurrent (ANSI 51, inverse-time + enable)...\n");
@@ -4256,6 +4296,7 @@ int main(void)
     test_phasor_shift();
     test_phasor_block_builtins();
     test_multi_block_conversions();
+    test_blocks_in_any_order();
     test_overcurrent();
 
     test_crc32_known_answers();

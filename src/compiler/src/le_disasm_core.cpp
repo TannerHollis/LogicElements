@@ -186,6 +186,8 @@ std::string format_opcode(uint8_t op, uint8_t mod)
                 case LE_FUNC_DIFF_87: return "DIFF_87";
                 case LE_FUNC_DIST_21: return "DIST_21";
                 case LE_FUNC_OVERCURRENT_51: return "OVERCURRENT_51";
+                case LE_FUNC_DIRECTIONAL_67: return "DIRECTIONAL_67";
+                case LE_FUNC_RECLOSE_79: return "RECLOSE_79";
                 default: return "BLOCK";
             }
 
@@ -370,6 +372,33 @@ static void emit_state_props(std::ostringstream& out, uint8_t kind, const uint8_
             rows("offset", s->offset_mag); rows("offset_angle_deg", s->offset_angle_deg);
             rows("prefault_v_threshold", s->prefault_v_threshold);
             row("prefault_v_duration_ms", std::to_string(s->prefault_duration_ms));
+            break;
+        }
+        case LE_BLK_DIRECTIONAL: {
+            const le_directional_state_t* s = (const le_directional_state_t*)p;
+            row("method", s->method == LE_DIRECTION_ANGLE ? "angle" : "impedance");
+            row("turn", fmt_cx(s->turn));
+            rows("z_forward", s->z_forward); rows("z_reverse", s->z_reverse); rows("margin", s->margin);
+            rows("cos_sector", s->cos_sector);
+            rows("min_current", s->min_current); rows("min_current_reverse", s->min_current_reverse);
+            rows("min_voltage", s->min_voltage); rows("restraint_ratio", s->restraint_ratio);
+            rows("memory_s", s->memory_s);
+            row("forward_without_v", s->forward_without_v ? "true" : "false");
+            break;
+        }
+        case LE_BLK_RECLOSE: {
+            const le_reclose_state_t* s = (const le_reclose_state_t*)p;
+            row("shots", std::to_string((int)s->shots));
+            for (int k = 0; k < s->shots && k < LE_RECLOSE_MAX_SHOTS; k++) {
+                row(("open_ms_" + std::to_string(k + 1)).c_str(), std::to_string(s->open_ms[k]));
+            }
+            row("reset_ms", std::to_string(s->reset_ms)); row("lockout_reset_ms", std::to_string(s->lockout_reset_ms));
+            row("close_ms", std::to_string(s->close_ms)); row("permit_ms", std::to_string(s->permit_ms));
+            row("trip_ms", std::to_string(s->trip_ms));
+            row("fixed_pulse", s->fixed_pulse ? "true" : "false");
+            row("time_from_start", s->time_from_start ? "true" : "false");
+            row("opened", s->opened == LE_OPENED_RECLOSE ? "reclose" : s->opened == LE_OPENED_IGNORE ? "ignore" : "lockout");
+            row("ready_at_power_up", s->ready_at_power_up ? "true" : "false");
             break;
         }
         case LE_BLK_DIFF_87: {

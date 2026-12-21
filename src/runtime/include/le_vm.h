@@ -50,6 +50,10 @@ typedef struct {
      * Otherwise LE_ERR_SCAN_JITTER is returned. */
     uint32_t                  scan_period_us;    /**< Fixed scan period in microseconds (0 = host-driven). */
     uint32_t                  last_scan_us;      /**< Timestamp of the previous scan (0 = never stepped). */
+    uint32_t                  clock_us;          /**< Microseconds of the last step, as the host gave them. */
+    uint32_t                  clock_ms;          /**< Milliseconds for timers. They go on when the microseconds start over. */
+    uint16_t                  clock_rest_us;     /**< Microseconds since the last full millisecond of clock_ms. */
+    uint8_t                   clock_started;     /**< 1 = the clock is set. */
     uint8_t                   enforce_fixed_rate;/**< 1 = reject off-cadence scans. */
     uint8_t                   scan_granted;      /**< 1 = le_vm_scan_due announced a scan that hasn't run yet. */
     uint32_t                  observed_worst_us; /**< Largest measured scan duration (needs HAL time). */

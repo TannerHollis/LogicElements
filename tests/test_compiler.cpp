@@ -14,7 +14,9 @@
 #include <cstring>
 #include <string>
 #include <vector>
+#include <cmath>
 #include <complex>
+#include <map>
 #include <set>
 
 extern "C" {
@@ -7026,6 +7028,14 @@ void test_words_and_ranges()
         {"MIN_MAX_HOLD", "\"mode\":2", "\"mode\":3", "from 0 to 2"},
         {"OVERCURRENT_51", "\"curve_type\":\"IEC Very Inverse\"", "\"curve_type\":\"IEC_FAST\"", "IEEE_LONG"},
         {"OVERCURRENT_51", "\"curve_type\":7", "\"curve_type\":8", "'8'"},
+        {"OVERCURRENT_51", "\"curve_type\":\"DEFINITE_TIME\"", "\"curve_type\":10", "DEFINITE_TIME"},
+        {"DIRECTIONAL_67", "\"method\":\"angle\"", "\"method\":\"torque\"", "'Impedance'"},
+        {"DIRECTIONAL_67", "\"sector\":90", "\"sector\":91", "from 1 to 90"},
+        {"DIRECTIONAL_67", "\"z_forward\":-2,\"z_reverse\":-1", "\"z_forward\":1,\"z_reverse\":-1", "'z_reverse'"},
+        {"RECLOSE_79", "\"shots\":\"2 * 4\"", "\"shots\":9", "from 0 to 8"},
+        {"RECLOSE_79", "\"shots\":0", "\"shots\":1.5", "whole number"},
+        {"RECLOSE_79", "\"open_time_8\":0", "\"open_time_1\":-1", "from 0 to"},
+        {"RECLOSE_79", "\"opened_without_start\":\"reclose\"", "\"opened_without_start\":\"close\"", "'Ignore'"},
         {"OVERCURRENT_51", "\"curve_a\":80,\"curve_p\":2", "\"curve_p\":2", "'curve_a'"},
         {"OVERCURRENT_51", "\"a_coeff\":80", "\"b_coeff\":1", "'curve_a'"},
         {"OVERCURRENT_51", "\"curve_a\":80", "\"curve_a\":80,\"curve_p\":0", "'curve_p'"},
@@ -7067,6 +7077,36 @@ void test_no_setting_is_ignored()
         {"ZERO_CROSSING", "hysteresis", "1", "7"}, {"MIN_MAX_HOLD", "mode", "0", "1"},
         {"OVERCURRENT_51", "curve_type", "\"IEC_VERY\"", "\"IEEE_VERY\""}, {"OVERCURRENT_51", "pickup", "1", "7"}, {"OVERCURRENT_51", "time_dial", "2", "7"},
         {"OVERCURRENT_51", "curve_a", "1", "7"},
+        {"DIRECTIONAL_67", "method", "\"Angle\"", "\"Impedance\""},
+        {"DIRECTIONAL_67", "without_voltage", "\"Forward\"", "\"Neither\""},
+        {"DIRECTIONAL_67", "z_forward", "-1", "-7"},
+        {"DIRECTIONAL_67", "angle", "10", "70"},
+        {"DIRECTIONAL_67", "z_reverse", "1", "7"},
+        {"DIRECTIONAL_67", "margin", "0.1", "0.2"},
+        {"DIRECTIONAL_67", "sector", "30", "70"},
+        {"DIRECTIONAL_67", "min_current", "1", "7"},
+        {"DIRECTIONAL_67", "min_current_reverse", "1", "7"},
+        {"DIRECTIONAL_67", "min_voltage", "2", "7"},
+        {"DIRECTIONAL_67", "restraint_ratio", "0.1", "0.7"},
+        {"DIRECTIONAL_67", "memory_time", "0.2", "0.7"},
+        {"RECLOSE_79", "shots", "1", "7"},
+        {"RECLOSE_79", "open_time_1", "2", "7"},
+        {"RECLOSE_79", "open_time_2", "2", "7"},
+        {"RECLOSE_79", "open_time_3", "2", "7"},
+        {"RECLOSE_79", "open_time_4", "2", "7"},
+        {"RECLOSE_79", "open_time_5", "2", "7"},
+        {"RECLOSE_79", "open_time_6", "2", "7"},
+        {"RECLOSE_79", "open_time_7", "2", "7"},
+        {"RECLOSE_79", "open_time_8", "2", "7"},
+        {"RECLOSE_79", "reset_time", "2", "7"},
+        {"RECLOSE_79", "lockout_reset_time", "2", "7"},
+        {"RECLOSE_79", "close_time", "2", "7"},
+        {"RECLOSE_79", "permit_timeout", "2", "7"},
+        {"RECLOSE_79", "trip_timeout", "2", "7"},
+        {"RECLOSE_79", "close_mode", "\"Pulse\"", "\"Until closed\""},
+        {"RECLOSE_79", "open_time_from", "\"Start\"", "\"Breaker open\""},
+        {"RECLOSE_79", "opened_without_start", "\"Ignore\"", "\"Reclose\""},
+        {"RECLOSE_79", "power_up", "\"Ready\"", "\"Lockout\""},
         {"I2C", "addr", "1", "7"}, {"I2C", "poll_rate_ms", "1", "7"}, {"SPI", "cs_pin", "1", "7"}, {"SPI", "poll_rate_ms", "1", "7"},
     };
     for (const Case& c : cases) {
@@ -7084,6 +7124,629 @@ void test_no_setting_is_ignored()
         }
         TEST_ASSERT(bytes[0] != bytes[1], c.type << " ignores its property " << c.property);
     }
+}
+
+/* ------------------------------------------------------------------ */
+/* Definite time, direction, and reclosing, run in the VM              */
+/* ------------------------------------------------------------------ */
+
+/** One element with registers at all of its ports. */
+struct ElementBench {
+    struct Port { const char* name; char type; }; /* b, i, f, or c */
+    le_vm_t vm;
+    le_compile_result_t result;
+    std::map<std::string, uint16_t> places;
+    uint32_t now = 5000;
+    uint32_t period;
+    std::string json;
+    std::vector<std::vector<uint8_t>> programs; /* the VM runs them in place, also the old one during a swap */
+
+    ElementBench(const std::string& type, const std::string& settings, const std::vector<Port>& inputs, const std::vector<Port>& outputs, uint32_t period_ms = 10)
+        : period(period_ms)
+    {
+        std::memset(&result, 0, sizeof(result));
+        le_vm_init(&vm);
+        json = "{\"name\":\"B\",\"scan_rate_hz\":" + std::to_string(1000.0 / period_ms) + ",\"elements\":[{\"name\":\"E\",\"type\":\"" + type + "\"" + (settings.empty() ? "" : "," + settings) + "}";
+        std::string nets;
+        std::map<char, int> count;
+        auto add = [&](const Port& p, bool in) {
+            const char* kind = p.type == 'b' ? "BOOLREGISTER" : p.type == 'i' ? "INTREGISTER" : p.type == 'f' ? "FLOATREGISTER" : "COMPLEXREGISTER";
+            const std::string reg = std::string(in ? "in_" : "out_") + p.name;
+            const int n = count[p.type]++;
+            places[reg] = p.type == 'b' ? LE_ADDR_MAKE_BOOL_REG(n) : p.type == 'i' ? LE_ADDR_MAKE_INT_REG(n) : p.type == 'f' ? LE_ADDR_MAKE_FLOAT(n) : LE_ADDR_MAKE_CMPLX(n);
+            json += ",{\"name\":\"" + reg + "\",\"type\":\"" + kind + "\"}";
+            nets += (nets.empty() ? "" : ",") + (in ? wire(reg, "out", "E", p.name) : wire("E", p.name, reg, "in"));
+        };
+        for (const Port& p : inputs) add(p, true);
+        for (const Port& p : outputs) add(p, false);
+        json += "],\"nets\":[" + nets + "]}";
+        TEST_ASSERT(load(json, false), type << " with " << settings << ": " << (result.error_message ? result.error_message : "doesn't load"));
+        le_vm_start(&vm);
+    }
+    ~ElementBench() { le_compile_result_free(&result); }
+
+    bool load(const std::string& circuit, bool online)
+    {
+        le_compile_result_free(&result);
+        le_compiler_options_t opt = le_compiler_options_init(LE_OPT_NONE);
+        if (le_compile_json_ex(circuit.c_str(), nullptr, &opt, &result) != 0 || !result.success) return false;
+        programs.emplace_back(result.binary_data, result.binary_data + result.binary_size);
+        const std::vector<uint8_t>& p = programs.back();
+        return (online ? le_loader_swap_online(&vm, p.data(), p.size()) : le_loader_load(&vm, p.data(), p.size())) == LE_OK;
+    }
+    void set(const char* input, bool v) { le_process_image_set_bool(&vm.image, places.at(std::string("in_") + input), v); }
+    void set(const char* input, float v) { le_process_image_set_float(&vm.image, places.at(std::string("in_") + input), v); }
+    void set(const char* input, std::complex<double> v) { le_process_image_set_complex(&vm.image, places.at(std::string("in_") + input), le_c_make((float)v.real(), (float)v.imag())); }
+    bool on(const char* output) { return le_process_image_get_bool(&vm.image, places.at(std::string("out_") + output)); }
+    int number(const char* output) { return le_process_image_get_int(&vm.image, places.at(std::string("out_") + output)); }
+    float value(const char* output) { return le_process_image_get_float(&vm.image, places.at(std::string("out_") + output)); }
+    void step(int scans = 1)
+    {
+        for (int i = 0; i < scans; i++) {
+            now += period;
+            TEST_ASSERT(le_vm_step(&vm, now) == LE_OK, "the scan runs");
+        }
+    }
+};
+
+static std::complex<double> at_angle(double size, double degrees) { return std::polar(size, degrees * 3.14159265358979323846 / 180.0); }
+
+/* The microseconds of a board start over every 71.6 minutes. Timers must not notice. */
+void test_timers_when_the_clock_starts_over()
+{
+    struct Case { const char* type; bool end; int scans; };
+    for (const Case& c : {Case{"TON", true, 50}, Case{"TP", false, 50}, Case{"TOF", false, 50}}) {
+        for (uint32_t before : {0u, 7u, 100u, 495u}) {
+            ElementBench b(c.type, "\"preset\":500", {{"in", 'b'}}, {{"q", 'b'}});
+            const bool off = std::strcmp(c.type, "TOF") == 0;
+            b.now = 4294967u - before; /* 2^32 microseconds */
+            b.set("in", off);
+            b.now -= 100;
+            b.step(10);
+            b.set("in", !off);
+            b.step();
+            int scans = 0;
+            while (b.on("q") != c.end && scans < 200) { b.step(); scans++; }
+            TEST_ASSERT(scans == c.scans, c.type << ", " << before << " ms before: " << scans << " scans instead of " << c.scans);
+        }
+    }
+    /* A host with another scan rate than whole milliseconds */
+    ElementBench b("TON", "\"preset\":500", {{"in", 'b'}}, {{"q", 'b'}});
+    b.set("in", true);
+    uint32_t us = 0xFFFFFFFFu - 100000u;
+    int scans = 0;
+    while (!b.on("q") && scans < 2000) { us += 1041; TEST_ASSERT(le_vm_step_us(&b.vm, us) == LE_OK, "runs"); scans++; }
+    TEST_ASSERT(std::abs(scans - 481) <= 1, "500 ms at 1041 us: " << scans);
+}
+
+void test_definite_time()
+{
+    /* The time doesn't depend on the current. The first scan above the pickup counts. */
+    struct Case { double seconds; uint32_t period; int scans; };
+    for (const Case& c : {Case{0.0, 10, 1}, Case{0.01, 10, 1}, Case{0.1, 10, 10}, Case{0.105, 10, 10}, Case{0.5, 1, 500}, Case{30.0, 1, 30000}}) {
+        for (double amps : {2.05, 40.0}) {
+            ElementBench b("OVERCURRENT_51", "\"curve_type\":\"DEFINITE_TIME\",\"pickup\":2,\"time_dial\":" + std::to_string(c.seconds), {{"a", 'c'}, {"enable", 'b'}}, {{"trip", 'b'}}, c.period);
+            b.set("enable", true);
+            b.set("a", at_angle(amps, 77));
+            int scans = 0;
+            while (!b.on("trip") && scans < c.scans + 100) { b.step(); scans++; }
+            TEST_ASSERT(std::abs(scans - c.scans) <= (c.seconds == 0.105 ? 1 : 0), c.seconds << " s at " << c.period << " ms: tripped after " << scans << " scans");
+            b.step(50);
+            TEST_ASSERT(b.on("trip"), "it stays while the current lasts");
+            b.set("a", at_angle(1.99, 77));
+            b.step();
+            TEST_ASSERT(!b.on("trip"), "it resets at once");
+        }
+    }
+    /* A short dip, or the enable input, starts the time over */
+    for (const char* spelling : {"9", "\"Definite Time\"", "\"definite\""}) {
+        ElementBench b("OVERCURRENT_51", std::string("\"pickup\":1,\"time_dial\":0.1,\"curve_type\":") + spelling, {{"a", 'c'}, {"enable", 'b'}}, {{"trip", 'b'}});
+        b.set("a", at_angle(5, 0));
+        b.step(50);
+        TEST_ASSERT(!b.on("trip"), "not enabled");
+        b.set("enable", true);
+        b.step(9);
+        b.set("enable", false);
+        b.step();
+        b.set("enable", true);
+        b.step(9);
+        TEST_ASSERT(!b.on("trip"), "the time started over");
+        b.step();
+        TEST_ASSERT(b.on("trip"), "and then it trips");
+    }
+    /* Another curve in an online swap starts over, since both count differently */
+    ElementBench b("OVERCURRENT_51", "\"pickup\":1,\"time_dial\":0.5,\"curve_type\":9", {{"a", 'c'}, {"enable", 'b'}}, {{"trip", 'b'}});
+    b.set("a", at_angle(2, 0));
+    b.set("enable", true);
+    b.step(30);
+    std::string other = b.json;
+    other.replace(other.find("\"curve_type\":9"), 14, "\"curve_type\":1");
+    TEST_ASSERT(b.load(b.json, true), "swap for the same program");
+    b.step(19);
+    TEST_ASSERT(!b.on("trip"), "not yet");
+    b.step(2);
+    TEST_ASSERT(b.on("trip"), "the time went on in the swap");
+    b.set("a", at_angle(0, 0));
+    b.step(2);
+    b.set("a", at_angle(2, 0));
+    b.step(30);
+    TEST_ASSERT(b.load(other, true), "swap for the inverse curve");
+    b.step(2);
+    TEST_ASSERT(!b.on("trip"), "a count of scans isn't taken for a part of the time");
+}
+
+const std::vector<ElementBench::Port> DIRECTION_IN = {{"v", 'c'}, {"i", 'c'}, {"enable", 'b'}, {"restraint", 'c'}};
+const std::vector<ElementBench::Port> DIRECTION_OUT = {{"forward", 'b'}, {"reverse", 'b'}, {"measured", 'f'}};
+
+void test_direction_from_impedance()
+{
+    ElementBench b("DIRECTIONAL_67", "\"angle\":70,\"z_forward\":2,\"z_reverse\":2.5,\"margin\":0,\"min_current\":0.5,\"min_current_reverse\":0.25", DIRECTION_IN, DIRECTION_OUT);
+    auto measure = [&](double z, double amps, double turn) {
+        b.set("i", at_angle(amps, turn));
+        b.set("v", at_angle(1, turn + 70) * (amps * z));
+        b.step();
+        return std::string(b.on("forward") ? "F" : "") + (b.on("reverse") ? "R" : "");
+    };
+    b.set("enable", true);
+    for (double turn = 0; turn < 360; turn += 33) {
+        TEST_ASSERT(measure(-4, 1, turn) == "F" && std::fabs(b.value("measured") + 4) < 1e-3, "a fault in front, with the source behind");
+        TEST_ASSERT(measure(0, 1, turn) == "F", "a strong source leaves no voltage");
+        TEST_ASSERT(measure(1.9, 1, turn) == "F", "below the limit");
+        TEST_ASSERT(measure(2.2, 1, turn) == "", "between the limits");
+        TEST_ASSERT(measure(9, 1, turn) == "R" && std::fabs(b.value("measured") - 9) < 1e-3, "a fault behind");
+        TEST_ASSERT(measure(-4, 0.4, turn) == "" && measure(9, 0.4, turn) == "R", "each direction has its least current");
+        TEST_ASSERT(measure(9, 0.2, turn) == "" && b.value("measured") == 0.0f, "too little current");
+    }
+    b.set("enable", false);
+    TEST_ASSERT(measure(-4, 1, 0) == "", "not enabled");
+
+    /* The margins, as in the usual 32Q: 1.25 and 0.75 times the limit, and a quarter of V / I */
+    ElementBench m("DIRECTIONAL_67", "\"angle\":0,\"z_forward\":2,\"z_reverse\":2.2,\"margin\":0.25,\"min_current\":0.1,\"restraint_ratio\":0.1", DIRECTION_IN, DIRECTION_OUT);
+    m.set("enable", true);
+    struct Case { double z; bool forward, reverse; };
+    for (const Case& c : {Case{-3, true, false}, Case{1.95, true, false}, Case{2.05, false, false}, Case{2.15, false, false}, Case{2.25, false, true}}) {
+        m.set("i", at_angle(1, 0));
+        m.set("v", at_angle(1, 0) * c.z);
+        m.step();
+        TEST_ASSERT(m.on("forward") == c.forward && m.on("reverse") == c.reverse, "z = " << c.z);
+    }
+    m.set("restraint", at_angle(11, 40));
+    m.step();
+    TEST_ASSERT(!m.on("reverse"), "less than a tenth of the restraint current");
+    m.set("restraint", at_angle(9, 40));
+    m.step();
+    TEST_ASSERT(m.on("reverse"), "more than a tenth");
+}
+
+void test_direction_from_angle()
+{
+    /* 0 Hz: phasors that stand still, because they are aligned to a reference */
+    for (double hz : {0.0, 60.0, 50.0, 61.7}) {
+        for (uint32_t period : {1u, 2u}) {
+            const double each = 360.0 * hz * period / 1000.0;
+            ElementBench b("DIRECTIONAL_67", "\"method\":\"Angle\",\"angle\":60,\"sector\":80,\"min_current\":0.5,\"min_voltage\":5,\"memory_time\":0.2", DIRECTION_IN, DIRECTION_OUT, period);
+            double turn = 10;
+            auto run = [&](double volts, double amps, double lag, double seconds) {
+                for (int k = 0; k < (int)(seconds * 1000 / period + 0.5); k++) {
+                    turn += each;
+                    b.set("v", at_angle(volts, turn));
+                    b.set("i", at_angle(amps, turn - lag));
+                    b.step();
+                }
+                return std::string(b.on("forward") ? "F" : "") + (b.on("reverse") ? "R" : "");
+            };
+            b.set("enable", true);
+            TEST_ASSERT(run(67, 5, 60, 0.5) == "F" && std::fabs(b.value("measured")) < 0.1, hz << " Hz: in the most sensitive direction");
+            TEST_ASSERT(run(67, 5, 135, 0.05) == "F" && std::fabs(b.value("measured") - 75) < 0.1, "at the edge of the sector");
+            TEST_ASSERT(run(67, 5, 145, 0.05) == "", "between the sectors");
+            TEST_ASSERT(run(67, 5, 240, 0.05) == "R" && run(67, 5, -115, 0.05) == "R", "behind");
+            TEST_ASSERT(run(67, 0.4, 60, 0.05) == "", "too little current");
+            /* No voltage: the memory turns on, for either direction */
+            for (double lag : {70.0, 250.0}) {
+                const std::string wanted = lag < 180 ? "F" : "R";
+                run(67, 0.1, 0, 1.0);
+                TEST_ASSERT(run(0.5, 20, lag, 0.02) == wanted && run(0.5, 20, lag, 0.17) == wanted, hz << " Hz: from the memory");
+                TEST_ASSERT(std::fabs(b.value("measured") - (lag < 180 ? 10 : -170)) < 2.0, hz << " Hz: the memory gives " << b.value("measured"));
+                run(0.5, 20, lag, 0.05);
+                TEST_ASSERT(run(0.5, 20, lag + 180, 0.5) == wanted, "the last answer stays after the memory");
+                TEST_ASSERT(run(0.5, 0.1, lag, 0.05) == "" && run(0.5, 20, lag, 0.05) == "", "a new current has no voltage");
+            }
+        }
+    }
+    ElementBench b("DIRECTIONAL_67", "\"method\":\"Angle\",\"without_voltage\":\"Forward\"", DIRECTION_IN, DIRECTION_OUT);
+    b.set("enable", true);
+    b.set("i", at_angle(3, 0));
+    b.step(3);
+    TEST_ASSERT(b.on("forward") && !b.on("reverse"), "closing onto a fault: forward, if you want");
+    b.set("v", at_angle(50, 240));
+    b.step();
+    TEST_ASSERT(b.on("reverse") && !b.on("forward"), "until there is a voltage");
+}
+
+/** A breaker with RECLOSE_79. */
+struct RecloseBench : ElementBench {
+    bool breaker = true, fault = false, stuck_open = false, stuck_closed = false;
+    int open_delay = 4, close_delay = 6, moving = 0, closings = 0;
+    static std::vector<Port> ins()
+    {
+        return {{"start", 'b'}, {"closed", 'b'}, {"enable", 'b'}, {"block", 'b'}, {"pause", 'b'}, {"permit", 'b'}, {"advance", 'b'}, {"reset", 'b'}, {"dead_time", 'f'}};
+    }
+    static std::vector<Port> outs()
+    {
+        return {{"close", 'b'}, {"ready", 'b'}, {"cycle", 'b'}, {"lockout", 'b'}, {"success", 'b'}, {"shot", 'i'}, {"state", 'i'}, {"reason", 'i'}, {"time_left", 'f'}};
+    }
+    explicit RecloseBench(const std::string& settings) : ElementBench("RECLOSE_79", settings, ins(), outs())
+    {
+        set("enable", true);
+        set("permit", true);
+        set("closed", true);
+    }
+    /** Scans of 10 ms. A fault trips the closed breaker after open_delay scans. */
+    void scan(int scans = 1)
+    {
+        for (int k = 0; k < scans; k++) {
+            const bool trip = fault && breaker;
+            set("start", trip);
+            set("closed", breaker);
+            step();
+            TEST_ASSERT(!(trip && on("close")), "it never closes during a trip");
+            const bool wants_change = breaker ? trip && !stuck_closed : on("close") && !stuck_open;
+            moving = wants_change ? moving + 1 : 0;
+            if (moving >= (breaker ? open_delay : close_delay)) {
+                breaker = !breaker;
+                closings += breaker;
+                moving = 0;
+            }
+        }
+    }
+    /** Scans until the breaker changes, or -1. */
+    int until_moved(int most = 20000)
+    {
+        const bool was = breaker;
+        for (int k = 1; k <= most; k++) {
+            scan();
+            if (breaker != was) return k;
+        }
+        return -1;
+    }
+    void trip_once()
+    {
+        fault = true;
+        TEST_ASSERT(until_moved(100) > 0 && !breaker, "trips");
+        fault = false;
+    }
+    void get_ready()
+    {
+        fault = false;
+        scan(2);
+        set("reset", true);
+        scan();
+        set("reset", false);
+        scan();
+        TEST_ASSERT(on("ready") && number("state") == LE_RECLOSE_READY && number("shot") == 0, "ready");
+    }
+};
+
+static const char* const THREE_SHOTS = "\"shots\":3,\"open_time_1\":0.3,\"open_time_2\":2,\"reset_time\":5,\"lockout_reset_time\":3,\"close_time\":0.5,\"permit_timeout\":1,\"trip_timeout\":0.4";
+
+void test_reclosing_cycle()
+{
+    RecloseBench b(THREE_SHOTS);
+    b.scan();
+    TEST_ASSERT(b.on("lockout") && b.number("reason") == LE_LOCKOUT_POWER_UP && b.number("shot") == 3, "after a start, it is in lockout");
+    b.scan(299);
+    TEST_ASSERT(b.on("lockout"), "until the breaker was closed for 3 s");
+    b.scan(3);
+    TEST_ASSERT(b.on("ready") && b.number("shot") == 0 && b.number("reason") == 0, "then it is ready");
+
+    /* The fault is gone after the first shot */
+    b.trip_once();
+    b.scan();
+    TEST_ASSERT(b.on("cycle") && !b.on("ready") && b.number("state") == LE_RECLOSE_OPEN && std::fabs(b.value("time_left") - 0.3f) < 0.011f, "the first open time runs");
+    const int first = b.until_moved();
+    TEST_ASSERT(first >= 34 && first <= 38, "0.3 s and the breaker: " << first << " scans");
+    b.scan();
+    TEST_ASSERT(b.number("state") == LE_RECLOSE_RECLAIM && !b.on("close") && b.number("shot") == 1, "closed again");
+    b.scan(498);
+    TEST_ASSERT(!b.on("ready") && !b.on("success"), "not reset yet");
+    int successes = 0;
+    for (int k = 0; k < 10; k++) { b.scan(); successes += b.on("success"); }
+    TEST_ASSERT(b.on("ready") && b.number("shot") == 0 && successes == 1, "success, once");
+
+    /* A lasting fault: three shots, with 0.3, 2, and 2 s, then lockout */
+    b.fault = true;
+    b.closings = 0;
+    const int times[3] = {30, 200, 200};
+    for (int k = 0; k < 3; k++) {
+        TEST_ASSERT(b.until_moved() == b.open_delay, "trip " << k + 1);
+        const int took = b.until_moved();
+        TEST_ASSERT(std::abs(took - times[k] - b.close_delay) <= 2, "open time " << k + 1 << ": " << took << " scans");
+        TEST_ASSERT(b.number("shot") == k + 1, "shot " << k + 1);
+    }
+    b.scan();
+    TEST_ASSERT(b.on("lockout") && b.number("reason") == LE_LOCKOUT_LAST_SHOT, "lockout with the last trip already");
+    TEST_ASSERT(b.until_moved() > 0 && b.until_moved(5000) == -1 && b.closings == 3, "it stays open");
+    b.fault = false;
+    TEST_ASSERT(b.until_moved(5000) == -1 && b.number("shot") == 3 && b.value("time_left") == 0.0f, "even without the fault");
+    b.breaker = true;
+    b.scan(100);
+    TEST_ASSERT(b.on("lockout") && b.value("time_left") > 1.9f && b.value("time_left") < 2.1f, "closed by hand: it counts");
+    b.scan(205);
+    TEST_ASSERT(b.on("ready"), "and is ready after 3 s");
+}
+
+void test_reclosing_inputs()
+{
+    /* pause holds the open time, and lets the reset time start over */
+    RecloseBench b(THREE_SHOTS);
+    b.get_ready();
+    b.trip_once();
+    b.scan(10);
+    b.set("pause", true);
+    b.scan(500);
+    TEST_ASSERT(!b.breaker && b.number("state") == LE_RECLOSE_OPEN && std::fabs(b.value("time_left") - 0.21f) < 0.02f, "the open time stands still");
+    b.set("pause", false);
+    TEST_ASSERT(b.until_moved(40) > 0, "and goes on");
+    b.set("pause", true);
+    b.scan(1000);
+    TEST_ASSERT(b.number("state") == LE_RECLOSE_RECLAIM, "the reset time doesn't pass");
+    for (int k = 0; k < 10; k++) {
+        b.set("pause", false);
+        b.scan(400);
+        b.set("pause", true);
+        b.scan();
+    }
+    TEST_ASSERT(b.number("state") == LE_RECLOSE_RECLAIM, "ten parts of it don't add up");
+    b.set("pause", false);
+    b.scan(495);
+    TEST_ASSERT(!b.on("ready"), "it starts over");
+    b.scan(10);
+    TEST_ASSERT(b.on("ready"), "ready");
+
+    /* permit: waits, or gives up after 1 s */
+    b.set("permit", false);
+    b.trip_once();
+    b.scan(80);
+    TEST_ASSERT(b.number("state") == LE_RECLOSE_WAIT && !b.on("close"), "waits for the permission");
+    b.set("permit", true);
+    TEST_ASSERT(b.until_moved(10) > 0, "closes at once");
+    b.set("permit", false);
+    b.trip_once();
+    b.scan(320);
+    TEST_ASSERT(b.on("lockout") && b.number("reason") == LE_LOCKOUT_NO_PERMIT, "gives up");
+    b.set("permit", true);
+
+    /* block */
+    b.breaker = true;
+    b.get_ready();
+    b.trip_once();
+    b.set("block", true);
+    b.scan();
+    TEST_ASSERT(b.on("lockout") && b.number("reason") == LE_LOCKOUT_BLOCKED, "blocked");
+    b.breaker = true;
+    b.scan(1000);
+    TEST_ASSERT(b.on("lockout"), "as long as the input is on");
+    b.set("block", false);
+    b.scan(305);
+    TEST_ASSERT(b.on("ready"), "then it can reset");
+
+    /* advance: counts along with another recloser, or skips a shot */
+    b.set("advance", true);
+    b.scan(3);
+    TEST_ASSERT(b.number("shot") == 1 && b.number("state") == LE_RECLOSE_RECLAIM, "one shot for one edge");
+    b.set("advance", false);
+    b.trip_once();
+    TEST_ASSERT(b.until_moved() > 195 && b.number("shot") == 2, "so the second open time follows");
+    b.trip_once();
+    b.scan(5);
+    b.set("advance", true);
+    b.scan();
+    TEST_ASSERT(b.on("lockout") && b.number("reason") == LE_LOCKOUT_LAST_SHOT, "skipped the last one");
+    b.set("advance", false);
+
+    /* dead_time replaces the list */
+    b.breaker = true;
+    b.get_ready();
+    b.set("dead_time", 1.0f);
+    b.trip_once();
+    const int took = b.until_moved();
+    TEST_ASSERT(std::abs(took - 100 - b.close_delay) <= 2, "its own open time: " << took);
+    b.set("dead_time", 0.0f);
+
+    /* enable */
+    b.set("enable", false);
+    b.scan(2);
+    TEST_ASSERT(b.number("state") == LE_RECLOSE_OFF && !b.on("lockout") && !b.on("cycle") && !b.on("ready") && b.number("shot") == 0, "off");
+    b.set("enable", true);
+    b.scan();
+    TEST_ASSERT(b.on("lockout"), "on again");
+}
+
+void test_reclosing_troubles()
+{
+    RecloseBench b(THREE_SHOTS);
+    b.get_ready();
+    b.breaker = false;
+    b.scan();
+    TEST_ASSERT(b.on("lockout") && b.number("reason") == LE_LOCKOUT_OPENED, "opened by hand");
+    b.breaker = true;
+    b.get_ready();
+    b.stuck_closed = true;
+    b.fault = true;
+    b.scan(39);
+    TEST_ASSERT(b.number("state") == LE_RECLOSE_TRIPPING, "waits for the breaker");
+    b.scan(3);
+    TEST_ASSERT(b.on("lockout") && b.number("reason") == LE_LOCKOUT_NOT_OPEN, "the breaker doesn't open");
+    b.stuck_closed = false;
+    b.get_ready();
+    b.stuck_open = true;
+    b.trip_once();
+    int close_scans = 0;
+    for (int k = 0; k < 300; k++) { b.scan(); close_scans += b.on("close"); }
+    TEST_ASSERT(b.on("lockout") && b.number("reason") == LE_LOCKOUT_NOT_CLOSED && close_scans == 50, "the breaker doesn't close: " << close_scans);
+
+    /* Closed by somebody else during the open time */
+    b.stuck_open = false;
+    b.breaker = true;
+    b.get_ready();
+    b.trip_once();
+    b.scan(3);
+    b.breaker = true;
+    b.scan();
+    TEST_ASSERT(b.number("state") == LE_RECLOSE_RECLAIM && b.number("shot") == 1, "counts as a shot");
+
+    /* The trip signal stays on: never close */
+    b.get_ready();
+    b.set("start", true);
+    b.set("closed", true);
+    b.step();
+    b.set("closed", false);
+    for (int k = 0; k < 125; k++) { b.step(); TEST_ASSERT(!b.on("close"), "not during a trip"); }
+    b.set("start", false);
+    b.step();
+    TEST_ASSERT(b.on("close"), "but right after it");
+
+    /* An online swap in the middle of the open time */
+    RecloseBench s(THREE_SHOTS);
+    s.get_ready();
+    s.trip_once();
+    s.scan(15);
+    TEST_ASSERT(s.load(s.json, true), "swap");
+    s.scan();
+    TEST_ASSERT(s.number("state") == LE_RECLOSE_OPEN && std::fabs(s.value("time_left") - 0.15f) < 0.02f, "goes on: " << s.value("time_left"));
+}
+
+void test_reclosing_settings()
+{
+    const std::string base = THREE_SHOTS;
+    { /* a pulse of a fixed length */
+        RecloseBench b(base + ",\"close_mode\":\"Pulse\"");
+        b.get_ready();
+        b.trip_once();
+        int close_scans = 0;
+        for (int k = 0; k < 200; k++) { b.scan(); close_scans += b.on("close"); }
+        TEST_ASSERT(close_scans == 50 && b.number("state") == LE_RECLOSE_RECLAIM, "pulse: " << close_scans);
+    }
+    { /* the open time counts from the trip */
+        RecloseBench b(base + ",\"open_time_from\":\"Start\"");
+        b.open_delay = 20;
+        b.get_ready();
+        b.trip_once();
+        const int took = b.until_moved();
+        TEST_ASSERT(std::abs(took - 10 - b.close_delay) <= 2, "from the start: " << took);
+    }
+    { /* ready at once, and closes again after any opening */
+        RecloseBench b(base + ",\"power_up\":\"Ready\",\"opened_without_start\":\"Reclose\"");
+        b.scan();
+        TEST_ASSERT(b.on("ready"), "ready at once");
+        b.breaker = false;
+        TEST_ASSERT(b.until_moved(50) > 0 && b.number("shot") == 1, "closes again");
+    }
+    {
+        RecloseBench b(base + ",\"power_up\":\"Ready\",\"opened_without_start\":\"Ignore\"");
+        b.scan();
+        b.breaker = false;
+        b.scan(1000);
+        TEST_ASSERT(!b.breaker && !b.on("lockout") && !b.on("ready"), "waits until it is closed");
+        b.breaker = true;
+        b.scan();
+        TEST_ASSERT(b.on("ready"), "ready again");
+    }
+    { /* power up with an open breaker */
+        RecloseBench b(base + ",\"power_up\":\"Ready\"");
+        b.breaker = false;
+        b.scan(500);
+        TEST_ASSERT(b.on("lockout") && !b.breaker, "never closes after a start");
+    }
+    { /* no shots, and a lockout that only the input resets */
+        RecloseBench b("\"shots\":0,\"lockout_reset_time\":0");
+        b.scan(5000);
+        TEST_ASSERT(b.on("lockout"), "stays in lockout");
+        b.get_ready();
+        b.fault = true;
+        b.until_moved();
+        TEST_ASSERT(b.on("lockout") && b.until_moved(3000) == -1, "only trips");
+    }
+    { /* no limits: it waits as long as it takes */
+        RecloseBench b("\"shots\":1,\"open_time_1\":0,\"permit_timeout\":0,\"trip_timeout\":0");
+        b.get_ready();
+        b.set("permit", false);
+        b.stuck_closed = true;
+        b.fault = true;
+        b.scan(3000);
+        TEST_ASSERT(b.number("state") == LE_RECLOSE_TRIPPING, "waits for the breaker");
+        b.stuck_closed = false;
+        b.until_moved();
+        b.fault = false;
+        b.scan(20000);
+        TEST_ASSERT(b.number("state") == LE_RECLOSE_WAIT, "waits for the permission");
+        b.set("permit", true);
+        TEST_ASSERT(b.until_moved(10) > 0, "closes");
+    }
+    { /* eight shots, and the clock of the board starts over */
+        std::string settings = "\"shots\":8,\"reset_time\":5";
+        for (int k = 1; k <= 8; k++) settings += ",\"open_time_" + std::to_string(k) + "\":\"" + std::to_string(k) + " / 10\"";
+        RecloseBench b(settings);
+        b.now = 4294967u - 1000;
+        b.get_ready();
+        b.fault = true;
+        for (int k = 1; k <= 8; k++) {
+            b.until_moved();
+            const int took = b.until_moved();
+            TEST_ASSERT(std::abs(took - 10 * k - b.close_delay) <= 2, "open time " << k << ": " << took);
+        }
+        b.until_moved();
+        TEST_ASSERT(b.on("lockout"), "lockout");
+    }
+}
+
+/* A loop through a timer or a relay has to keep one of its values, or it reads nothing. */
+void test_loops_through_elements_with_memory()
+{
+    auto run = [&](const std::string& elements, const std::vector<std::string>& nets, int scans, std::vector<bool>& seen, std::string& warnings) {
+        std::string json = "{\"name\":\"L\",\"scan_rate_hz\":100,\"elements\":[{\"name\":\"R\",\"type\":\"BOOLREGISTER\"}," + elements + "],\"nets\":[";
+        for (size_t i = 0; i < nets.size(); i++) json += (i ? "," : "") + nets[i];
+        json += "]}";
+        le_compiler_options_t opt = le_compiler_options_init(LE_OPT_FULL);
+        le_compile_result_t r;
+        TEST_ASSERT(le_compile_json_ex(json.c_str(), nullptr, &opt, &r) == 0 && r.success, "compiles");
+        warnings = r.warnings ? r.warnings : "";
+        le_vm_t vm;
+        le_vm_init(&vm);
+        TEST_ASSERT(le_loader_load(&vm, r.binary_data, r.binary_size) == LE_OK, "loads");
+        le_vm_start(&vm);
+        for (int i = 0; i < scans; i++) {
+            TEST_ASSERT(le_vm_step(&vm, 1000 + 10u * (uint32_t)i) == LE_OK, "runs");
+            seen.push_back(le_process_image_get_bool(&vm.image, LE_ADDR_MAKE_BOOL_REG(0)));
+        }
+        le_compile_result_free(&r);
+    };
+    std::string warned;
+    /* The names decide the order of the elements, so try some */
+    for (const char* names : {"TN", "NT", "ZA", "AZ"}) {
+        const std::string t(1, names[0]), n(1, names[1]);
+        std::vector<bool> seen;
+        run("{\"name\":\"" + t + "\",\"type\":\"TON\",\"preset\":50},{\"name\":\"" + n + "\",\"type\":\"NOT\"}",
+            {wire(t, "q", n, "in"), wire(n, "out", t, "in"), wire(t, "q", "R", "in")}, 200, seen, warned);
+        int pulses = 0;
+        for (size_t i = 1; i < seen.size(); i++) pulses += seen[i] && !seen[i - 1];
+        TEST_ASSERT(pulses >= 25 && pulses <= 40, "a timer that restarts itself: " << pulses << " pulses");
+    }
+    /* A latch that turns itself off after a while */
+    std::vector<bool> latch;
+    run("{\"name\":\"A\",\"type\":\"AND\"},{\"name\":\"S\",\"type\":\"SR\"},{\"name\":\"T\",\"type\":\"TON\",\"preset\":100},{\"name\":\"I\",\"type\":\"NOT\"},{\"name\":\"ON\",\"type\":\"CONSTANT\",\"value\":true}",
+        {wire("I", "out", "S", "set"), wire("S", "out", "I", "in"), wire("S", "out", "A", "in_0"), wire("ON", "out", "A", "in_1"), wire("A", "out", "T", "in"), wire("T", "q", "S", "reset"), wire("S", "out", "R", "in")}, 60, latch, warned);
+    int changes = 0;
+    for (size_t i = 1; i < latch.size(); i++) changes += latch[i] != latch[i - 1];
+    TEST_ASSERT(changes >= 4, "a latch with a timer in its loop: " << changes << " changes");
+    /* The relay that starts itself: its own lockout ends the start */
+    std::vector<bool> relay;
+    run("{\"name\":\"X\",\"type\":\"RECLOSE_79\"},{\"name\":\"N\",\"type\":\"NOT\"}", {wire("X", "lockout", "N", "in"), wire("N", "out", "X", "start"), wire("N", "out", "R", "in")}, 5, relay, warned);
+    TEST_ASSERT(warned.find("loop") == std::string::npos && !relay.back(), "a loop with a gate works: " << warned);
+    /* Nothing in this loop can keep the value */
+    std::vector<bool> direct;
+    run("{\"name\":\"X\",\"type\":\"RECLOSE_79\"}", {wire("X", "lockout", "X", "block"), wire("X", "close", "R", "in")}, 5, direct, warned);
+    TEST_ASSERT(warned.find("Add a register to the loop") != std::string::npos, "a warning: " << warned);
 }
 
 void test_custom_functions_count_from_zero()
@@ -7532,6 +8195,15 @@ int main()
     RUN_TEST(test_alpha_is_used);
     RUN_TEST(test_words_and_ranges);
     RUN_TEST(test_no_setting_is_ignored);
+    RUN_TEST(test_timers_when_the_clock_starts_over);
+    RUN_TEST(test_definite_time);
+    RUN_TEST(test_direction_from_impedance);
+    RUN_TEST(test_direction_from_angle);
+    RUN_TEST(test_reclosing_cycle);
+    RUN_TEST(test_reclosing_inputs);
+    RUN_TEST(test_reclosing_troubles);
+    RUN_TEST(test_reclosing_settings);
+    RUN_TEST(test_loops_through_elements_with_memory);
     RUN_TEST(test_custom_functions_count_from_zero);
     RUN_TEST(test_bus_elements);
     RUN_TEST(test_pin_addresses);

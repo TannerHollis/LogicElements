@@ -82,6 +82,7 @@ typedef enum {
     LE_CURVE_IEEE_SHORT      = 6,  /**< IEEE Short Time Inverse: A=0.00342, B=0.00262, p=0.02 */
     LE_CURVE_IEEE_LONG       = 7,  /**< IEEE Long Time Inverse: A=26.13, B=0.349, p=2.0 */
     LE_CURVE_CUSTOM          = 8,  /**< User-supplied curve (a_coeff/b_coeff/p_coeff baked by compiler) */
+    LE_CURVE_DEFINITE        = 9,  /**< Definite time: trips after time_dial seconds, at any current above the pickup */
 } le_overcurrent_curve_t;
 
 /**
@@ -89,9 +90,9 @@ typedef enum {
  */
 typedef struct {
     float    pickup;        /**< Pickup current threshold in per-unit or amperes. */
-    float    time_dial;     /**< Time dial multiplier (TMS). */
+    float    time_dial;     /**< Time dial multiplier (TMS), or the time in seconds with LE_CURVE_DEFINITE. */
     uint8_t  curve_type;    /**< IEC/IEEE curve characteristics selection (le_overcurrent_curve_t). */
-    float    accumulator;   /**< Trip integration accumulator state. */
+    float    accumulator;   /**< Trip integration accumulator, or the scans above the pickup with LE_CURVE_DEFINITE. */
     bool     tripped;       /**< Tripped condition flag. */
     float    a_coeff;       /**< Curve coefficient A (IEEE C37.112 / IEC 60255). */
     float    b_coeff;       /**< Curve coefficient B (IEEE C37.112 / IEC 60255). */
@@ -99,6 +100,98 @@ typedef struct {
 } le_overcurrent_state_t;
 
 #if LE_ENABLE_PROTECTION
+
+/** @brief How DIRECTIONAL_67 finds the direction. */
+typedef enum {
+    LE_DIRECTION_IMPEDANCE = 0,  /**< From the impedance V / I along an angle: for negative and zero sequence */
+    LE_DIRECTION_ANGLE     = 1,  /**< From the angle between V and I: for phases and positive sequence */
+} le_direction_method_t;
+
+/**
+ * @brief Direction of a fault (ANSI 67/32).
+ */
+typedef struct {
+    uint8_t      method;               /**< le_direction_method_t */
+    bool         forward_without_v;    /**< Angle: forward if there was no voltage since the current began */
+    le_complex_t turn;                 /**< 1 at the angle of the line, or of the most sensitive direction */
+    float        z_forward;            /**< Impedance: forward below this */
+    float        z_reverse;            /**< Impedance: reverse above this */
+    float        margin;               /**< Impedance: part of V / I that moves the limits apart */
+    float        cos_sector;           /**< Angle: cosine of the largest angle to either side */
+    float        min_current;          /**< Least current for forward */
+    float        min_current_reverse;  /**< Least current for reverse */
+    float        min_voltage;          /**< Angle: below this, the remembered voltage is used */
+    float        restraint_ratio;      /**< Least current as a part of the restraint current. 0 = off */
+    float        memory_s;             /**< Angle: how long the remembered voltage is used, in seconds */
+    /* From here on, what it remembers */
+    le_complex_t memory;               /**< Voltage of the last scans, turned along with it */
+    le_complex_t step;                 /**< Turn of the voltage in one scan, size 1 */
+    le_complex_t prev_v;               /**< Voltage of the scan before */
+    float        gone_s;               /**< Time since the voltage fell below min_voltage */
+    uint8_t      learned;              /**< 0: no voltage so far, 1: memory is set, 2: step is set too */
+    int8_t       direction;            /**< Last answer for this current: 1 forward, -1 reverse, 0 neither */
+    bool         decided;              /**< The answer came from a voltage */
+    float        value;                /**< Measured impedance, or angle in degrees */
+} le_directional_state_t;
+
+/** @brief States of RECLOSE_79, as in its output "state". */
+typedef enum {
+    LE_RECLOSE_OFF      = 0,  /**< Not enabled */
+    LE_RECLOSE_READY    = 1,  /**< Closed, with all shots left */
+    LE_RECLOSE_TRIPPING = 2,  /**< Started, and waits for the breaker to open */
+    LE_RECLOSE_OPEN     = 3,  /**< The open time runs */
+    LE_RECLOSE_WAIT     = 4,  /**< The open time is over, but closing isn't permitted yet */
+    LE_RECLOSE_CLOSING  = 5,  /**< Closes the breaker */
+    LE_RECLOSE_RECLAIM  = 6,  /**< Closed again. The shots start over if this lasts */
+    LE_RECLOSE_LOCKOUT  = 7,  /**< Stays open */
+} le_reclose_step_t;
+
+/** @brief Why RECLOSE_79 is in lockout, as in its output "reason". */
+typedef enum {
+    LE_LOCKOUT_NONE       = 0,
+    LE_LOCKOUT_LAST_SHOT  = 1,  /**< Tripped again after the last shot */
+    LE_LOCKOUT_BLOCKED    = 2,  /**< Input "block" */
+    LE_LOCKOUT_OPENED     = 3,  /**< The breaker opened without a start */
+    LE_LOCKOUT_NOT_OPEN   = 4,  /**< The breaker didn't open after a start */
+    LE_LOCKOUT_NOT_CLOSED = 5,  /**< The breaker didn't close */
+    LE_LOCKOUT_NO_PERMIT  = 6,  /**< Closing wasn't permitted in time */
+    LE_LOCKOUT_POWER_UP   = 7,  /**< Just switched on or enabled */
+} le_lockout_reason_t;
+
+/** @brief What RECLOSE_79 does if the breaker opens without a start. */
+typedef enum {
+    LE_OPENED_LOCKOUT = 0,
+    LE_OPENED_IGNORE  = 1,
+    LE_OPENED_RECLOSE = 2,
+} le_opened_action_t;
+
+#define LE_RECLOSE_MAX_SHOTS 8
+
+/**
+ * @brief Reclosing of a breaker (ANSI 79). All times are in milliseconds.
+ */
+typedef struct {
+    uint32_t open_ms[LE_RECLOSE_MAX_SHOTS];  /**< Open time before each shot */
+    uint32_t reset_ms;           /**< Closed time after which the shots start over */
+    uint32_t lockout_reset_ms;   /**< The same after a lockout. 0 = only with the input "reset" */
+    uint32_t close_ms;           /**< Longest close signal, or its length with fixed_pulse */
+    uint32_t permit_ms;          /**< Longest wait for "permit". 0 = no limit */
+    uint32_t trip_ms;            /**< Longest time for the breaker to open. 0 = no limit */
+    uint8_t  shots;              /**< Number of shots */
+    uint8_t  opened;             /**< le_opened_action_t */
+    bool     fixed_pulse;        /**< The close signal lasts close_ms, even if the breaker is closed */
+    bool     time_from_start;    /**< The open time starts with "start", not with the open breaker */
+    bool     ready_at_power_up;  /**< Ready at once if the breaker is closed, instead of a lockout */
+    /* From here on, what it remembers */
+    uint8_t  step;               /**< le_reclose_step_t */
+    uint8_t  reason;             /**< le_lockout_reason_t */
+    uint8_t  shot;               /**< Shots that were used */
+    bool     prev_advance;
+    bool     prev_reset;
+    bool     running;            /**< last_ms is set */
+    uint32_t last_ms;            /**< Time of the scan before */
+    uint32_t elapsed_ms;         /**< Time in this state, without the pauses */
+} le_reclose_state_t;
 
 /**
  * @brief Single-phase fundamental phasor extraction filter state.

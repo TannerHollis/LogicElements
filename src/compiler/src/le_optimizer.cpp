@@ -1256,7 +1256,8 @@ void Optimizer::pass_direct_destination_coalescing()
         // State / feedback registers must never be coalesced if they have consumers,
         // otherwise downstream readers in the same cycle observe the new value instead of
         // the registered unit-delay (z^-1) value, causing shift registers / pipelines to unravel.
-        if (out_node.is_feedback_state || out_node.is_hdl_reg) continue;
+        /* An output that holds itself keeps its value in its own place, whoever writes it. */
+        if ((out_node.is_feedback_state && !is_dout && !is_aout) || out_node.is_hdl_reg) continue;
         if ((is_bool_reg || is_float_reg) && !out_node.consumers.empty()) continue;
 
         if (out_node.inputs.empty()) continue;

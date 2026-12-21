@@ -90,6 +90,7 @@ static const element_spec_t g_oracle[] = {
     SPEC("PHASOR_SHIFT", "PHASOR_SHIFT", 1),
     SPEC("PHASOR_1P", "PHASOR_1P", 1), SPEC("PHASOR_3P", "PHASOR_3P", 1), SPEC("SYM_COMP", "SYM_COMP", 1),
     SPEC("FREQ_EST", "FREQ_EST", 1),
+    SPEC("DIRECTIONAL_67", "DIRECTIONAL_67", 1), SPEC("RECLOSE_79", "RECLOSE_79", 1),
     SPEC("DIST_21", "DIST_21", 1),
     SPEC("DIFF_87", "DIFF_87", 1),
     SPEC("PHASE_COMP", "PHASE_COMP", 1),

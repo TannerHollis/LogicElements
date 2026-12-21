@@ -10,6 +10,8 @@ The numbers come from a standard list of protection functions. The following one
 | --- | --- | --- |
 | 21 | Distance | `DIST_21` |
 | 51 | Overcurrent with delay | `OVERCURRENT_51` |
+| 67 | Directional overcurrent | `DIRECTIONAL_67` with `OVERCURRENT_51` |
+| 79 | Reclosing | `RECLOSE_79` |
 | 81 | Frequency | `FREQ_EST` |
 | 87 | Differential | `DIFF_87` |
 

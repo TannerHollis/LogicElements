@@ -1,12 +1,13 @@
 # Phasors and protection
 
-A protective relay watches currents and voltages, and opens a breaker when something is wrong in a power system. LogicElements has the building blocks of such a relay. This chapter explains four of them, and checks each one against a
+A protective relay watches currents and voltages, and opens a breaker when something is wrong in a power system. LogicElements has the building blocks of such a relay. This chapter explains six of them, and checks four of these against a
 calculation by hand.
 
 > **In this chapter:** You learn the following:
 >
 > - How samples become a phasor.
 > - When an overcurrent element trips.
+> - How to find the direction of a fault, and how to reclose the breaker after it.
 > - How differential and distance elements decide.
 
 > **Caution:** LogicElements isn't a certified relay. The checks in this chapter use perfect sine waves in a simulation. They say nothing about noise, saturated current transformers, or your hardware.
@@ -90,7 +91,60 @@ The following figure shows trip times from 1.3 to 10 times the pickup.
 
 ![The trip times of the runtime lie on the curve from the formula, between 1.3 and 10 times the pickup.](figures/12-curve.svg "Trip times of the runtime, and the formula")
 
-> **Note:** There is no separate instantaneous element. To trip at once above a high current, compare the size from `COMPLEX2POLAR` with a constant, and combine the results with an `OR`.
+### A time that doesn't depend on the current
+
+With the curve `DEFINITE_TIME`, the element trips `time_dial` seconds after the current went above the pickup, and resets at once below it. A time of 0 trips in the first scan, so this is the instantaneous element too.
+
+<a id="direction"></a>
+
+## Direction
+
+In a network with more than one source, a relay should only trip for faults in front of it. The size of the current doesn't tell where the fault is, but its angle to a voltage does. `DIRECTIONAL_67` compares the two, and has the outputs `forward` and `reverse`. Connect one of them to the input `enable` of an `OVERCURRENT_51`.
+
+There are two methods. Choose one by the voltage and current that you have:
+
+- **`Angle`** is for phases, and for the positive sequence. In a line with an angle of 64°, the current of a fault in front lags the voltage by about 64°, so `angle` is 64. The fault is in front if the real angle is less than `sector` away from that. If the voltage collapses, the element uses the voltage from before the fault.
+- **`Impedance`** is for the negative and zero sequence, which only exist during an unbalanced fault. The fault itself is their source, so a fault in front shows the impedance *behind* the relay, with a negative sign. The element calculates the part of the impedance along the angle of the line:
+
+```math
+z = \frac{\operatorname{Re}\left[ V \cdot (I \cdot 1\angle\theta)^* \right]}{|I|^2} \qquad \text{(12.3)}
+```
+
+It says forward below `z_forward`, and reverse above `z_reverse`. Half of the impedance of the line is a good start for both, because it lies between the two cases.
+
+A small current has no reliable angle. Set `min_current` above the unbalance of the load, and connect the positive sequence to `restraint` to demand more in proportion to the load.
+
+> **Tip:** Give all phasors the same reference, such as the voltage of phase A. Then they stand still while the frequency drifts, and you can compare them on the screen. The element doesn't need it: its memory turns along with the voltage.
+
+<a id="reclosing"></a>
+
+## Reclosing
+
+Most faults on overhead lines are gone as soon as the voltage is. So a relay trips, waits, and closes the breaker again. If the fault is still there, it tries again a few times, and then leaves the line off, which is called *lockout*.
+
+`RECLOSE_79` does this with only two connections: `start`, the trip, and `closed`, a contact of the breaker. Its output `close` goes to the close coil. The following table shows a cycle with two shots and a fault that stays:
+
+| What happens | `state` | `shot` |
+| --- | ---: | ---: |
+| Normal operation | 1, ready | 0 |
+| The relay trips | 2, waits for the breaker | 0 |
+| The breaker is open. The time `open_time_1` runs | 3, open time | 0 |
+| It closes, and the breaker follows | 5, then 6, closed again | 1 |
+| The relay trips again, and waits for `open_time_2` | 2, then 3 | 1 |
+| It closes again | 5, then 6 | 2 |
+| The relay trips for the third time | 7, lockout | 2 |
+
+If the breaker stays closed for `reset_time`, the shots start over. In lockout, somebody has to close the breaker first.
+
+The other inputs are optional. They let you build your own scheme around the element:
+
+- **Save fuses.** Let fast elements trip only while `shot` is 0. The later trips are slow, so that the fuse behind the fault melts first.
+- **Check the line first.** Connect a voltage check to `permit`. The element waits for it when the open time is over.
+- **Follow another recloser.** Connect a pickup that ended without a trip to `advance`. It counts along, and both stay at the same shot.
+- **Trip for good.** Connect what mustn't reclose to `block`, such as a breaker failure or work on the live line.
+- **Choose the time yourself.** A number at `dead_time` replaces the list, such as a longer time after a fault with a high current.
+
+> **Caution:** After it's switched on, the element is in lockout until the breaker was closed for a while, so that a power cut never leads to a closing. With `"power_up": "Ready"`, you skip this wait. An open breaker still means lockout.
 
 ## Differential
 
@@ -99,7 +153,7 @@ What flows into a healthy transformer or bus flows out again. A differential ele
 Real current transformers aren't perfect, and their error grows with the current. So the element compares the operate current with a threshold that rises with the *restraint* current, the sum of the sizes:
 
 ```math
-I_\text{op} = \left| \sum I_k \right|, \qquad I_\text{rt} = \sum |I_k|, \qquad I_\text{op} > \begin{cases} 0.3 + 0.25\, I_\text{rt} & I_\text{rt} \le 1.5 \\ 0.3 + 0.25 \cdot 1.5 + 0.6\,(I_\text{rt} - 1.5) & I_\text{rt} > 1.5 \end{cases} \qquad \text{(12.3)}
+I_\text{op} = \left| \sum I_k \right|, \qquad I_\text{rt} = \sum |I_k|, \qquad I_\text{op} > \begin{cases} 0.3 + 0.25\, I_\text{rt} & I_\text{rt} \le 1.5 \\ 0.3 + 0.25 \cdot 1.5 + 0.6\,(I_\text{rt} - 1.5) & I_\text{rt} > 1.5 \end{cases} \qquad \text{(12.4)}
 ```
 
 The numbers are the defaults of `o87p`, `slp1`, `irs1`, and `slp2`.
@@ -140,7 +194,7 @@ A distance element divides voltage by current. The result is an impedance, and o
 `DIST_21` uses a *mho* zone: a circle through the origin. Its diameter is the `reach`, at the angle `line_angle`. For an impedance with the angle $\varphi$, the edge of the circle is here:
 
 ```math
-|Z|_\text{edge} = Z_r \cos(\varphi - \theta) \qquad \text{(12.4)}
+|Z|_\text{edge} = Z_r \cos(\varphi - \theta) \qquad \text{(12.5)}
 ```
 
 ### Worked example: an impedance at 45 degrees
@@ -173,6 +227,8 @@ Two properties handle faults that are so close that the voltage collapses. Below
 
 - A phasor needs a whole number of samples per period, and an even scan rate. Its size is the peak.
 - The overcurrent element follows the formula, plus about 10 ms for the phasor.
+- The angle between a voltage and a current gives the direction. Compare them in the way that fits their sequence.
+- The reclosing relay needs a trip and a breaker contact. Everything else is optional.
 - The restraint of the differential element is the full sum of the currents.
 - One distance element is a circle for one pair of voltage and current.
 

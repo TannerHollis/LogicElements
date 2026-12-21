@@ -91,6 +91,11 @@ le_status_t le_exec_program(const le_instruction_t* instructions, uint16_t count
     const float scan_dt = le_rt_scan_dt();
     const float scan_srate = (scan_dt > 0.0f) ? (1.0f / scan_dt) : 1000.0f;
 
+    /* The block descriptor that was used last. Blocks run in the order of the table, so the
+     * next one is close behind it. */
+    const le_block_desc_t* near_desc = blocks;
+    uint16_t near_index = 0;
+
 #if LE_USE_THREADED_DISPATCH
 #if defined(__clang__)
 #pragma clang diagnostic push
@@ -1171,13 +1176,15 @@ le_status_t le_exec_program(const le_instruction_t* instructions, uint16_t count
 
             /* Block descriptors are variable-size (4-byte header + in/out arg
              * addresses appended after each header). Walk to the requested index
-             * rather than indexing with a fixed stride. */
-            const le_block_desc_t* desc = blocks;
-            for (uint16_t w = 0; w < inst->in_a; w++) {
+             * from the last one, or from the start if it is behind. */
+            if (inst->in_a < near_index) { near_desc = blocks; near_index = 0; }
+            const le_block_desc_t* desc = near_desc;
+            for (; near_index < inst->in_a; near_index++) {
                 uint16_t wc = (uint16_t)desc->in_count + (uint16_t)desc->out_count;
                 desc = (const le_block_desc_t*)((const uint8_t*)desc + LE_BLOCK_DESC_HEADER_BYTES +
                                                 (size_t)wc * sizeof(uint16_t));
             }
+            near_desc = desc;
             const uint16_t* args = (const uint16_t*)(desc + 1); /* args follow the header */
 
             le_status_t st = le_eval_block(mod, desc, args, img, now_ms, scan_dt, scan_srate);

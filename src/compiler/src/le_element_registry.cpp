@@ -135,6 +135,8 @@ struct RegistryData {
         add({"DIFF_87", LE_OP_BLOCK, ElemDataType::Float, ElemCategory::StatefulBlock, true, LE_BLK_DIFF_87, 8});
         add({"PHASE_COMP", LE_OP_BLOCK, ElemDataType::Float, ElemCategory::StatefulBlock, true, LE_BLK_PHASE_COMP, 6});
         add({"DIST_21", LE_OP_BLOCK, ElemDataType::Float, ElemCategory::StatefulBlock, true, LE_BLK_21, 12});
+        add({"DIRECTIONAL_67", LE_OP_BLOCK, ElemDataType::Bool, ElemCategory::StatefulBlock, true, LE_BLK_DIRECTIONAL, 14});
+        add({"RECLOSE_79", LE_OP_BLOCK, ElemDataType::Bool, ElemCategory::StatefulBlock, true, LE_BLK_RECLOSE, 14});
 
         // Complex Math & Conversions
         add({"CADD", LE_OP_CADD_F, ElemDataType::Complex, ElemCategory::Combinatorial, false, LE_BLK_NONE, 2});
