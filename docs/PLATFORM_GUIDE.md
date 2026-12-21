@@ -231,6 +231,7 @@ static const uint8_t* stm32_storage_get_xip_ptr(const le_storage_sector_t* secto
 ```
 
 ### Recipe B: Raspberry Pi Pico (RP2040 / RP2350 QSPI flash)
+`ports/rp2040` has this recipe in use, with checks that the firmware hasn't grown into the slots.
 ```c
 #include "hardware/flash.h"
 #include "hardware/sync.h"
@@ -255,10 +256,25 @@ static bool pico_storage_erase_sector(const le_storage_sector_t* sector)
 
 static bool pico_storage_write_page(const le_storage_sector_t* sector, uint32_t offset_in_sector, const uint8_t* buf, size_t len)
 {
-    uint32_t target_offset = (sector ? sector->phys_addr : 0) + offset_in_sector;
-    uint32_t ints = save_and_disable_interrupts();
-    flash_range_program(target_offset, buf, len);
-    restore_interrupts(ints);
+    /* The SDK writes whole, aligned pages only, but a piece of an upload can start anywhere in a page.
+     * Fill the rest with 0xFF, which leaves the flash as it is. */
+    if (!sector || offset_in_sector > sector->size_bytes) return false;
+    if (len > sector->size_bytes - offset_in_sector) len = sector->size_bytes - offset_in_sector;
+    uint32_t at = sector->phys_addr + offset_in_sector;
+    while (len > 0) {
+        uint8_t page[FLASH_PAGE_SIZE];
+        uint32_t start = at % FLASH_PAGE_SIZE;
+        size_t n = FLASH_PAGE_SIZE - start;
+        if (n > len) n = len;
+        memset(page, 0xFF, sizeof(page));
+        memcpy(&page[start], buf, n);
+        uint32_t ints = save_and_disable_interrupts();
+        flash_range_program(at - start, page, FLASH_PAGE_SIZE);
+        restore_interrupts(ints);
+        at += (uint32_t)n;
+        buf += n;
+        len -= n;
+    }
     return true;
 }
 

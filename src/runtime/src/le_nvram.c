@@ -671,18 +671,22 @@ bool le_nvram_restore_regs_slot(uint8_t slot, const le_nvram_reg_cfg_t* cfg, le_
         return false;
     }
 
-    uint8_t payload[2048];
-    if (hdr.total_payload_bytes > sizeof(payload)) {
-        return false;
-    }
-
+    /* Checked and read in small pieces: this runs at the bottom of a load or a swap, where the stack
+     * of many boards has no room for all values at once. */
+    const uint32_t values = slot_offset + (uint32_t)sizeof(hdr);
     if (hdr.total_payload_bytes > 0) {
-        if (!le_nvram_read(slot_offset + sizeof(hdr), payload, hdr.total_payload_bytes)) {
-            return false;
+        uint32_t crc = 0xFFFFFFFFu;
+        uint8_t piece[32];
+        for (uint32_t done = 0; done < hdr.total_payload_bytes;) {
+            uint32_t n = hdr.total_payload_bytes - done;
+            if (n > sizeof(piece)) n = sizeof(piece);
+            if (!le_nvram_read(values + done, piece, n)) {
+                return false;
+            }
+            crc = le_crc32_update(crc, piece, n);
+            done += n;
         }
-
-        uint32_t calc_crc = le_crc32(payload, hdr.total_payload_bytes);
-        if (calc_crc != hdr.crc32) {
+        if (~crc != hdr.crc32) {
             return false;
         }
     }
@@ -700,25 +704,29 @@ bool le_nvram_restore_regs_slot(uint8_t slot, const le_nvram_reg_cfg_t* cfg, le_
             if (payload_pos + sz > hdr.total_payload_bytes) {
                 return false;
             }
+            uint8_t value[8];
+            if (!le_nvram_read(values + (uint32_t)payload_pos, value, sz)) {
+                return false;
+            }
 
             if (region == LE_REGION_BOOL_REG || region == LE_REGION_BOOL_REG_EXT ||
                 region == LE_REGION_DIN || region == LE_REGION_DOUT) {
-                le_process_image_set_bool(img, addr, payload[payload_pos] != 0);
+                le_process_image_set_bool(img, addr, value[0] != 0);
             } else if (region == LE_REGION_INT_REG || region == LE_REGION_INT_REG_EXT) {
                 int32_t val;
-                memcpy(&val, &payload[payload_pos], 4);
+                memcpy(&val, value, 4);
                 le_process_image_set_int(img, addr, val);
             }
 #if LE_ENABLE_COMPLEX
             else if (region == LE_REGION_CMPLX) {
                 le_complex_t c;
-                memcpy(&c, &payload[payload_pos], 8);
+                memcpy(&c, value, 8);
                 le_process_image_set_complex(img, addr, c);
             }
 #endif
             else {
                 float f;
-                memcpy(&f, &payload[payload_pos], 4);
+                memcpy(&f, value, 4);
                 le_process_image_set_float(img, addr, f);
             }
 

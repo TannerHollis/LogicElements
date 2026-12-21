@@ -41,6 +41,17 @@ const le_storage_sector_t g_board_storage_sectors[] = {
     SLOT(1, 1),
     SLOT(2, 2),
     SLOT(LE_SLOT_PHANTOM, 3), /* the hidden slot that receives uploads */
+#if (LE_STORAGE_BACKEND == LE_STORAGE_BACKEND_FLASH)
+    /* Which slot to start with. Two blocks, so that a power failure can't destroy the last record. */
+    {
+        .slot_id    = LE_SLOT_START_RECORD,
+        .medium     = SLOT_MEDIUM,
+        .phys_addr  = SLOTS_AT + 4u * SLOT_STRIDE,
+        .size_bytes = 2u * LE_STORAGE_SECTOR_SIZE,
+        .erase_size = SLOT_ERASE,
+        .page_size  = SLOT_PAGE,
+    },
+#endif
 };
 
 const size_t g_board_storage_sector_count = sizeof(g_board_storage_sectors) / sizeof(g_board_storage_sectors[0]);

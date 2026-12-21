@@ -16,8 +16,11 @@
 #define LE_MAX_CONFIG_SLOTS             4
 #define LE_SLOT_SIZE_BYTES              4096
 
-/* This port keeps programs and retained values in RAM so far */
-#define LE_STORAGE_BACKEND              LE_STORAGE_BACKEND_RAM
+/* Programs are in the flash, and run from there without a copy in RAM */
+#define LE_STORAGE_BACKEND              LE_STORAGE_BACKEND_FLASH
+#define LE_STORAGE_PARTITION_MODE       LE_STORAGE_PARTITION_ZERO_RAM
+
+/* This port keeps retained values in RAM so far */
 #define LE_NVRAM_BACKEND                LE_NVRAM_BACKEND_RAM
 
 /* The most pins that a program may use. The port connects four inputs and four outputs; see its tables of pins. */

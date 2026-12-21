@@ -9,10 +9,12 @@
 #include <string.h>
 #include "pico/stdlib.h"
 #include "hardware/gpio.h"
-#include "hardware/uart.h"
-
-/* Programs are in RAM for now, and are gone after a restart. One place more, for the hidden slot. */
-static uint8_t s_port_flash[LE_SLOT_SIZE_BYTES * (LE_MAX_CONFIG_SLOTS + 1)] = {0};
+#include "hardware/flash.h"
+#include "hardware/sync.h"
+#include "pico/stdio/driver.h"
+#include "pico/stdio_usb.h"
+#include "le_ringbuf.h"
+#include "le_port_flash.h"
 
 /* %IN[0..n] -> Pico GPIO numbers */
 static const uint8_t INPUT_PINS[] = { 14, 15, 16, 17 };
@@ -21,14 +23,16 @@ static const uint8_t INPUT_PINS[] = { 14, 15, 16, 17 };
 static const uint8_t OUTPUT_PINS[] = { 25, 18, 19, 20 };
 #define NUM_OUTPUTS (sizeof(OUTPUT_PINS) / sizeof(OUTPUT_PINS[0]))
 
-#define UART_ID   uart0
-#define BAUD_RATE 115200
+/* Received bytes. The USB driver doesn't say how many there are, so they are fetched into this first. */
+static uint8_t s_rx_bytes[256];
+static le_ringbuf_t s_rx;
 
 void le_port_init(void)
 {
     for (uint8_t i = 0; i < NUM_INPUTS; i++) { gpio_init(INPUT_PINS[i]); gpio_set_dir(INPUT_PINS[i], GPIO_IN); gpio_pull_up(INPUT_PINS[i]); }
     for (uint8_t i = 0; i < NUM_OUTPUTS; i++) { gpio_init(OUTPUT_PINS[i]); gpio_set_dir(OUTPUT_PINS[i], GPIO_OUT); gpio_put(OUTPUT_PINS[i], 0); }
-    uart_init(UART_ID, BAUD_RATE);
+    le_ringbuf_init(&s_rx, s_rx_bytes, sizeof(s_rx_bytes));
+    stdio_usb_init();
 }
 
 void le_port_read_inputs(le_process_image_t* img)
@@ -73,45 +77,101 @@ static void port_dac_write(uint8_t channel, float value) { (void)channel; (void)
 static uint32_t port_get_time_ms(void) { return to_ms_since_boot(get_absolute_time()); }
 static uint64_t port_get_time_us(void) { return to_us_since_boot(get_absolute_time()); }
 static bool port_set_timer_rate(uint32_t rate_hz, uint32_t period_us) { (void)rate_hz; (void)period_us; return true; }
-static size_t port_uart_available(void) { return 0; }
-static size_t port_uart_read(uint8_t* buf, size_t max_len) { (void)buf; (void)max_len; return 0; }
+
+/* The serial port is the USB cable. The computer shows it as a COM port, and the baud rate doesn't matter.
+ * These go to the USB driver directly, because printf and getchar would change line ends. */
+static size_t port_uart_available(void)
+{
+    char chunk[64];
+    size_t space = le_ringbuf_space(&s_rx);
+    if (space > sizeof(chunk)) space = sizeof(chunk);
+    if (space > 0) {
+        int n = stdio_usb.in_chars(chunk, (int)space); /* negative if there is nothing */
+        if (n > 0) le_ringbuf_write(&s_rx, (const uint8_t*)chunk, (size_t)n);
+    }
+    return le_ringbuf_available(&s_rx);
+}
+static size_t port_uart_read(uint8_t* buf, size_t max_len)
+{
+    return buf ? le_ringbuf_read(&s_rx, buf, max_len) : 0;
+}
 static size_t port_uart_write(const uint8_t* buf, size_t len)
 {
     if (!buf || len == 0) return 0;
-    uart_write_blocking(UART_ID, buf, len);
+    stdio_usb.out_chars((const char*)buf, (int)len); /* drops the rest if the computer doesn't read */
     return len;
+}
+
+/* ---------------------- Programs in the flash memory ---------------------- */
+
+/* While the flash is erased or written, nothing can be read from it, not even code. So interrupts are off
+ * for that time, and core 1 has to wait in RAM. An erase takes about 50 ms, and the scan waits for it. */
+
+#if (LE_CORE_MODE == LE_CORE_AMP)
+static volatile bool s_core1_busy = false;
+#define OTHER_CORE_IS_READING_FLASH() s_core1_busy
+#else
+#define OTHER_CORE_IS_READING_FLASH() false
+#endif
+
+/** Whether @p len bytes of @p sector belong to the programs, and the firmware hasn't grown into them. */
+static bool flash_is_ours(const le_storage_sector_t* sector, uint32_t offset, size_t len)
+{
+    extern char __flash_binary_end;
+    return sector && sector->phys_addr >= PORT_FLASH_START &&
+           (uintptr_t)&__flash_binary_end <= (uintptr_t)XIP_BASE + PORT_FLASH_START &&
+           offset <= sector->size_bytes && len <= sector->size_bytes - offset &&
+           sector->phys_addr + sector->size_bytes <= PICO_FLASH_SIZE_BYTES;
 }
 
 static bool port_storage_read(const le_storage_sector_t* sector, uint32_t offset_in_sector, uint8_t* buf, size_t len)
 {
-    uint32_t rel = (sector ? sector->phys_addr : 0) + offset_in_sector;
-    if (rel + (uint32_t)len > sizeof(s_port_flash)) return false;
-    memcpy(buf, &s_port_flash[rel], len);
+    if (!buf || !flash_is_ours(sector, offset_in_sector, len)) return false;
+    memcpy(buf, (const uint8_t*)((uintptr_t)XIP_BASE + sector->phys_addr + offset_in_sector), len);
     return true;
 }
 
 static bool port_storage_erase_sector(const le_storage_sector_t* sector)
 {
-    uint32_t rel = sector ? sector->phys_addr : 0;
-    uint32_t sz = (sector && sector->erase_size > 0) ? sector->erase_size : LE_STORAGE_SECTOR_SIZE;
-    if (rel + sz > sizeof(s_port_flash)) return false;
-    memset(&s_port_flash[rel], 0xFF, sz);
+    if (!flash_is_ours(sector, 0, 0) || OTHER_CORE_IS_READING_FLASH()) return false;
+    uint32_t interrupts = save_and_disable_interrupts();
+    flash_range_erase(sector->phys_addr, sector->size_bytes);
+    restore_interrupts(interrupts);
     return true;
 }
 
 static bool port_storage_write_page(const le_storage_sector_t* sector, uint32_t offset_in_sector, const uint8_t* buf, size_t len)
 {
-    uint32_t rel = (sector ? sector->phys_addr : 0) + offset_in_sector;
-    if (rel + (uint32_t)len > sizeof(s_port_flash)) return false;
-    memcpy(&s_port_flash[rel], buf, len);
+    if (!buf || !sector || offset_in_sector > sector->size_bytes) return false;
+    /* The runtime fills the last page up with 0xFF, which changes nothing in flash. Leave out what
+     * would be behind the end. */
+    if (len > sector->size_bytes - offset_in_sector) len = sector->size_bytes - offset_in_sector;
+    if (!flash_is_ours(sector, offset_in_sector, len) || OTHER_CORE_IS_READING_FLASH()) return false;
+
+    /* The flash takes whole pages only. The pieces of an upload start anywhere in a page. */
+    uint32_t at = sector->phys_addr + offset_in_sector;
+    while (len > 0) {
+        uint8_t page[FLASH_PAGE_SIZE];
+        uint32_t start = at % FLASH_PAGE_SIZE;
+        size_t n = FLASH_PAGE_SIZE - start;
+        if (n > len) n = len;
+        memset(page, 0xFF, sizeof(page));
+        memcpy(&page[start], buf, n);
+        uint32_t interrupts = save_and_disable_interrupts();
+        flash_range_program(at - start, page, FLASH_PAGE_SIZE);
+        restore_interrupts(interrupts);
+        at += (uint32_t)n;
+        buf += n;
+        len -= n;
+    }
     return true;
 }
 
+/** Programs run from the flash, without a copy in RAM. */
 static const uint8_t* port_storage_get_xip_ptr(const le_storage_sector_t* sector, uint32_t offset_in_sector)
 {
-    uint32_t rel = (sector ? sector->phys_addr : 0) + offset_in_sector;
-    if (rel < sizeof(s_port_flash)) return &s_port_flash[rel];
-    return NULL;
+    if (!flash_is_ours(sector, offset_in_sector, 0)) return NULL;
+    return (const uint8_t*)((uintptr_t)XIP_BASE + sector->phys_addr + offset_in_sector);
 }
 
 #if LE_ENABLE_SERIAL_BUS
@@ -185,21 +245,21 @@ const le_hal_t* get_my_mcu_hal(void) { return &s_my_mcu_hal; }
  
 #if (LE_CORE_MODE == LE_CORE_AMP)
 #include "pico/multicore.h"
-#include "hardware/sync.h"
 
 static le_vm_t* s_amp_vm = NULL;
 
-static void core1_amp_worker(void)
+/* Waits in RAM between two scans, so that core 0 can write to the flash */
+static void __not_in_flash_func(core1_amp_worker)(void)
 {
     while (1) {
-        uint32_t timestamp_ms = multicore_fifo_pop_blocking();
+        uint32_t timestamp_ms = multicore_fifo_pop_blocking_inline();
         if (timestamp_ms == 0xDEADBEEFU) {
             break;
         }
         if (s_amp_vm) {
             le_vm_step(s_amp_vm, timestamp_ms);
         }
-        multicore_fifo_push_blocking(0xCAFEFEEDU);
+        multicore_fifo_push_blocking_inline(0xCAFEFEEDU);
     }
 }
 
@@ -214,6 +274,7 @@ bool le_port_amp_step(le_vm_t* vm, uint32_t timeout_us)
 {
     (void)vm;
     uint32_t now_ms = to_ms_since_boot(get_absolute_time());
+    s_core1_busy = true;
     multicore_fifo_push_blocking(now_ms);
 
     uint32_t ack = 0;
@@ -223,6 +284,7 @@ bool le_port_amp_step(le_vm_t* vm, uint32_t timeout_us)
         le_port_deenergize_outputs();
         return false;
     }
+    s_core1_busy = false;
     return true;
 }
 #endif
