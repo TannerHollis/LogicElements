@@ -6,6 +6,7 @@
 #include "le_storage.h"
 #include "le_loader.h"
 #include "le_process_image.h"
+#include <stddef.h>
 #include <string.h>
 
 static bool storage_erase_flash_sector(const le_hal_t* hal, const le_storage_sector_t* sec)
@@ -57,18 +58,6 @@ static bool storage_write_to_flash(const le_hal_t* hal, const le_storage_sector_
 }
 
 #if LE_PHYSICAL_SLOT_COUNT <= 1
-/** IEEE 802.3 CRC32 that can be fed in pieces: start with 0xFFFFFFFF, end with ~crc. Same as le_crc32(). */
-static uint32_t storage_crc32_update(uint32_t crc, const uint8_t* data, size_t len)
-{
-    for (size_t i = 0; i < len; i++) {
-        crc ^= data[i];
-        for (int j = 0; j < 8; j++) {
-            crc = (crc & 1u) ? ((crc >> 1) ^ 0xEDB88320U) : (crc >> 1);
-        }
-    }
-    return crc;
-}
-
 /**
  * Checks a container in flash as le_loader_validate() checks one in RAM, reading it in small pieces:
  * the container header and its CRC, the bounds and the payload CRC of every chunk, and what the
@@ -103,7 +92,7 @@ static le_status_t storage_validate_in_flash(const le_hal_t* hal, const le_stora
         for (size_t done = 0; done < chk.length;) {
             size_t n = chk.length - done < sizeof(piece) ? chk.length - done : sizeof(piece);
             if (!hal->storage_read(sec, (uint32_t)(off + done), piece, n)) return LE_ERR_STORAGE;
-            crc = storage_crc32_update(crc, piece, n);
+            crc = le_crc32_update(crc, piece, n);
             done += n;
         }
         if ((chk.length == 0 ? 0u : ~crc) != chk.crc32) return LE_ERR_CRC_MISMATCH; /* le_crc32 of nothing is 0 */
@@ -132,6 +121,113 @@ static le_status_t storage_validate_in_flash(const le_hal_t* hal, const le_stora
     return LE_OK;
 }
 #endif
+
+/* -------------------------------------------------------------------------- */
+/* The slot to start with                                                     */
+/* -------------------------------------------------------------------------- */
+
+#define START_RECORD_MAGIC 0x5453454CUL /* "LEST" */
+
+/** One record per flash page. The valid record with the highest number counts. */
+typedef struct {
+    uint32_t magic;
+    uint32_t number;
+    uint32_t slot;
+    uint32_t crc32;
+} start_record_t;
+
+/** The board's memory for start records, or NULL. le_storage_get_sector() would make one up. */
+static const le_storage_sector_t* start_sector(const le_storage_t* storage)
+{
+    if (!storage->hal || !storage->hal->storage_read || !storage->hal->storage_write_page) return NULL;
+    for (size_t i = 0; i < g_board_storage_sector_count; i++) {
+        if (g_board_storage_sectors[i].slot_id == LE_SLOT_START_RECORD) return &g_board_storage_sectors[i];
+    }
+    return NULL;
+}
+
+static uint32_t start_record_step(const le_storage_sector_t* sec)
+{
+    return (sec->page_size > sizeof(start_record_t)) ? sec->page_size : (uint32_t)sizeof(start_record_t);
+}
+
+static bool start_record_read(const le_storage_t* storage, const le_storage_sector_t* sec, uint32_t at, start_record_t* rec)
+{
+    return storage->hal->storage_read(sec, at, (uint8_t*)rec, sizeof(*rec)) &&
+           rec->magic == START_RECORD_MAGIC && rec->slot < LE_MAX_CONFIG_SLOTS &&
+           rec->crc32 == le_crc32((const uint8_t*)rec, offsetof(start_record_t, crc32));
+}
+
+/** Finds the latest record. Returns false if there is none. */
+static bool start_record_find(const le_storage_t* storage, const le_storage_sector_t* sec, start_record_t* latest, uint32_t* latest_at)
+{
+    bool found = false;
+    uint32_t step = start_record_step(sec);
+    for (uint32_t at = 0; at + step <= sec->size_bytes; at += step) {
+        start_record_t rec;
+        if (start_record_read(storage, sec, at, &rec) && (!found || rec.number > latest->number)) {
+            *latest = rec;
+            *latest_at = at;
+            found = true;
+        }
+    }
+    return found;
+}
+
+/**
+ * Notes that the board starts with @p slot from now on.
+ *
+ * The records go around in at least two blocks of flash. A block is only erased when the latest
+ * record is in the other one, so there is a valid record at every moment.
+ */
+static bool start_record_write(const le_storage_t* storage, uint8_t slot)
+{
+    const le_storage_sector_t* sec = start_sector(storage);
+    if (!sec) return false;
+
+    uint32_t step = start_record_step(sec);
+    start_record_t rec = { 0 };
+    uint32_t at = 0;
+    if (start_record_find(storage, sec, &rec, &at)) {
+        if (rec.slot == slot) return true;
+        at += step;
+    }
+    rec.magic = START_RECORD_MAGIC;
+    rec.number++;
+    rec.slot = slot;
+    rec.crc32 = le_crc32((const uint8_t*)&rec, offsetof(start_record_t, crc32));
+
+    /* A page can be spoiled if the power went off while it was written. Then the next one is used.
+     * Not more pages than one block has, so that this doesn't come around to the latest record. */
+    uint32_t tries = ((sec->erase_size > 0) ? sec->erase_size : sec->size_bytes) / step;
+    for (; tries > 0; tries--, at += step) {
+        if (at + step > sec->size_bytes) at = 0;
+        if (sec->erase_size > 0 && at % sec->erase_size == 0) {
+            le_storage_sector_t block = *sec;
+            block.phys_addr += at;
+            block.size_bytes = sec->erase_size;
+            block.hw_sector_id = (uint16_t)(sec->hw_sector_id + at / sec->erase_size);
+            if (!storage_erase_flash_sector(storage->hal, &block)) return false;
+        }
+        start_record_t back;
+        if (storage_write_to_flash(storage->hal, sec, at, (const uint8_t*)&rec, sizeof(rec)) &&
+            start_record_read(storage, sec, at, &back) && back.number == rec.number) {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool le_storage_get_start_slot(const le_storage_t* storage, uint8_t* slot)
+{
+    if (!storage || !slot) return false;
+    const le_storage_sector_t* sec = start_sector(storage);
+    start_record_t rec;
+    uint32_t at;
+    if (!sec || !start_record_find(storage, sec, &rec, &at)) return false;
+    *slot = (uint8_t)rec.slot;
+    return true;
+}
 
 void le_storage_init(le_storage_t* storage, const le_hal_t* hal)
 {
@@ -387,7 +483,8 @@ le_status_t le_storage_commit_upload(le_storage_t* storage, uint8_t target_slot,
 #endif
 }
 
-bool le_storage_activate_slot(le_storage_t* storage, uint8_t slot, le_vm_t* vm)
+/** Loads a slot, without noting it as the one to start with. */
+static bool storage_load_slot(le_storage_t* storage, uint8_t slot, le_vm_t* vm)
 {
     if (!storage || !vm || slot >= LE_MAX_CONFIG_SLOTS) return false;
 
@@ -431,7 +528,14 @@ bool le_storage_activate_slot(le_storage_t* storage, uint8_t slot, le_vm_t* vm)
 #endif
 }
 
-bool le_storage_swap_slot_online(le_storage_t* storage, uint8_t slot, le_vm_t* vm)
+bool le_storage_activate_slot(le_storage_t* storage, uint8_t slot, le_vm_t* vm)
+{
+    if (!storage_load_slot(storage, slot, vm)) return false;
+    (void)start_record_write(storage, slot); /* a board without such records starts with its default slot */
+    return true;
+}
+
+static bool storage_swap_slot(le_storage_t* storage, uint8_t slot, le_vm_t* vm)
 {
     if (!storage || !vm || slot >= LE_MAX_CONFIG_SLOTS) return false;
 
@@ -473,6 +577,13 @@ bool le_storage_swap_slot_online(le_storage_t* storage, uint8_t slot, le_vm_t* v
 #endif
 }
 
+bool le_storage_swap_slot_online(le_storage_t* storage, uint8_t slot, le_vm_t* vm)
+{
+    if (!storage_swap_slot(storage, slot, vm)) return false;
+    (void)start_record_write(storage, slot);
+    return true;
+}
+
 le_status_t le_storage_autostart_or_demo(le_vm_t* vm, le_storage_t* storage,
                                         uint8_t default_slot,
                                         const uint8_t* demo_prog, size_t demo_len,
@@ -482,10 +593,20 @@ le_status_t le_storage_autostart_or_demo(le_vm_t* vm, le_storage_t* storage,
 
     if (out_source_desc) *out_source_desc = "None";
 
-    /* Attempt 1: Load from persistent storage slot */
-    if (storage && le_storage_activate_slot(storage, default_slot, vm)) {
+    /* Attempt 1: the slot that was selected last, or the default one. The record of the last one
+     * isn't changed here, so that a slot that is repaired later starts again. */
+    uint8_t start_slot = default_slot;
+    bool loaded = false;
+    if (storage) {
+        if (le_storage_get_start_slot(storage, &start_slot)) loaded = storage_load_slot(storage, start_slot, vm);
+        if (!loaded) {
+            start_slot = default_slot;
+            loaded = storage_load_slot(storage, start_slot, vm);
+        }
+    }
+    if (loaded) {
         if (out_source_desc) {
-            *out_source_desc = (default_slot == 0) ? "Flash Slot 0 (XIP)" : "Persistent Storage Slot";
+            *out_source_desc = (start_slot == 0) ? "Flash Slot 0 (XIP)" : "Persistent Storage Slot";
         }
         le_vm_start(vm);
         return LE_OK;

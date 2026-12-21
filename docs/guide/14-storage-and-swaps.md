@@ -18,9 +18,21 @@ An upload first goes to a hidden slot. When it's complete, the board checks it l
 
 Boards with a single buffer in memory, or none, keep the hidden copy in flash. They check it there, a few bytes at a time, before they erase the slot.
 
-> **Caution:** If the power goes off while the board writes the program to the slot, the slot is left empty or damaged. The board then refuses to start it, and after a restart it runs the built-in program instead of a damaged slot 0. Upload again to repair the slot.
+> **Caution:** If the power goes off while the board writes the program to the slot, the slot is left empty or damaged. The board then refuses to start it, and a restart [picks another program](#start-slot). Upload again to repair the slot.
 
-After a restart, `le_storage_autostart_or_demo` loads slot 0, or a built-in program if the slot is empty or damaged.
+<a id="start-slot"></a>
+
+### After a restart
+
+A board can remember which slot was selected last. After a restart, `le_storage_autostart_or_demo` tries these in order, and takes the first one that isn't empty or damaged:
+
+1. The slot that was selected or swapped to last
+2. Slot 0
+3. The built-in program of the firmware
+
+An upload alone changes nothing. The new program starts after a restart only if you have selected it, as `le upload -r` does.
+
+For this, the board needs a place in flash, which is one more entry in the table of its slots, with the number `LE_SLOT_START_RECORD`. Give it at least two blocks that can be erased separately. The runtime writes a new record behind the last one, and erases a block only when the last record is in another one. So the power can fail at any moment, and a valid record is left. Without the entry, the board starts with slot 0.
 
 <a id="swap"></a>
 

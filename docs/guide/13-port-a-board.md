@@ -40,7 +40,7 @@ cmake -S ports/template -B build/my_board -G Ninja
 cmake --build build/my_board
 ```
 
-The first command writes the pump as a C array. It is the *built-in program*, which runs as long as slot 0 is empty. The result of the last command links, but doesn't start on a board, because the startup code and the linker script of your chip are missing. `CMakeLists.txt` says where they go.
+The first command writes the pump as a C array. It is the *built-in program*, which runs until you select a slot with an upload, or put a program in slot 0. The result of the last command links, but doesn't start on a board, because the startup code and the linker script of your chip are missing. `CMakeLists.txt` says where they go.
 
 In a project that uses CMake already, two lines add the runtime:
 
@@ -51,7 +51,7 @@ target_link_libraries(my_firmware PRIVATE le_runtime)
 
 `le_runtime` has no library of its own. Its files are compiled as a part of your firmware, with your processor options, and with your `le_board_config.h` if its folder is one of the include folders of your target. In a build for another processor, the compiler `le`, the simulator, and the tests are left out.
 
-> **Tip:** `main.c` keeps the virtual machine, the storage, and the terminal in static variables. Together they take several kilobytes, which is more than the whole stack of many boards. Give the stack at least 6 KB if you want to [swap programs](14-storage-and-swaps.md) while they run.
+> **Tip:** `main.c` keeps the virtual machine, the storage, and the terminal in static variables. Together they take several kilobytes, which is more than the whole stack of many boards. A stack of 4 KB is enough for everything else, also for a [swap](14-storage-and-swaps.md). If your firmware sets a key for [signatures](09-program-file.md#sign), give it 8 KB.
 
 <a id="hal"></a>
 
@@ -147,7 +147,7 @@ There are ports for two families of microcontrollers. Treat them as a starting p
 
 | Folder | Board | What you get |
 | --- | --- | --- |
-| `ports/rp2040` | Raspberry Pi Pico | Firmware that you can copy to the board. It needs the Pico SDK. |
+| `ports/rp2040` | Raspberry Pi Pico | Firmware that you can copy to the board, with uploads over USB. It needs the Pico SDK. |
 | `ports/stm32` | STM32F401RE (Nucleo) | The files for a project from STM32CubeMX, which makes the startup code |
 
 To build the firmware for the Pico, set `PICO_SDK_PATH` to the folder of the SDK, and run the following commands:
@@ -159,9 +159,20 @@ cmake -S ports/rp2040 -B build/pico -G Ninja
 cmake --build build/pico
 ```
 
-The result is `build/pico/logic_elements.uf2`. The Pico uses the `main.c` of the template.
+The result is `build/pico/logic_elements.uf2`. The Pico uses the `main.c` of the template. Hold the button BOOTSEL while you plug the board in, and copy the file to the drive that appears.
 
-> **Limitation:** Neither port is complete. Both keep programs in memory, so uploads are gone after a restart, and neither receives anything from the serial port yet, so uploads don't reach them. The STM32 port doesn't read its ADC. Every change to the repository is checked by [compiling both](17-build-test-extend.md#automatic), but no part of this guide was tested on a board.
+The same USB cable is then the serial port. Your computer shows it as a new port, such as COM5, and the baud rate doesn't matter. Upload a program, and look at the board with the terminal:
+
+```powershell
+build/Release/le.exe compile docs/guide/examples/pump.json `
+    -b ports/rp2040/rp2040_pico.leconfig -o pump.lebin
+build/Release/le.exe upload pump.lebin -p COM5 -r
+build/Release/le.exe term -p COM5
+```
+
+Programs are in the last 28 KB of the flash, and run from there. They survive a restart, and also new firmware, which goes to the start of the flash. While the board writes to the flash, the scan waits, for about 50 ms at a time. So don't upload while the machine needs its outputs on time.
+
+> **Limitation:** Neither port is complete. The port for the Pico doesn't read its ADC, and keeps [retained values](14-storage-and-swaps.md#retained) in memory, so they are gone after a restart. The STM32 port keeps programs in memory, too, receives nothing from the serial port yet, and doesn't read its ADC. Every change to the repository is checked by [compiling both](17-build-test-extend.md#automatic), but no part of this guide was tested on a board.
 
 The [platform guide](../PLATFORM_GUIDE.md) and the [guide to ports](../PORTS.md) have recipes for flash memory, interrupts, and two cores.
 

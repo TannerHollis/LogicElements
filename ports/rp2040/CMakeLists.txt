@@ -4,7 +4,8 @@
 #   cmake -S ports/rp2040 -B build/pico -G Ninja
 #   cmake --build build/pico
 #
-# Then hold BOOTSEL while you connect the board, and copy build/pico/logic_elements.uf2 to it.
+# Then hold BOOTSEL while you connect the board, and copy build/pico/logic_elements.uf2 to it. After that, the same cable
+# is the serial port for uploads and for the terminal.
 
 cmake_minimum_required(VERSION 3.15)
 
@@ -24,7 +25,10 @@ add_subdirectory(${LOGIC_ELEMENTS_DIR} LogicElements)
 
 add_executable(logic_elements ${LOGIC_ELEMENTS_DIR}/ports/template/main.c le_port_rp2040.c le_board_config.c)
 target_include_directories(logic_elements PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}) # le_board_config.h and program.h
-target_link_libraries(logic_elements PRIVATE le_runtime pico_stdlib pico_multicore hardware_i2c hardware_spi)
-# Saving retained values takes more than the 2 KB of stack that the SDK gives by default
+target_link_libraries(logic_elements PRIVATE le_runtime pico_stdlib pico_stdio_usb pico_multicore
+    hardware_flash hardware_sync hardware_i2c hardware_spi)
+# If a program on the computer opens the port and doesn't read, give up on a reply after 2 ms
+target_compile_definitions(logic_elements PRIVATE PICO_STDIO_USB_STDOUT_TIMEOUT_US=2000)
+# Restoring retained values takes more than the 2 KB of stack that the SDK gives by default
 target_compile_definitions(logic_elements PRIVATE PICO_STACK_SIZE=0x1000)
 pico_add_extra_outputs(logic_elements)

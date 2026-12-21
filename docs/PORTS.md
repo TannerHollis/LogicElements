@@ -142,7 +142,7 @@ int main(void)
     le_comms_init(&s_comms, &s_vm, &s_storage);
     le_cli_init(&s_cli, &s_vm, &s_storage);
 
-    /* Runs the program in slot 0, or the built-in one */
+    /* Runs the slot that was selected last, or slot 0, or the built-in program */
     le_storage_autostart_or_demo(&s_vm, &s_storage, 0, le_default_program, sizeof(le_default_program), NULL);
 
     while (1) {
@@ -393,6 +393,9 @@ LogicElements stores compiled `.lebin` programs in non-volatile flash partitions
 To prevent network drops or bad serial transmissions from bricking a live controller, the storage manager requires:
 $$\text{Physical Flash Slots Reserved} = \text{LE\_MAX\_CONFIG\_SLOTS} + 1$$
 The extra partition at index `LE_SLOT_PHANTOM` (`0xFF` / `LE_MAX_CONFIG_SLOTS`) is the **phantom scratch slot**. Incoming programs stream into the phantom slot first. Only when the full program is received and passes full IEEE 802.3 CRC32 verification is it copied to the target user slot. In the `ZERO_RAM` and `SINGLE_CACHE` modes, the check reads the phantom from flash in small pieces, before the target sector is erased. The copy itself isn't atomic: a power loss between the erase and the end of the write leaves the target slot empty or damaged, and the loader then refuses it.
+
+### The Start Record (optional)
+Add one more entry with `.slot_id = LE_SLOT_START_RECORD` (`0xFE`), and the board starts with the slot that was selected or swapped to last. Without it, the board starts with the default slot, usually 0. The entry needs at least two erase blocks (`.size_bytes` is two or more times `.erase_size`), so that a power failure can't destroy the last record. If you set `.hw_sector_id`, the blocks need consecutive numbers. `ports/rp2040/le_board_config.c` has an example.
 
 ### Declarative Sector Descriptors (`le_board_config.c`)
 Rather than forcing board implementers to write manual slot offset math and sector erase boundary detection inside their HAL drivers, the layout is defined declaratively in `src/le_board_config.c`:

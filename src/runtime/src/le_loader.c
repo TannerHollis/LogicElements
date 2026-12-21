@@ -29,24 +29,23 @@ const uint8_t* le_loader_get_trusted_key(void)
 }
 
 /* Standard CRC32 IEEE 802.3 polynomial: 0xEDB88320 (reversed) */
-uint32_t le_crc32(const uint8_t* data, size_t length)
+uint32_t le_crc32_update(uint32_t crc, const uint8_t* data, size_t length)
 {
-    if (!data || length == 0) return 0;
-
-    uint32_t crc = 0xFFFFFFFF;
     for (size_t i = 0; i < length; i++)
     {
         crc ^= data[i];
         for (int j = 0; j < 8; j++)
         {
-            if (crc & 1) {
-                crc = (crc >> 1) ^ 0xEDB88320U;
-            } else {
-                crc >>= 1;
-            }
+            crc = (crc & 1u) ? ((crc >> 1) ^ 0xEDB88320U) : (crc >> 1);
         }
     }
-    return ~crc;
+    return crc;
+}
+
+uint32_t le_crc32(const uint8_t* data, size_t length)
+{
+    if (!data || length == 0) return 0;
+    return ~le_crc32_update(0xFFFFFFFFu, data, length);
 }
 
 le_status_t le_loader_parse_chunks(const uint8_t* buffer, size_t size, le_chunked_view_t* out_view)
@@ -1025,14 +1024,15 @@ le_status_t le_loader_swap_online(le_vm_t* vm, const uint8_t* buffer, size_t siz
         return le_loader_load(vm, buffer, size);
     }
 
-    /* 2. Snapshot running state, outputs, direct registers, aliases, and state blocks */
+    /* 2. Snapshot running state, outputs, direct registers, aliases, and state blocks.
+     * The copies are static, because together they are larger than the stack of many boards. */
     bool was_running = vm->running;
     le_swap_init_t old_init = le_swap_init_of(vm);
     le_swap_writes_t old_writes;
     le_swap_find_writes(vm, &old_writes);
 
     /* Snapshot physical DOUT */
-    uint8_t snap_dout[(LE_MAX_DIGITAL_OUT + 7) / 8];
+    static uint8_t snap_dout[(LE_MAX_DIGITAL_OUT + 7) / 8];
     memset(snap_dout, 0, sizeof(snap_dout));
     uint16_t snap_dout_count = (vm->image.dout_count < new_hdr.digital_out_count) ?
                                vm->image.dout_count : new_hdr.digital_out_count;
@@ -1045,7 +1045,7 @@ le_status_t le_loader_swap_online(le_vm_t* vm, const uint8_t* buffer, size_t siz
 
 #if LE_ENABLE_ANALOG
     /* Snapshot physical AOUT */
-    float snap_aout[LE_MAX_ANALOG_OUT];
+    static float snap_aout[LE_MAX_ANALOG_OUT];
     memset(snap_aout, 0, sizeof(snap_aout));
     uint16_t snap_aout_count = (vm->image.aout_count < new_hdr.analog_out_count) ?
                                vm->image.aout_count : new_hdr.analog_out_count;
@@ -1056,7 +1056,7 @@ le_status_t le_loader_swap_online(le_vm_t* vm, const uint8_t* buffer, size_t siz
 #endif
 
     /* Snapshot direct user registers (%B, %F, %N, %C) */
-    uint8_t snap_bool_regs[(LE_SWAP_MAX_BOOL_REGS + 7) / 8];
+    static uint8_t snap_bool_regs[(LE_SWAP_MAX_BOOL_REGS + 7) / 8];
     memset(snap_bool_regs, 0, sizeof(snap_bool_regs));
     uint16_t snap_bool_count = (vm->image.bool_count < new_hdr.bool_reg_count) ?
                                vm->image.bool_count : new_hdr.bool_reg_count;
@@ -1067,7 +1067,7 @@ le_status_t le_loader_swap_online(le_vm_t* vm, const uint8_t* buffer, size_t siz
         }
     }
 
-    float snap_floats[LE_SWAP_MAX_FLOATS];
+    static float snap_floats[LE_SWAP_MAX_FLOATS];
     uint16_t snap_float_count = (vm->image.float_count < new_hdr.float_reg_count) ?
                                 vm->image.float_count : new_hdr.float_reg_count;
     if (snap_float_count > LE_SWAP_MAX_FLOATS) snap_float_count = LE_SWAP_MAX_FLOATS;
@@ -1075,7 +1075,7 @@ le_status_t le_loader_swap_online(le_vm_t* vm, const uint8_t* buffer, size_t siz
         snap_floats[i] = le_process_image_get_float(&vm->image, LE_ADDR_MAKE_FLOAT(i));
     }
 
-    int32_t snap_ints[LE_SWAP_MAX_INTS];
+    static int32_t snap_ints[LE_SWAP_MAX_INTS];
     uint16_t snap_int_count = (vm->image.int_count < new_hdr.int_reg_count) ?
                               vm->image.int_count : new_hdr.int_reg_count;
     if (snap_int_count > LE_SWAP_MAX_INTS) snap_int_count = LE_SWAP_MAX_INTS;
@@ -1084,7 +1084,7 @@ le_status_t le_loader_swap_online(le_vm_t* vm, const uint8_t* buffer, size_t siz
     }
 
 #if LE_ENABLE_COMPLEX
-    le_complex_t snap_cmplx[LE_SWAP_MAX_CMPLX];
+    static le_complex_t snap_cmplx[LE_SWAP_MAX_CMPLX];
     uint16_t snap_cmplx_count = (vm->image.cmplx_count < new_hdr.complex_reg_count) ?
                                 vm->image.cmplx_count : new_hdr.complex_reg_count;
     if (snap_cmplx_count > LE_SWAP_MAX_CMPLX) snap_cmplx_count = LE_SWAP_MAX_CMPLX;
@@ -1109,7 +1109,7 @@ le_status_t le_loader_swap_online(le_vm_t* vm, const uint8_t* buffer, size_t siz
         } val;
     } le_alias_snap_t;
 
-    le_alias_snap_t alias_snaps[LE_SWAP_MAX_ALIASES];
+    static le_alias_snap_t alias_snaps[LE_SWAP_MAX_ALIASES];
     uint16_t alias_snap_count = 0;
     if (vm->aliases && vm->alias_count > 0) {
         uint16_t lim = (vm->alias_count < LE_SWAP_MAX_ALIASES) ? vm->alias_count : LE_SWAP_MAX_ALIASES;
@@ -1152,8 +1152,8 @@ le_status_t le_loader_swap_online(le_vm_t* vm, const uint8_t* buffer, size_t siz
         uint16_t offset;
     } le_state_snap_hdr_t;
 
-    uint8_t state_snap_buf[LE_SWAP_STATE_BUF_SIZE];
-    le_state_snap_hdr_t state_snaps[LE_SWAP_MAX_STATE_RECORDS];
+    static uint8_t state_snap_buf[LE_SWAP_STATE_BUF_SIZE];
+    static le_state_snap_hdr_t state_snaps[LE_SWAP_MAX_STATE_RECORDS];
     uint16_t state_snap_count = 0;
     uint16_t state_buf_used = 0;
 

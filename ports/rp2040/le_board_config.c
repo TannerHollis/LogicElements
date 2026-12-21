@@ -1,12 +1,34 @@
 /**
  * @file le_board_config.c
- * @brief The custom nodes of the RP2040 port.
- *
- * The slots are in RAM for now, one after the other. That is the default of the runtime, so
- * there is no table of flash sectors here.
+ * @brief Where the program slots are in the flash, and the custom nodes of the RP2040 port.
  */
 
 #include "le_custom_node.h"
+#include "le_storage.h"
+#include "le_port_flash.h"
+
+#define PLACE(id, position, blocks) {                             \
+    .slot_id    = (id),                                           \
+    .medium     = LE_MEDIUM_INTERNAL_FLASH,                       \
+    .phys_addr  = PORT_FLASH_START + (position) * FLASH_SECTOR_SIZE, \
+    .size_bytes = (blocks) * FLASH_SECTOR_SIZE,                   \
+    .erase_size = FLASH_SECTOR_SIZE,                              \
+    .page_size  = FLASH_PAGE_SIZE,                                \
+}
+
+#if (LE_MAX_CONFIG_SLOTS != 4) || (LE_SLOT_SIZE_BYTES != 4096)
+#error "Each slot has one block of 4096 bytes here. Change the table, and PORT_FLASH_BLOCKS."
+#endif
+
+const le_storage_sector_t g_board_storage_sectors[] = {
+    PLACE(0, 0u, 1u),
+    PLACE(1, 1u, 1u),
+    PLACE(2, 2u, 1u),
+    PLACE(3, 3u, 1u),
+    PLACE(LE_SLOT_PHANTOM, 4u, 1u),      /* receives uploads */
+    PLACE(LE_SLOT_START_RECORD, 5u, 2u), /* which slot to start with */
+};
+const size_t g_board_storage_sector_count = sizeof(g_board_storage_sectors) / sizeof(g_board_storage_sectors[0]);
 
 static le_status_t rp2040_stepper_handler(const uint16_t* args, int in_count, int out_count, le_process_image_t* img)
 {

@@ -2,7 +2,7 @@
  * @file main.c
  * @brief A complete main loop. It works with every port, and only calls the functions in le_port.h.
  *
- * It needs a built-in program, which runs while slot 0 is empty. The compiler writes it as a C array:
+ * It needs a built-in program, which runs until you select a slot with an upload. The compiler writes it as a C array:
  *   le compile my_circuit.json -c program.h
  */
 
@@ -34,7 +34,7 @@ int main(void)
     le_comms_init(&s_comms, &s_vm, &s_storage);
     le_cli_init(&s_cli, &s_vm, &s_storage);
 
-    /* Runs the program in slot 0, or the built-in one */
+    /* Runs the slot that was selected last, or slot 0, or the built-in program */
     le_storage_autostart_or_demo(&s_vm, &s_storage, 0, le_default_program, sizeof(le_default_program), NULL);
 
     while (1) {

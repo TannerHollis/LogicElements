@@ -34,15 +34,15 @@ The following table counts all lines, with comments and blank lines. Documents a
 
 | Folder | What it is | Files | Lines |
 | --- | --- | ---: | ---: |
-| `src/runtime` | The runtime, in C | 43 | 16,104 |
+| `src/runtime` | The runtime, in C | 43 | 16,259 |
 | `src/compiler` | The compiler, in C++ | 26 | 13,899 |
 | `src/cli` | The command-line tool | 15 | 2,466 |
 | `src/hal`, `tools/sim` | The simulated board, and a small simulator | 2 | 560 |
 | `tools/compiler`, `tools/regen`, `tools/firmware` | The Python interface, and helpers | 6 | 1,153 |
-| `ports` | Ports, and board profiles | 18 | 1,948 |
+| `ports` | Ports, and board profiles | 19 | 2,069 |
 | `examples` | An example with custom nodes | 5 | 494 |
-| `tests` | Tests and their circuits | 93 | 14,607 |
-| **All** | | **208** | **51,231** |
+| `tests` | Tests and their circuits | 103 | 14,969 |
+| **All** | | **219** | **51,869** |
 
 <a id="runtime"></a>
 
@@ -66,7 +66,7 @@ The following headers are in `src/runtime/include`.
 | `le_endian.h` | 100 | Numbers with the low byte first, on any processor |
 | `le_event_rec.h` | 275 | Interface of the event recorder |
 | `le_hal.h` | 125 | The table of functions that a port fills in |
-| `le_loader.h` | 248 | Interface of the loader |
+| `le_loader.h` | 258 | Interface of the loader |
 | `le_math.h` | 277 | Fast sine and other mathematical helpers |
 | `le_nvram.h` | 345 | Interface for retained values |
 | `le_opcode_defs.h` | 451 | Numbers of instructions and block functions |
@@ -75,7 +75,7 @@ The following headers are in `src/runtime/include`.
 | `le_ringbuf.h` | 169 | A ring buffer for received bytes |
 | `le_rt.h` | 115 | The workspace, and the time between two scans |
 | `le_ser.h` | 152 | Numbers to bytes and back |
-| `le_storage.h` | 238 | Interface of the program slots |
+| `le_storage.h` | 254 | Interface of the program slots |
 | `le_types.h` | 95 | Basic types, and the status codes |
 | `le_vm.h` | 436 | The virtual machine and its functions |
 
@@ -92,13 +92,13 @@ The following files are in `src/runtime/src`.
 | `le_eval_relay.h` | 775 | Runs phasors, relays, and bus transfers |
 | `le_event_rec.c` | 457 | Records signals around a trigger |
 | `le_loader.c` | 1,284 | Checks a program, and loads it |
-| `le_nvram.c` | 928 | Retained values, with a journal for flash |
+| `le_nvram.c` | 936 | Retained values, with a journal for flash |
 | `le_opcodes.c` | 1,400 | Runs the instructions of one scan |
 | `le_process_image.c` | 648 | Cuts the workspace into regions |
 | `le_ringbuf.c` | 157 | The ring buffer |
 | `le_rt.c` | 110 | The shared workspace for states |
 | `le_ser.c` | 161 | Numbers to bytes and back |
-| `le_storage.c` | 506 | Slots, uploads, selecting, and swapping |
+| `le_storage.c` | 627 | Slots, uploads, selecting, and swapping |
 | `le_vm.c` | 608 | Scans, rates, aliases, and pulses |
 
 <a id="compiler"></a>
@@ -162,5 +162,6 @@ The following files are in `src/compiler/include`. The folder `src/compiler/tool
 | `examples/custom_nodes` | A board with its own nodes, and a circuit that uses them |
 | `tests` | [The suites](17-build-test-extend.md#test) |
 | `tests/element_fixtures` | One circuit for each element |
+| `tests/pico_stub` | A simulated flash and USB port, to test the port for the Pico |
 | `docs` | Documents for single topics |
 | `docs/guide` | This guide |

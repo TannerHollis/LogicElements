@@ -29,7 +29,7 @@ With Visual Studio, the results are in `build/Release`. The following table list
 | `le` | The command-line tool with all its [subcommands](B-commands.md) |
 | `le_compile` | The same compiler as a small separate tool |
 | `le_sim` | A minimal simulator |
-| `test_c_runtime`, `test_compiler`, `test_host_comms`, `test_event_recorder`, `test_safe_outputs`, `test_element_assembly`, `test_storage_commit_single_cache`, `test_storage_commit_zero_ram`, `test_port_storage` | The tests |
+| `test_c_runtime`, `test_compiler`, `test_host_comms`, `test_event_recorder`, `test_safe_outputs`, `test_element_assembly`, `test_storage_commit_single_cache`, `test_storage_commit_zero_ram`, `test_port_storage`, `test_pico_port` | The tests |
 
 For firmware, link `le_runtime`, as [Build the firmware](13-port-a-board.md#build) shows. Without CMake, add the files in `src/runtime/src`, the folder `src/runtime/include`, and your [port](13-port-a-board.md) to the project of your board.
 
@@ -43,7 +43,7 @@ After the build, run all tests with the following command:
 ctest --test-dir build -C Release --output-on-failure
 ```
 
-The nine suites cover the following:
+The ten suites cover the following:
 
 | Suite | Checks | What it covers |
 | --- | ---: | --- |
@@ -55,6 +55,7 @@ The nine suites cover the following:
 | `ElementAssemblyTests` | 83 | One circuit for each element, and the instruction that it has to give |
 | `StorageCommit_SINGLE_CACHE`, `StorageCommit_ZERO_RAM` | 15 each | Broken uploads on boards that keep their slots in flash only: the slot keeps its program |
 | `PortStorage` | One upload to each slot | The storage of `ports/template`. Not with the Microsoft compiler, where a port can't replace the tables of the runtime. |
+| `PicoPort` | 1054 power failures | Uploads, swaps, and restarts with `ports/rp2040`, and a power failure at each write to the flash. The flash and the USB port are simulated. Not with the Microsoft compiler either. |
 
 All of them passed on Windows and Linux when this chapter was written. [Test coverage](../TEST_COVERAGE.md) has more detail, with slightly older numbers. The tests run on a computer with a simulated board. None of them tests a real clock, real pins, or real flash memory.
 

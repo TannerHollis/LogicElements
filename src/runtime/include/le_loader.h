@@ -23,6 +23,16 @@ extern "C" {
 uint32_t le_crc32(const uint8_t* data, size_t length);
 
 /**
+ * @brief The same CRC32 for data that comes in pieces.
+ *
+ * @param crc 0xFFFFFFFF for the first piece, and then the previous result. Invert the last one (`~crc`).
+ * @param data Pointer to the piece.
+ * @param length Number of bytes in the piece.
+ * @return The value for the next piece.
+ */
+uint32_t le_crc32_update(uint32_t crc, const uint8_t* data, size_t length);
+
+/**
  * @brief Validates the structural integrity and bounds of a .lebin binary image.
  *
  * Verifies the 26-byte header magic identifier, version compatibility, resource

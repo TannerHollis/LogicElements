@@ -280,18 +280,37 @@ foreach(LE_LOW_RAM_MODE SINGLE_CACHE ZERO_RAM)
     add_test(NAME StorageCommit_${LE_LOW_RAM_MODE} COMMAND test_storage_commit_${LE_LOW_RAM_NAME})
 endforeach()
 
-# The storage of the port in ports/template, with its own settings. The Microsoft compiler has no weak
-# symbols, so there a port can't replace the tables of the runtime.
+# The ports on a computer, with their own settings. The Microsoft compiler has no weak symbols, so there
+# a port can't replace the tables of the runtime.
 if(NOT MSVC)
-    set(LE_PORT_TEST_DIR ${CMAKE_CURRENT_BINARY_DIR}/port_storage)
-    file(MAKE_DIRECTORY ${LE_PORT_TEST_DIR})
-    add_custom_command(OUTPUT ${LE_PORT_TEST_DIR}/program.h
-        COMMAND le compile ${CMAKE_CURRENT_SOURCE_DIR}/docs/guide/examples/pump.json
-                -o ${LE_PORT_TEST_DIR}/pump.lebin -c ${LE_PORT_TEST_DIR}/program.h
-        DEPENDS le ${CMAKE_CURRENT_SOURCE_DIR}/docs/guide/examples/pump.json)
-    add_executable(test_port_storage tests/test_port_storage.c ${LE_PORT_TEST_DIR}/program.h
+    # Compiles a circuit into the C array of <folder>/<header>
+    function(le_test_program folder header circuit)
+        set(dir ${CMAKE_CURRENT_BINARY_DIR}/${folder})
+        file(MAKE_DIRECTORY ${dir})
+        add_custom_command(OUTPUT ${dir}/${header}
+            COMMAND le compile ${CMAKE_CURRENT_SOURCE_DIR}/${circuit} ${ARGN} -o ${dir}/${header}.lebin -c ${dir}/${header}
+            DEPENDS le ${CMAKE_CURRENT_SOURCE_DIR}/${circuit})
+    endfunction()
+
+    le_test_program(port_storage program.h docs/guide/examples/pump.json)
+    add_executable(test_port_storage tests/test_port_storage.c ${CMAKE_CURRENT_BINARY_DIR}/port_storage/program.h
         ports/template/le_port.c ports/template/le_board_config.c)
-    target_include_directories(test_port_storage PRIVATE ports/template ${LE_PORT_TEST_DIR})
+    target_include_directories(test_port_storage PRIVATE ports/template ${CMAKE_CURRENT_BINARY_DIR}/port_storage)
     target_link_libraries(test_port_storage PRIVATE le_runtime)
     add_test(NAME PortStorage COMMAND test_port_storage)
+
+    # The port for the Pico, with a fake flash and a fake USB port
+    if(NOT APPLE)
+        set(PICO_PROFILE -b ${CMAKE_CURRENT_SOURCE_DIR}/ports/rp2040/rp2040_pico.leconfig)
+        le_test_program(pico_port built_in.h docs/guide/examples/pump.json ${PICO_PROFILE})
+        le_test_program(pico_port first.h docs/guide/examples/feeder.json ${PICO_PROFILE})
+        le_test_program(pico_port second.h tests/element_fixtures/ADD.json ${PICO_PROFILE})
+        set(PICO_PROGRAMS ${CMAKE_CURRENT_BINARY_DIR}/pico_port)
+        add_executable(test_pico_port tests/test_pico_port.c
+            ${PICO_PROGRAMS}/built_in.h ${PICO_PROGRAMS}/first.h ${PICO_PROGRAMS}/second.h
+            ports/rp2040/le_port_rp2040.c ports/rp2040/le_board_config.c)
+        target_include_directories(test_pico_port PRIVATE ports/rp2040 ports/template tests/pico_stub ${PICO_PROGRAMS})
+        target_link_libraries(test_pico_port PRIVATE le_runtime)
+        add_test(NAME PicoPort COMMAND test_pico_port)
+    endif()
 endif()
