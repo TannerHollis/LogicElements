@@ -9,6 +9,7 @@
 #include "le_hal.h"
 #include "le_nvram.h"
 #include "le_board_prop.h"
+#include <algorithm>
 #include <iostream>
 #include <cassert>
 #include <cstring>
@@ -7028,7 +7029,18 @@ void test_words_and_ranges()
         {"MIN_MAX_HOLD", "\"mode\":2", "\"mode\":3", "from 0 to 2"},
         {"OVERCURRENT_51", "\"curve_type\":\"IEC Very Inverse\"", "\"curve_type\":\"IEC_FAST\"", "IEEE_LONG"},
         {"OVERCURRENT_51", "\"curve_type\":7", "\"curve_type\":8", "'8'"},
-        {"OVERCURRENT_51", "\"curve_type\":\"DEFINITE_TIME\"", "\"curve_type\":10", "DEFINITE_TIME"},
+        {"OVERCURRENT_51", "\"curve_type\":\"DEFINITE_TIME\"", "\"curve_type\":17", "DEFINITE_TIME"},
+        {"OVERCURRENT_51", "\"curve_type\":\"U4\"", "\"curve_type\":\"U6\"", "US_EXTREME"},
+        {"OVERCURRENT_51", "\"curve_type\":\"US Very Inverse\"", "\"curve_type\":\"US\"", "US_VERY"},
+        {"PHASOR_1P", "\"harmonic\":5", "\"harmonic\":0", "from 1 to 31"},
+        {"PHASOR_3P", "\"harmonic\":2", "\"harmonic\":2.5", "whole number"},
+        {"DIFF_87", "\"second_ratio\":0", "\"second_ratio\":-1", "from 0"},
+        {"DIFF_87", "\"restraint_mode\":\"half sum\"", "\"restraint_mode\":\"most\"", "'Largest'"},
+        {"DIFF_87", "\"slope_from\":\"zero\"", "\"slope_from\":\"one\"", "'Pickup'"},
+        {"DIFF_87", "\"harmonics\":\"restrain\"", "\"harmonics\":\"none\"", "'Block'"},
+        {"BREAKER_FAILURE_50BF", "\"trip_time\":\"12 / 60\"", "\"trip_time\":-1", "from 0 to"},
+        {"BREAKER_FAILURE_50BF", "\"check\":\"either\"", "\"check\":\"both\"", "'Contact'"},
+        {"BREAKER_FAILURE_50BF", "\"reset_mode\":\"reset input\"", "\"reset_mode\":\"never\"", "'Breaker open'"},
         {"DIRECTIONAL_67", "\"method\":\"angle\"", "\"method\":\"torque\"", "'Impedance'"},
         {"DIRECTIONAL_67", "\"sector\":90", "\"sector\":91", "from 1 to 90"},
         {"DIRECTIONAL_67", "\"z_forward\":-2,\"z_reverse\":-1", "\"z_forward\":1,\"z_reverse\":-1", "'z_reverse'"},
@@ -7054,6 +7066,23 @@ void test_words_and_ranges()
         const std::string good = error(c.type, c.good);
         TEST_ASSERT(good.empty(), c.type << " " << c.good << " compiles: " << good);
         expect_error(error(c.type, c.bad), {"'E'", c.part}, c.bad);
+    }
+}
+
+/* Programs on boards contain these structs as bytes. A new field needs a new block kind, or a place that was always 0. */
+void test_states_keep_their_size()
+{
+    const std::map<int, int> sizes = {
+        {LE_BLK_TIMER, 14}, {LE_BLK_COUNTER, 12}, {LE_BLK_SCALER, 17}, {LE_BLK_LPF, 9}, {LE_BLK_BIQUAD, 29}, {LE_BLK_MOVING_AVG, 138},
+        {LE_BLK_RATE_LIMITER, 13}, {LE_BLK_DEADBAND, 8}, {LE_BLK_WASHOUT, 13}, {LE_BLK_PEAK, 9}, {LE_BLK_RMS, 138}, {LE_BLK_MEDIAN, 42},
+        {LE_BLK_DERIVATIVE, 17}, {LE_BLK_ZERO_CROSSING, 13}, {LE_BLK_LUT_1D, 130}, {LE_BLK_TOTALIZER, 25}, {LE_BLK_MIN_MAX_HOLD, 10},
+        {LE_BLK_I2C, 69}, {LE_BLK_SPI, 68}, {LE_BLK_PID, 32}, {LE_BLK_OVERCURRENT, 26}, {LE_BLK_PHASOR, 277}, {LE_BLK_SYMCOMP, 48},
+        {LE_BLK_21, 67}, {LE_BLK_DIFF_87, 25}, {LE_BLK_PHASE_COMP, 1}, {LE_BLK_PHASOR3, 825}, {LE_BLK_FREQ_EST, 39}, {LE_BLK_DIRECTIONAL, 81},
+        {LE_BLK_RECLOSE, 71}, {LE_BLK_DIFF_87H, 44}, {LE_BLK_BREAKER_FAILURE, 39}};
+    for (int kind = 1; kind < LE_BLK_LAST; kind++) {
+        TEST_ASSERT(sizes.count(kind), "kind " << kind << " (" << le_rt_kind_name((uint8_t)kind) << ") is new: add its size here");
+        TEST_ASSERT(le_rt_kind_size((uint8_t)kind) == sizes.at(kind), le_rt_kind_name((uint8_t)kind) << " has " << le_rt_kind_size((uint8_t)kind)
+                    << " bytes instead of " << sizes.at(kind) << ", so programs on boards no longer fit");
     }
 }
 
@@ -7107,6 +7136,17 @@ void test_no_setting_is_ignored()
         {"RECLOSE_79", "open_time_from", "\"Start\"", "\"Breaker open\""},
         {"RECLOSE_79", "opened_without_start", "\"Ignore\"", "\"Reclose\""},
         {"RECLOSE_79", "power_up", "\"Ready\"", "\"Lockout\""},
+        {"OVERCURRENT_51", "curve_type", "\"US_SHORT\"", "\"IEC_SHORT\""},
+        {"PHASOR_1P", "harmonic", "1", "7"}, {"PHASOR_3P", "harmonic", "2", "7"},
+        {"DIFF_87", "o87p", "0", "7"}, {"DIFF_87", "slp1", "0", "0.7"}, {"DIFF_87", "slp2", "0", "0.7"}, {"DIFF_87", "u87p", "1", "7"},
+        {"DIFF_87", "second_ratio", "0", "0.7"}, {"DIFF_87", "fourth_ratio", "0", "0.7"}, {"DIFF_87", "fifth_ratio", "0", "0.7"},
+        {"DIFF_87", "restraint_mode", "\"Average\"", "\"Largest\""}, {"DIFF_87", "slope_from", "\"Pickup\"", "\"Zero\""},
+        {"DIFF_87", "harmonics", "\"Block\"", "\"Restrain\""},
+        {"BREAKER_FAILURE_50BF", "pickup", "1", "7"}, {"BREAKER_FAILURE_50BF", "ground_pickup", "1", "7"},
+        {"BREAKER_FAILURE_50BF", "trip_time", "1", "7"}, {"BREAKER_FAILURE_50BF", "retrip_time", "1", "7"},
+        {"BREAKER_FAILURE_50BF", "hold_time", "1", "7"}, {"BREAKER_FAILURE_50BF", "seal_in", "true", "false"},
+        {"BREAKER_FAILURE_50BF", "check", "\"Current\"", "\"None\""},
+        {"BREAKER_FAILURE_50BF", "reset_mode", "\"Breaker open\"", "\"Reset input\""},
         {"I2C", "addr", "1", "7"}, {"I2C", "poll_rate_ms", "1", "7"}, {"SPI", "cs_pin", "1", "7"}, {"SPI", "poll_rate_ms", "1", "7"},
     };
     for (const Case& c : cases) {
@@ -7184,7 +7224,7 @@ struct ElementBench {
     {
         for (int i = 0; i < scans; i++) {
             now += period;
-            TEST_ASSERT(le_vm_step(&vm, now) == LE_OK, "the scan runs");
+            { const le_status_t status = le_vm_step(&vm, now); TEST_ASSERT(status == LE_OK, "the scan runs: " << (int)status); }
         }
     }
 };
@@ -7700,6 +7740,343 @@ void test_reclosing_settings()
     }
 }
 
+static bool listing_has(const ElementBench& b, const char* text) { return b.result.disassembly_text && std::strstr(b.result.disassembly_text, text); }
+
+void test_overcurrent_curves_and_pickup()
+{
+    struct Curve { const char* name; double a, b, p; };
+    for (const Curve& c : {Curve{"U1", 0.0104, 0.0226, 0.02}, Curve{"U2", 5.95, 0.18, 2}, Curve{"U3", 3.88, 0.0963, 2}, Curve{"U4", 5.67, 0.0352, 2},
+                           Curve{"U5", 0.00342, 0.00262, 0.02}, Curve{"C1", 0.14, 0, 0.02}, Curve{"C2", 13.5, 0, 1}, Curve{"C3", 80, 0, 2},
+                           Curve{"C4", 120, 0, 1}, Curve{"C5", 0.05, 0, 0.04}}) {
+        for (double m : {2.0, 6.0}) {
+            const double seconds = 0.5 * (c.a / (std::pow(m, c.p) - 1) + c.b);
+            ElementBench b("OVERCURRENT_51", std::string("\"pickup\":3,\"time_dial\":0.5,\"curve_type\":\"") + c.name + "\"", {{"a", 'c'}, {"enable", 'b'}}, {{"trip", 'b'}, {"pickup", 'b'}}, 1);
+            b.set("enable", true);
+            b.set("a", at_angle(3 * m, 12));
+            int scans = 0;
+            while (!b.on("trip") && scans < 200000) {
+                b.step();
+                scans++;
+                TEST_ASSERT(b.on("pickup"), "picked up from the first scan on");
+            }
+            TEST_ASSERT(std::fabs(scans * 0.001 - seconds) <= 0.002 + 0.002 * seconds, c.name << " at " << m << ": " << scans << " ms instead of " << seconds << " s");
+            b.set("a", at_angle(2.99, 12));
+            b.step();
+            TEST_ASSERT(!b.on("pickup") && !b.on("trip"), "below the pickup");
+            b.set("a", at_angle(9, 12));
+            b.set("enable", false);
+            b.step();
+            TEST_ASSERT(!b.on("pickup"), "not enabled");
+        }
+    }
+    ElementBench d("OVERCURRENT_51", "\"pickup\":3,\"time_dial\":0.05,\"curve_type\":\"DEFINITE_TIME\"", {{"a", 'c'}}, {{"trip", 'b'}, {"picked_up", 'b'}});
+    d.set("a", at_angle(4, 0));
+    d.step(4);
+    TEST_ASSERT(d.on("picked_up") && !d.on("trip"), "definite time: picked up, no trip yet");
+    d.step(2);
+    TEST_ASSERT(d.on("trip"), "and then the trip");
+    d.set("a", at_angle(2, 0));
+    d.step();
+    TEST_ASSERT(!d.on("picked_up"), "definite time: dropped out");
+
+    /* Without the new output, the program stays the one that every firmware knows */
+    ElementBench plain("OVERCURRENT_51", "\"pickup\":3", {{"a", 'c'}}, {{"trip", 'b'}});
+    TEST_ASSERT(listing_has(plain, "fn:0x0F") && listing_has(d, "fn:0x1A"), "function numbers");
+}
+
+void test_harmonic_phasors()
+{
+    /* 62.5 Hz has 16 samples of a millisecond in each cycle */
+    struct Part { int harmonic; double size, angle; };
+    const Part parts[] = {{1, 10, 25}, {2, 4, -60}, {3, 3, 5}, {4, 2, 110}, {5, 1.5, 170}};
+    for (const char* type : {"PHASOR_1P", "PHASOR_3P"}) {
+        const bool three = type[7] == '3';
+        for (bool self_sync : {false, true}) {
+            for (int harmonic : {1, 2, 3, 4, 5, 6, 8, 20}) {
+                const std::vector<ElementBench::Port> in = three ? std::vector<ElementBench::Port>{{"in_a", 'f'}, {"in_b", 'f'}, {"in_c", 'f'}, {"sync", 'c'}, {"freq", 'f'}}
+                                                                 : std::vector<ElementBench::Port>{{"in", 'f'}, {"sync", 'c'}, {"freq", 'f'}};
+                const std::vector<ElementBench::Port> out = three ? std::vector<ElementBench::Port>{{"out_a", 'c'}, {"out_b", 'c'}, {"out_c", 'c'}} : std::vector<ElementBench::Port>{{"phasor", 'c'}};
+                ElementBench b(type, "\"harmonic\":" + std::to_string(harmonic) + ",\"self_sync\":" + (self_sync ? "true" : "false"), in, out, 1);
+                b.set("freq", 62.5f);
+                double size = 0;
+                for (const Part& p : parts) if (p.harmonic == harmonic) size = p.size;
+                std::complex<double> first;
+                for (int k = 0; k < 60; k++) {
+                    double v = 0;
+                    for (const Part& p : parts) v += p.size * std::cos(2 * 3.14159265358979 * p.harmonic * k / 16 + p.angle * 3.14159265358979 / 180);
+                    if (three) { b.set("in_a", (float)v); b.set("in_b", (float)(2 * v)); b.set("in_c", (float)(-v)); }
+                    else b.set("in", (float)v);
+                    /* The reference turns with the fundamental, as the phasor of a voltage does */
+                    b.set("sync", at_angle(66, 40 + 360.0 * k / 16));
+                    b.step();
+                    if (k < 20) continue;
+                    auto read = [&](const char* port) {
+                        const le_complex_t c = le_process_image_get_complex(&b.vm.image, b.places.at(std::string("out_") + port));
+                        return std::complex<double>(c.r, c.i);
+                    };
+                    const std::complex<double> now = read(three ? "out_a" : "phasor");
+                    TEST_ASSERT(std::fabs(std::abs(now) - size) < 1e-3, type << " harmonic " << harmonic << ": " << std::abs(now) << " instead of " << size);
+                    if (three) TEST_ASSERT(std::abs(read("out_b") - 2.0 * now) < 2e-3 && std::abs(read("out_c") + (self_sync ? -now : now)) < 2e-3, "each phase has its own samples");
+                    if (k == 20) first = now;
+                    else if (!self_sync) TEST_ASSERT(std::abs(now - first) < 2e-3, "it stands still next to its reference");
+                }
+                TEST_ASSERT(listing_has(b, harmonic > 1 ? (three ? "fn:0x19" : "fn:0x18") : (three ? "fn:0x10" : "fn:0x0B")), "function number for harmonic " << harmonic);
+            }
+        }
+    }
+    /* An online swap keeps the samples, but takes the new harmonic */
+    ElementBench s("PHASOR_1P", "\"harmonic\":2", {{"in", 'f'}, {"freq", 'f'}}, {{"phasor", 'c'}}, 1);
+    s.set("freq", 62.5f);
+    int k = 0;
+    auto run = [&](int scans) {
+        for (int i = 0; i < scans; i++, k++) {
+            s.set("in", (float)(3 * std::cos(2 * 3.14159265358979 * 2 * k / 16) + 1 * std::cos(2 * 3.14159265358979 * 4 * k / 16)));
+            s.step();
+        }
+        const le_complex_t c = le_process_image_get_complex(&s.vm.image, s.places.at("out_phasor"));
+        return std::hypot(c.r, c.i);
+    };
+    TEST_ASSERT(std::fabs(run(30) - 3) < 1e-3, "second harmonic");
+    std::string other = s.json;
+    other.replace(other.find("\"harmonic\":2"), 12, "\"harmonic\":4");
+    TEST_ASSERT(s.load(other, true), "swap");
+    TEST_ASSERT(std::fabs(run(1) - 1) < 1e-3, "fourth harmonic right after the swap");
+
+    /* Too few scans for the harmonic: the compiler says so */
+    auto warnings = [](int rate, int harmonic) {
+        const std::string json = "{\"name\":\"W\",\"scan_rate_hz\":" + std::to_string(rate) + ",\"elements\":[{\"name\":\"P5\",\"type\":\"PHASOR_1P\",\"harmonic\":" + std::to_string(harmonic) + "}],\"nets\":[]}";
+        le_compile_result_t r;
+        const bool ok = le_compile_json(json.c_str(), nullptr, &r) == 0 && r.success;
+        const std::string w = !ok ? "doesn't compile" : r.warnings ? r.warnings : "";
+        le_compile_result_free(&r);
+        return w;
+    };
+    TEST_ASSERT(warnings(480, 5).find("'P5' can't measure harmonic 5") != std::string::npos && warnings(480, 5).find("660") != std::string::npos, "a warning: " << warnings(480, 5));
+    TEST_ASSERT(warnings(660, 5).empty() && warnings(960, 5).empty() && warnings(120, 1).empty(), "no warning");
+}
+
+static const std::vector<ElementBench::Port> DIFF_IN = {{"a", 'c'}, {"b", 'c'}, {"c", 'c'}, {"second", 'c'}, {"fourth", 'c'}, {"fifth", 'c'}, {"enable", 'b'}, {"block", 'b'}};
+static const std::vector<ElementBench::Port> DIFF_OUT = {{"trip", 'b'}, {"restrained", 'b'}, {"unrestrained", 'b'}, {"blocked", 'b'}, {"operate", 'f'}, {"restraint", 'f'}};
+
+void test_differential_with_harmonics()
+{
+    const std::string slopes = "\"input_count\":3,\"o87p\":0.3,\"slp1\":0.25,\"irs1\":3,\"slp2\":0.6";
+    /* The same limit as the plain form, which every firmware knows. One after the other, because the states of a program have one place. */
+    std::vector<bool> trips[2];
+    for (int form = 0; form < 2; form++) {
+        const bool more = form == 1;
+        ElementBench b("DIFF_87", slopes, more ? DIFF_IN : std::vector<ElementBench::Port>(DIFF_IN.begin(), DIFF_IN.begin() + 3),
+                       more ? DIFF_OUT : std::vector<ElementBench::Port>{{"trip", 'b'}});
+        TEST_ASSERT(listing_has(b, more ? "fn:0x1B" : "fn:0x0C"), "function number");
+        if (more) b.set("enable", true);
+        for (double through = 0; through < 12; through += 0.7) {
+            for (double fault = 0; fault < 12; fault += 0.23) {
+                b.set("a", at_angle(through + fault, 20));
+                b.set("b", at_angle(through * 0.6, 200));
+                b.set("c", at_angle(through * 0.4, 200));
+                b.step();
+                trips[form].push_back(b.on("trip"));
+                if (!more) continue;
+                TEST_ASSERT(b.on("trip") == b.on("restrained"), "the restrained trip");
+                TEST_ASSERT(std::fabs(b.value("operate") - fault) < 1e-4 && std::fabs(b.value("restraint") - 2 * through - fault) < 1e-4, "measured values");
+            }
+        }
+    }
+    const auto count = std::count(trips[0].begin(), trips[0].end(), true);
+    TEST_ASSERT(trips[0] == trips[1] && count > 100 && count < 800, "both forms agree, on both sides of the limit: " << count);
+
+    auto feed = [](ElementBench& b, double a, double other, double second = 0, double fourth = 0, double fifth = 0) {
+        b.set("enable", true);
+        b.set("a", at_angle(a, 0));
+        b.set("b", at_angle(other, 180));
+        b.set("second", at_angle(second, 77));
+        b.set("fourth", at_angle(fourth, 133));
+        b.set("fifth", at_angle(fifth, 210));
+        b.step();
+        return std::string(b.on("trip") ? "T" : "") + (b.on("restrained") ? "r" : "") + (b.on("unrestrained") ? "u" : "") + (b.on("blocked") ? "b" : "");
+    };
+    {
+        ElementBench b("DIFF_87", slopes + ",\"u87p\":8,\"second_ratio\":0.2,\"fourth_ratio\":0.1,\"fifth_ratio\":0.4", DIFF_IN, DIFF_OUT);
+        TEST_ASSERT(feed(b, 5, 0) == "Tr", "a fault: " << feed(b, 5, 0));
+        TEST_ASSERT(feed(b, 5, 0, 0.99) == "Tr" && feed(b, 5, 0, 1.01) == "b", "second harmonic");
+        TEST_ASSERT(feed(b, 5, 0, 0, 0.49) == "Tr" && feed(b, 5, 0, 0, 0.51) == "b", "fourth harmonic");
+        TEST_ASSERT(feed(b, 5, 0, 0, 0, 1.99) == "Tr" && feed(b, 5, 0, 0, 0, 2.01) == "b", "fifth harmonic");
+        TEST_ASSERT(feed(b, 9, 0, 5) == "Tub", "a large current trips with any harmonics");
+        TEST_ASSERT(feed(b, 9, 0) == "Tru" && feed(b, 20, 20) == "", "a large fault, and a large current through");
+        TEST_ASSERT(feed(b, 0.2, 0, 0.1) == "", "harmonics of nearly nothing");
+        b.set("block", true);
+        TEST_ASSERT(feed(b, 5, 0) == "" && feed(b, 9, 0) == "Tu", "the input blocks only the restrained trip");
+        b.set("block", false);
+        b.set("a", at_angle(9, 0));
+        b.set("enable", false);
+        b.step();
+        TEST_ASSERT(!b.on("trip") && !b.on("unrestrained") && !b.on("restrained") && std::fabs(b.value("operate") - 9) < 1e-4, "off, but it still measures");
+    }
+    {   /* The harmonics raise the limit: 0.3 + 0.25 * 3 + 0.6 * 2 = 2.25, so 2.75 are left for them */
+        ElementBench b("DIFF_87", slopes + ",\"harmonics\":\"Restrain\",\"second_ratio\":0.2,\"fourth_ratio\":0.1,\"fifth_ratio\":0.4", DIFF_IN, DIFF_OUT);
+        TEST_ASSERT(feed(b, 5, 0, 0.54) == "Tr" && feed(b, 5, 0, 0.56) == "", "second");
+        TEST_ASSERT(feed(b, 5, 0, 0, 0.27) == "Tr" && feed(b, 5, 0, 0, 0.28) == "", "fourth");
+        TEST_ASSERT(feed(b, 5, 0, 0.3, 0.12) == "Tr" && feed(b, 5, 0, 0.3, 0.13) == "", "both together");
+        TEST_ASSERT(feed(b, 5, 0, 0, 0, 2.01) == "b", "the fifth still blocks");
+    }
+    {   /* 0 turns them off */
+        ElementBench b("DIFF_87", slopes + ",\"second_ratio\":0,\"fourth_ratio\":0,\"fifth_ratio\":0", DIFF_IN, DIFF_OUT);
+        TEST_ASSERT(feed(b, 5, 0, 5, 5, 5) == "Tr" && feed(b, 90, 0) == "Tr", "no harmonics, no unrestrained trip");
+    }
+    struct Mode { const char* name; double restraint; };
+    for (const Mode& m : {Mode{"Sum", 10}, Mode{"Half sum", 5}, Mode{"Average", 10.0 / 3}, Mode{"Largest", 6}}) {
+        ElementBench b("DIFF_87", slopes + ",\"restraint_mode\":\"" + m.name + "\"", DIFF_IN, DIFF_OUT);
+        feed(b, 6, 4);
+        TEST_ASSERT(std::fabs(b.value("restraint") - m.restraint) < 1e-4 && std::fabs(b.value("operate") - 2) < 1e-4, m.name << ": " << b.value("restraint"));
+    }
+    {   /* The slope from zero, with the pickup as a floor: operate 1.2, restraint 4 */
+        ElementBench zero("DIFF_87", "\"input_count\":3,\"o87p\":0.3,\"slp1\":0.25,\"irs1\":9,\"slope_from\":\"Zero\"", DIFF_IN, DIFF_OUT);
+        TEST_ASSERT(feed(zero, 2.6, 1.4) == "Tr", "above 1");
+        TEST_ASSERT(feed(zero, 0.29, 0) == "" && feed(zero, 0.31, 0) == "Tr", "the floor");
+        ElementBench from("DIFF_87", "\"input_count\":3,\"o87p\":0.3,\"slp1\":0.25,\"irs1\":9", DIFF_IN, DIFF_OUT);
+        TEST_ASSERT(feed(from, 2.6, 1.4) == "" && feed(from, 2.8, 1.4) == "Tr", "below and above the limit");
+    }
+    {   /* A 0 is a 0 */
+        ElementBench b("DIFF_87", "\"input_count\":2,\"o87p\":0.5,\"slp1\":0,\"slp2\":0", {{"a", 'c'}, {"b", 'c'}}, {{"trip", 'b'}});
+        b.set("a", at_angle(100, 0));
+        b.set("b", at_angle(99.4, 180));
+        b.step();
+        TEST_ASSERT(b.on("trip"), "no slopes");
+    }
+    expect_error(compile_error("{\"name\":\"E\",\"type\":\"DIFF_87\"},{\"name\":\"C\",\"type\":\"COMPLEXREGISTER\"}", {wire("C", "out", "E", "third")}), {"'E'", "second", "block"}, "unknown input");
+}
+
+static const std::vector<ElementBench::Port> BF_IN = {{"start", 'b'}, {"a", 'c'}, {"b", 'c'}, {"c", 'c'}, {"closed", 'b'}, {"enable", 'b'}, {"reset", 'b'}};
+static const std::vector<ElementBench::Port> BF_OUT = {{"trip", 'b'}, {"retrip", 'b'}, {"timing", 'b'}, {"flowing", 'b'}, {"time_left", 'f'}};
+
+void test_breaker_failure()
+{
+    const std::string base = "\"pickup\":1,\"trip_time\":0.2,\"retrip_time\":0.05,\"hold_time\":0.1";
+    auto scans_until = [](ElementBench& b, const char* output, bool value, int most = 200) {
+        for (int k = 1; k <= most; k++) { b.step(); if (b.on(output) == value) return k; }
+        return -1;
+    };
+    {   /* The breaker doesn't open. A phase is enough. */
+        for (const char* phase : {"a", "b", "c"}) {
+            ElementBench b("BREAKER_FAILURE_50BF", base, BF_IN, BF_OUT);
+            b.set("enable", true);
+            b.set(phase, at_angle(5, 30));
+            b.step(100);
+            TEST_ASSERT(b.on("flowing") && !b.on("timing") && !b.on("trip") && !b.on("retrip") && b.value("time_left") == 0.0f, "current alone does nothing");
+            b.set("start", true);
+            b.step();
+            TEST_ASSERT(b.on("timing") && std::fabs(b.value("time_left") - 0.2f) < 1e-4f, "it starts");
+            TEST_ASSERT(scans_until(b, "retrip", true) == 5, "the second trip");
+            TEST_ASSERT(std::fabs(b.value("time_left") - 0.15f) < 1e-4f && !b.on("trip"), "time left: " << b.value("time_left"));
+            TEST_ASSERT(scans_until(b, "trip", true) == 15, "the trip of the others");
+            b.set(phase, at_angle(0.9, 30));
+            b.step();
+            TEST_ASSERT(!b.on("flowing") && !b.on("timing") && !b.on("retrip") && b.on("trip"), "open: the trip has its shortest time");
+            TEST_ASSERT(scans_until(b, "trip", false) == 9, "and ends");
+        }
+    }
+    {   /* The breaker opens in time, and a second start has all of its time */
+        ElementBench b("BREAKER_FAILURE_50BF", base, BF_IN, BF_OUT);
+        b.set("enable", true);
+        for (int again = 0; again < 3; again++) {
+            b.set("start", true);
+            b.set("a", at_angle(5, 0));
+            b.step(19);
+            TEST_ASSERT(b.on("timing") && !b.on("trip"), "not yet");
+            b.set("a", at_angle(0, 0));
+            b.step();
+            TEST_ASSERT(!b.on("timing"), "open");
+        }
+        b.step(100);
+        TEST_ASSERT(!b.on("trip"), "a start without current does nothing");
+        b.set("a", at_angle(5, 0));
+        b.step(10);
+        b.set("start", false);
+        b.step(100);
+        TEST_ASSERT(!b.on("trip"), "the start went away");
+        b.set("start", true);
+        b.set("enable", false);
+        b.step(100);
+        TEST_ASSERT(!b.on("trip") && !b.on("timing"), "not enabled");
+        b.set("enable", true);
+        b.step(21);
+        TEST_ASSERT(b.on("trip"), "enabled");
+        b.set("enable", false);
+        b.step();
+        TEST_ASSERT(!b.on("trip"), "off ends the trip at once");
+    }
+    {   /* A short start is enough, and a small ground current counts */
+        ElementBench b("BREAKER_FAILURE_50BF", base + ",\"seal_in\":true,\"ground_pickup\":0.5", BF_IN, BF_OUT);
+        b.set("enable", true);
+        b.set("a", at_angle(0.6, 0));
+        b.set("start", true);
+        b.step();
+        b.set("start", false);
+        TEST_ASSERT(scans_until(b, "trip", true) == 20, "sealed in");
+        b.set("a", at_angle(0.4, 0));
+        b.step(20);
+        TEST_ASSERT(!b.on("trip") && !b.on("flowing"), "open");
+        b.set("a", at_angle(5, 0));
+        b.step(100);
+        TEST_ASSERT(!b.on("trip") && !b.on("timing"), "the seal is gone");
+        /* Balanced phases have no ground current */
+        for (int k = 0; k < 3; k++) b.set(k == 0 ? "a" : k == 1 ? "b" : "c", at_angle(0.9, 120 * k));
+        b.step();
+        TEST_ASSERT(!b.on("flowing"), "balanced");
+    }
+    struct Check { const char* name; bool by_current, by_contact, by_nothing; };
+    for (const Check& c : {Check{"Current", true, false, false}, Check{"Contact", false, true, false}, Check{"Either", true, true, false}, Check{"None", true, true, true}}) {
+        for (int what = 0; what < 3; what++) {
+            ElementBench b("BREAKER_FAILURE_50BF", base + ",\"check\":\"" + c.name + "\"", BF_IN, BF_OUT);
+            b.set("enable", true);
+            b.set("a", at_angle(what == 0 ? 5 : 0, 0));
+            b.set("closed", what == 1);
+            b.set("start", true);
+            b.step(30);
+            const bool expected = what == 0 ? c.by_current : what == 1 ? c.by_contact : c.by_nothing;
+            TEST_ASSERT(b.on("trip") == expected, c.name << " with " << (what == 0 ? "current" : what == 1 ? "a closed contact" : "nothing"));
+        }
+    }
+    {   /* Without a check, a short start still ends */
+        ElementBench b("BREAKER_FAILURE_50BF", base + ",\"check\":\"None\",\"seal_in\":true", BF_IN, BF_OUT);
+        b.set("enable", true);
+        b.set("start", true);
+        b.step();
+        b.set("start", false);
+        TEST_ASSERT(scans_until(b, "trip", true) == 20 && scans_until(b, "trip", false) == 10, "one trip");
+        b.step(100);
+        TEST_ASSERT(!b.on("trip") && !b.on("timing"), "and no second one");
+    }
+    {   /* The trip stays until the reset, but not while the breaker still fails */
+        ElementBench b("BREAKER_FAILURE_50BF", base + ",\"reset_mode\":\"Reset input\"", BF_IN, BF_OUT);
+        b.set("enable", true);
+        b.set("a", at_angle(5, 0));
+        b.set("start", true);
+        b.step(30);
+        b.set("reset", true);
+        b.step(30);
+        TEST_ASSERT(b.on("trip"), "the breaker is still closed");
+        b.set("reset", false);
+        b.set("a", at_angle(0, 0));
+        b.set("start", false);
+        b.step(500);
+        TEST_ASSERT(b.on("trip"), "stays");
+        b.set("reset", true);
+        b.step();
+        TEST_ASSERT(!b.on("trip"), "reset");
+    }
+    {   /* The clock of the board starts over, and an online swap in the middle */
+        ElementBench b("BREAKER_FAILURE_50BF", base, BF_IN, BF_OUT);
+        b.now = 4294967295u - 95u;
+        b.set("enable", true);
+        b.set("a", at_angle(5, 0));
+        b.set("start", true);
+        b.step(11);
+        TEST_ASSERT(b.load(b.json, true), "swap");
+        TEST_ASSERT(scans_until(b, "trip", true) == 10, "the time goes on");
+    }
+}
+
 /* A loop through a timer or a relay has to keep one of its values, or it reads nothing. */
 void test_loops_through_elements_with_memory()
 {
@@ -7743,6 +8120,13 @@ void test_loops_through_elements_with_memory()
     std::vector<bool> relay;
     run("{\"name\":\"X\",\"type\":\"RECLOSE_79\"},{\"name\":\"N\",\"type\":\"NOT\"}", {wire("X", "lockout", "N", "in"), wire("N", "out", "X", "start"), wire("N", "out", "R", "in")}, 5, relay, warned);
     TEST_ASSERT(warned.find("loop") == std::string::npos && !relay.back(), "a loop with a gate works: " << warned);
+    /* The same through outputs that are new */
+    std::vector<bool> pickup;
+    run("{\"name\":\"X\",\"type\":\"BREAKER_FAILURE_50BF\",\"check\":\"None\",\"trip_time\":0.02,\"hold_time\":0.02},{\"name\":\"N\",\"type\":\"NOT\"}",
+        {wire("X", "trip", "N", "in"), wire("N", "out", "X", "start"), wire("X", "trip", "R", "in")}, 60, pickup, warned);
+    int trips = 0;
+    for (size_t i = 1; i < pickup.size(); i++) trips += pickup[i] && !pickup[i - 1];
+    TEST_ASSERT(warned.find("loop") == std::string::npos && trips >= 5, "a breaker failure that ends its own start: " << trips << " trips " << warned);
     /* Nothing in this loop can keep the value */
     std::vector<bool> direct;
     run("{\"name\":\"X\",\"type\":\"RECLOSE_79\"}", {wire("X", "lockout", "X", "block"), wire("X", "close", "R", "in")}, 5, direct, warned);
@@ -8195,6 +8579,7 @@ int main()
     RUN_TEST(test_alpha_is_used);
     RUN_TEST(test_words_and_ranges);
     RUN_TEST(test_no_setting_is_ignored);
+    RUN_TEST(test_states_keep_their_size);
     RUN_TEST(test_timers_when_the_clock_starts_over);
     RUN_TEST(test_definite_time);
     RUN_TEST(test_direction_from_impedance);
@@ -8203,6 +8588,10 @@ int main()
     RUN_TEST(test_reclosing_inputs);
     RUN_TEST(test_reclosing_troubles);
     RUN_TEST(test_reclosing_settings);
+    RUN_TEST(test_overcurrent_curves_and_pickup);
+    RUN_TEST(test_harmonic_phasors);
+    RUN_TEST(test_differential_with_harmonics);
+    RUN_TEST(test_breaker_failure);
     RUN_TEST(test_loops_through_elements_with_memory);
     RUN_TEST(test_custom_functions_count_from_zero);
     RUN_TEST(test_bus_elements);

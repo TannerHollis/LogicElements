@@ -100,7 +100,7 @@ All of these take one signal at `in`, unless the table says otherwise.
 | `PHASOR_SHIFT` | `a`: real, `b`: imaginary, `delta_rad` | `real`, `imag` |
 | `CADD`, `CSUB`, `CMUL`, `CDIV` | `a`, `b` | A phasor |
 
-`PHASOR_1P` and `PHASOR_3P` have the properties `samples_per_cycle`, 16 by default, and `self_sync`. `FREQ_EST` has `nominal_freq_hz`, `min_freq_hz`, `max_freq_hz`, `hysteresis`, and `filter_alpha`. All angles are in radians.
+`PHASOR_1P` and `PHASOR_3P` have the properties `samples_per_cycle`, 16 by default, `self_sync`, and `harmonic`, which is 2 for the second harmonic, and 1 by default. `FREQ_EST` has `nominal_freq_hz`, `min_freq_hz`, `max_freq_hz`, `hysteresis`, and `filter_alpha`. All angles are in radians.
 
 ## Protection
 
@@ -111,13 +111,14 @@ The output of a relay is the trip. Angles in the properties are in degrees. [Cha
 | `OVERCURRENT_51` | `a`: current, `enable`: on if not connected | `pickup`, `time_dial`, `curve_type`, or your own curve with `curve_a`, and optionally `curve_b` and `curve_p` |
 | `DIRECTIONAL_67` | `v`, `i`, `enable`: on if not connected, `restraint`: optional | `method`, `angle`, `z_forward`, `z_reverse`, `min_current`, and [more](../ELEMENTS.md#directional_67) |
 | `RECLOSE_79` | `start`, `closed`, and optional ones: `enable`, `block`, `pause`, `permit`, `advance`, `reset`, `dead_time` | `shots`, `open_time_1` to `open_time_8`, `reset_time`, and [more](../ELEMENTS.md#reclose_79) |
-| `DIFF_87` | `input_0`, `input_1`, and so on, up to 30 | `input_count`, `o87p`, `slp1`, `irs1`, `slp2` |
+| `BREAKER_FAILURE_50BF` | `start`, `a`, `b`, `c`: currents, `closed`: contact, `enable`: on if not connected, `reset` | `trip_time`, `retrip_time`, `pickup`, `check`, `seal_in`, and [more](../ELEMENTS.md#breaker_failure_50bf) |
+| `DIFF_87` | `input_0`, `input_1`, and so on, up to 30, and optional ones: `second`, `fourth`, `fifth`, `enable`, `block` | `input_count`, `o87p`, `slp1`, `irs1`, `slp2`, `u87p`, and [more](../ELEMENTS.md#diff--diff_87-variable-arity-block-dynamic-n-input-dual-slope) |
 | `PHASE_COMP` | `a`, `b`, `c`. The outputs have the same names. | `compensation`: 1 to 12 |
 | `DIST_21` | `v`, `i`, `offset_on` | `reach`, `line_angle`, `offset`, `offset_angle`, `prefault_v_threshold`, `prefault_v_duration` |
 
-`curve_type` can be `IEC_NORMAL`, `IEC_VERY`, `IEC_EXTREME`, `IEEE_MODERATELY`, `IEEE_VERY`, `IEEE_EXTREME`, `IEEE_SHORT`, `IEEE_LONG`, or `DEFINITE_TIME`. With the last one, `time_dial` is the time in seconds.
+`curve_type` can be `IEC_NORMAL`, `IEC_VERY`, `IEC_EXTREME`, `IEC_LONG`, `IEC_SHORT`, `US_MODERATELY`, `US_INVERSE`, `US_VERY`, `US_EXTREME`, `US_SHORT`, `IEEE_MODERATELY`, `IEEE_VERY`, `IEEE_EXTREME`, `IEEE_SHORT`, `IEEE_LONG`, or `DEFINITE_TIME`. With the last one, `time_dial` is the time in seconds.
 
-`DIRECTIONAL_67` has the outputs `forward`, which is also `out`, `reverse`, and `measured`. `RECLOSE_79` has `close`, which is also `out`, `ready`, `cycle`, `lockout`, `success`, `shot`, `state`, `reason`, and `time_left`.
+`DIRECTIONAL_67` has the outputs `forward`, which is also `out`, `reverse`, and `measured`. `RECLOSE_79` has `close`, which is also `out`, `ready`, `cycle`, `lockout`, `success`, `shot`, `state`, `reason`, and `time_left`. `BREAKER_FAILURE_50BF` has `trip`, `retrip`, `timing`, `flowing`, and `time_left`. `OVERCURRENT_51` has `trip` and `pickup`. `DIFF_87` has `trip`, `restrained`, `unrestrained`, `blocked`, `operate`, and `restraint`.
 
 <a id="code"></a>
 

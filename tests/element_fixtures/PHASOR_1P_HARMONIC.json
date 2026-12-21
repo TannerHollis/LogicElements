@@ -1,0 +1,11 @@
+{
+  "name": "Element_PHASOR_1P_HARMONIC",
+  "elements": [
+    {
+      "name": "N1",
+      "type": "PHASOR_1P",
+      "harmonic": 2
+    }
+  ],
+  "nets": []
+}

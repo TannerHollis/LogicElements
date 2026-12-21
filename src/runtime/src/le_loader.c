@@ -1007,16 +1007,20 @@ static void le_swap_carry_state(uint8_t kind, uint8_t* to, const uint8_t* from)
         /* The phasors work out samples_per_cycle in every scan, so the sample window fits either way. */
         case LE_BLK_PHASOR: {
             LE_CARRY(le_phasor_state_t);
-            bool self_sync = n->self_sync;
+            const bool self_sync = n->self_sync;
+            const uint8_t harmonic = n->harmonic;
             *n = *o;
             n->self_sync = self_sync;
+            n->harmonic = harmonic;
             break;
         }
         case LE_BLK_PHASOR3: {
             LE_CARRY(le_phasor3_state_t);
-            bool self_sync = n->self_sync;
+            const bool self_sync = n->self_sync;
+            const uint8_t harmonic = n->harmonic;
             memcpy(to, from, sizeof(*n));
             n->self_sync = self_sync;
+            n->harmonic = harmonic;
             break;
         }
         case LE_BLK_FREQ_EST: {
@@ -1040,6 +1044,17 @@ static void le_swap_carry_state(uint8_t kind, uint8_t* to, const uint8_t* from)
         case LE_BLK_DIFF_87: {
             LE_CARRY(le_diff87_state_t);
             LE_KEEP(operate); LE_KEEP(restraint); LE_KEEP(tripped);
+            break;
+        }
+        case LE_BLK_DIFF_87H: {
+            LE_CARRY(le_diff87h_state_t);
+            LE_KEEP(operate); LE_KEEP(restraint); LE_KEEP(tripped);
+            break;
+        }
+        case LE_BLK_BREAKER_FAILURE: {
+            LE_CARRY(le_breaker_failure_state_t);
+            LE_KEEP(started); LE_KEEP(timing); LE_KEEP(tripped); LE_KEEP(running);
+            LE_KEEP(last_ms); LE_KEEP(elapsed_ms); LE_KEEP(held_ms);
             break;
         }
 #endif

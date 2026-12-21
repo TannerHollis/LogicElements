@@ -182,6 +182,10 @@ A block call can have many inputs and outputs. The following functions are built
 | `0x15` | `SYM_COMP` | Three complex | Zero, positive, and negative sequence, complex |
 | `0x16` | `DIRECTIONAL_67` | Voltage, current, enable, restraint | Forward, reverse, measured |
 | `0x17` | `RECLOSE_79` | Start, closed, enable, block, pause, permit, advance, reset, open time | Close, ready, cycle, lockout, success, shot, state, reason, time left |
+| `0x18`, `0x19` | `PHASOR_1P` and `PHASOR_3P` for a harmonic | As `0x0B` and `0x10` | As `0x0B` and `0x10` |
+| `0x1A` | `OVERCURRENT_51` with its pickup | Current, enable | Trip, pickup |
+| `0x1B` | `DIFF_87` with harmonics | 2 to 30 complex, second, fourth, fifth, enable, block | Trip, restrained, unrestrained, blocked, operate, restraint |
+| `0x1C` | `BREAKER_FAILURE_50BF` | Start, three currents, closed, enable, reset | Trip, retrip, timing, flowing, time left |
 
 <a id="status"></a>
 

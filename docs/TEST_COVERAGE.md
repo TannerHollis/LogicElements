@@ -38,16 +38,17 @@ circuit compiles into expected bytecode/state.
 | CADD/CSUB/CMUL/CDIV/MOVE_C | Y | Y | Y | LE_ENABLE_COMPLEX-gated |
 | CMP_GT/LT/GE/LE/EQ/NE | Y | Y | Y | 1e-6 EQ, INVERT_OUT |
 | PID | Y | Y | - | state bake-in |
-| OVERCURRENT | Y | Y | Y | ANSI-51 curve + clear, definite time, swap |
+| OVERCURRENT | Y | Y | Y | ANSI-51 curve + clear, times of the U.S. and IEC curves, pickup output, definite time, swap |
 | DIRECTIONAL_67 | Y | Y | Y | impedance + angle, voltage memory at 0, 50, 60, and 61.7 Hz |
 | RECLOSE_79 | Y | Y | Y | whole cycles with a breaker model, every input and setting, swap |
+| BREAKER_FAILURE_50BF | Y | Y | Y | every input and setting, clock overflow, swap |
 | Rect/Polar conversions (6) | Y | Y | Y | |
-| PHASOR_1P | Y | Y | Y | DFT golden |
-| PHASOR_3P | Y | Y | Y | 3x DFT golden (shared sync/freq) |
+| PHASOR_1P | Y | Y | Y | DFT golden, harmonics 1 to 5 in one signal, swap |
+| PHASOR_3P | Y | Y | Y | 3x DFT golden (shared sync/freq), harmonics |
 | FREQ_EST | Y | Y | Y | 81U/81O tracking + fallback + cadence |
 | SYM_COMP | Y | Y | Y | seq 0/1/2 |
 | DIST_21 | Y | Y | Y | Mho zone trip + baked reach |
-| DIFF_87 | Y | Y | Y | N-input dual-slope |
+| DIFF_87 | Y | Y | Y | N-input dual-slope, both forms compared, harmonics, unrestrained trip, restraint modes |
 | PHASE_COMP | Y | Y | Y | 33-transform |
 | I2C / SPI | Y | Y | Y | startup code + mock bus |
 | EXT_CALL | Y | Y | Y | sim fns 0x81..0x84 |

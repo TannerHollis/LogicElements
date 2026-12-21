@@ -63,6 +63,7 @@ A circuit net connects an element port to a consumer port:
   - [`OVERCURRENT` / `OVERCURRENT_51`](#overcurrent--overcurrent_51)
   - [`DIRECTIONAL_67`](#directional_67)
   - [`RECLOSE_79`](#reclose_79)
+  - [`BREAKER_FAILURE_50BF`](#breaker_failure_50bf)
   - [`PHASOR_1P` (variable-arity block)](#phasor_1p-variable-arity-block)
   - [`PHASOR_3P` (variable-arity block)](#phasor_3p-variable-arity-block)
   - [`FREQ_EST` (variable-arity block, ANSI 81)](#freq_est-variable-arity-block-ansi-81)
@@ -116,12 +117,13 @@ fields with the circuit's properties, then appends the raw bytes to the image.
 | `OVERCURRENT_51` | `pickup`,`time_dial`,`curve_type` |
 | `DIRECTIONAL_67` | `method`, `angle`, `z_forward`, `z_reverse`, `margin`, `sector`, `min_current`, `min_current_reverse`, `min_voltage`, `restraint_ratio`, `memory_time`, `without_voltage` |
 | `RECLOSE_79` | `shots`, `open_time_1` to `open_time_8`, `reset_time`, `lockout_reset_time`, `close_time`, `permit_timeout`, `trip_timeout`, `close_mode`, `open_time_from`, `opened_without_start`, `power_up` |
+| `BREAKER_FAILURE_50BF` | `pickup`, `ground_pickup`, `trip_time`, `retrip_time`, `hold_time`, `check`, `seal_in`, `reset_mode` |
 | `PID` | `kp`,`ki`,`kd`,`out_min`,`out_max` |
 | `DIST_21` | `reach`,`line_angle`,`offset`,`offset_angle`,`prefault_v_threshold`,`prefault_v_duration` |
-| `PHASOR_1P` | `samples_per_cycle` |
-| `PHASOR_3P` | `samples_per_cycle`, `self_sync` |
+| `PHASOR_1P` | `samples_per_cycle`, `self_sync`, `harmonic` |
+| `PHASOR_3P` | `samples_per_cycle`, `self_sync`, `harmonic` |
 | `FREQ_EST` | `nominal_freq_hz`, `hysteresis`, `min_freq_hz`, `max_freq_hz`, `filter_alpha` |
-| `DIFF_87` | `input_count` (N complex phasors), `o87p`,`slp1`,`irs1`,`slp2` |
+| `DIFF_87` | `input_count` (N complex phasors), `o87p`,`slp1`,`irs1`,`slp2`, `u87p`, `second_ratio`, `fourth_ratio`, `fifth_ratio`, `harmonics`, `restraint_mode`, `slope_from` |
 | `PHASE_COMP` | `compensation` (1-12, SEL matrix index) |
 
 At load, `le_loader_load` **memcpy's the state image** into the platform's RAM
@@ -549,7 +551,9 @@ ANSI-convention name; `OVERCURRENT` is accepted as an alias. Emitted as a
   never trip. Unconnected = `LE_CONST_TRUE` (always enabled). Wire a directionality
   boolean here for a **ground directional overcurrent** element, or any designer
   boolean to just enable/disable it.
-- Output: trip boolean.
+- `trip`, also `out`: trip boolean.
+- `pickup`, also `picked_up`: on while the element is enabled and `M > 1`, so before the trip. A
+  program that uses this output needs firmware that knows the function `0x1A`.
 
 **Inverse-time model** (IEEE C37.112 / IEC 60255):
 
@@ -569,6 +573,12 @@ denominator sign flip for a disabled element sitting above pickup).
   - IEEE `MODERATELY` (A=0.0515, B=0.114, p=0.02), `VERY` (A=19.61, B=0.491, p=2),
     `EXTREME` (A=28.2, B=0.1217, p=2), `SHORT-TIME` (A=0.00342, B=0.00262, p=0.02),
     `LONG-TIME` (A=26.13, B=0.349, p=2)
+  - IEC `LONG` (A=120, p=1), `SHORT` (A=0.05, p=0.04)
+  - U.S. `US_MODERATELY` (A=0.0104, B=0.0226, p=0.02), `US_INVERSE` (A=5.95, B=0.18, p=2),
+    `US_VERY` (A=3.88, B=0.0963, p=2), `US_EXTREME` (A=5.67, B=0.0352, p=2),
+    `US_SHORT` (A=0.00342, B=0.00262, p=0.02)
+  - The short names `U1` to `U5` stand for the U.S. curves in this order, and `C1` to `C5` for
+    IEC normal, very, extreme, long, and short.
 - **Definite time**: `curve_type` = `DEFINITE_TIME`, or 9. The element trips `time_dial`
   **seconds** after the current went above the pickup, however large the current is, and
   resets at once below it. A time of 0 trips in the first scan. The runtime counts scans, so
@@ -688,6 +698,48 @@ during the last trip. If somebody else closes the breaker during the open time, 
 [0000]  RECLOSE_79     fn:0x17   BLK[0]       -            -> 9->9 [%B[0] %B[1] TRUE FALSE FALSE TRUE FALSE FALSE 0.0f | T_B[0] ... T_N[0] T_N[1] T_N[2] T_F[0]]
 ```
 
+### `BREAKER_FAILURE_50BF`
+Breaker failure (**ANSI 50BF**). If a breaker got a trip and is still closed after a time, the element
+trips the breakers around it. All times are in seconds. Only `start` and what `check` needs have to be
+connected.
+
+| Input | If not connected | Meaning |
+| --- | --- | --- |
+| `start` | off | The breaker got a trip |
+| `a`, `b`, `c` | 0 | Currents through the breaker, as phasors. One is enough |
+| `closed` | off | A contact of the breaker. Only used if `check` is `Contact` or `Either` |
+| `enable` | on | Off: ends the time and the trip at once |
+| `reset` | off | Ends the trip, if `reset_mode` is `Reset input` |
+
+| Output | Meaning |
+| --- | --- |
+| `trip`, also `out` | Trip the breakers around |
+| `retrip` | Trip the same breaker again, from `retrip_time` on until it opens |
+| `timing` | Started, and the breaker is still closed |
+| `flowing` | A current is above its pickup |
+| `time_left` | Seconds until the trip |
+
+| Property | Default | Meaning |
+| --- | --- | --- |
+| `trip_time` | 0.2 | Time from the start to `trip`. Longer than the breaker needs to open, plus a margin |
+| `retrip_time` | 0 | Time from the start to `retrip`. 0: at once |
+| `pickup` | 0.5 | A phase current above this flows |
+| `ground_pickup` | 0 | The same for the sum of the three phases. 0: not used |
+| `check` | `Current` | What shows that the breaker is still closed: `Current`, `Contact`, `Either` of them, or `None`, so that only the start and the time count |
+| `seal_in` | false | True: a short start is enough. It then lasts until the breaker is open. Without a check, it lasts until the trip |
+| `hold_time` | 0.1 | Shortest length of `trip` |
+| `reset_mode` | `Breaker open` | `trip` ends when the breaker is open or the start is gone. With `Reset input`, it also waits for the input `reset` |
+
+The time starts over whenever the breaker looks open or the start ends. The current comes from a phasor,
+which needs up to one period to reach 0 after the breaker opened. Add this to `trip_time`.
+
+```json
+{ "name": "50BF", "type": "BREAKER_FAILURE_50BF", "pickup": 0.5, "trip_time": 0.2, "seal_in": true }
+```
+```
+[0000]  BREAKER_50BF   fn:0x1C   BLK[0]       -            -> 7->5 [%B[0] %C[0] %C[1] %C[2] FALSE TRUE FALSE | T_B[0] T_B[1] T_B[2] T_B[3] T_F[0]]
+```
+
 > The obsolete scalar `LE_OP_OVERCURRENT` opcode was **removed** (replaced by a
 > reserved placeholder at `0x71`); the element always compiles to the block form.
 
@@ -701,6 +753,11 @@ stays stable relative to it instead of rotating with the system frequency.
 - **Properties**:
   - `samples_per_cycle` (default 16): Number of samples per power cycle for the DFT window
   - `self_sync` (default false): When true, output angle is 0-degree referenced; when false, referenced to sync phasor
+  - `harmonic` (default 1): Which multiple of `freq_hz` to measure, such as 2 for the second harmonic. The window stays
+    one period of `freq_hz`, so the fundamental and all other harmonics cancel out. The reference turns that many times as
+    fast, so the phasor stands still too. It takes more than two samples for each cycle of the harmonic. With fewer, the
+    output is 0, and the compiler warns about it. The fifth harmonic at 60 Hz needs at least 660 scans per second. A
+    program with a harmonic above 1 needs firmware that knows the function `0x18`, or `0x19` for `PHASOR_3P`
 
 - **Cadence**: The scan rate is **not** an element property. It is strictly derived
   from the enforced VM scan period (`le_rt_scan_dt()`); the per-element
@@ -733,6 +790,7 @@ self-sync logic, sharing all element properties.
 - **Properties** (applied identically to all three phases):
   - `samples_per_cycle` (default 16): Number of samples per power cycle for the DFT window
   - `self_sync` (default false): When true, each output angle is 0-degree referenced; when false, referenced to the shared sync phasor
+  - `harmonic` (default 1): Which multiple of `freq_hz` to measure, as in `PHASOR_1P`
 
 - **Cadence**: Sample rate derives from the enforced VM scan period
   (`le_rt_scan_dt()`); no per-element `scan_rate_hz` override.
@@ -836,6 +894,37 @@ threshold = o87p + slp1*irs1 + slp2*(I_rt-irs1) for I_rt >  irs1
   `o87p` (pickup, default 0.3), `slp1` (first slope, default 0.25),
   `irs1` (restraint knee, default 1.5, alias `ips1`), `slp2` (second slope,
   default 0.60) — all **baked into the `.lebin`** state image.
+
+**Transformers, and measured values.** The element has more inputs, outputs, and settings. All of them are
+optional. If a circuit uses one of them, or sets `o87p`, `slp1`, or `slp2` to 0, the compiler emits the function `0x1B`
+instead of `0x0C`, and the program needs firmware that knows it.
+
+| Input | If not connected | Meaning |
+| --- | --- | --- |
+| `second`, `fourth`, `fifth` | 0 | Harmonics of the operate current, as phasors. Add the harmonics of all currents with `CADD`, or measure the sum of the samples with one `PHASOR_1P` for each |
+| `enable` | on | Off: no trip. It still measures |
+| `block` | off | Holds back the restrained trip, but not the unrestrained one |
+
+| Output | Meaning |
+| --- | --- |
+| `trip`, also `out` | `restrained` or `unrestrained` |
+| `restrained` | Operate current above the slopes, and not blocked |
+| `unrestrained` | Operate current above `u87p`, whatever the harmonics are |
+| `blocked` | A harmonic is blocking now |
+| `operate`, `restraint` | The two currents, as numbers |
+
+| Property | Default | Meaning |
+| --- | --- | --- |
+| `u87p` | 0 | Pickup of the unrestrained trip. 0: off |
+| `second_ratio`, `fourth_ratio` | 0.15 | Part of the operate current from which this harmonic counts as inrush. 0: not used |
+| `fifth_ratio` | 0.35 | The same for overexcitation. The fifth harmonic always blocks |
+| `harmonics` | `Block` | What the second and fourth do. `Block`: one above its ratio blocks the trip. `Restrain`: both raise the threshold, by their size divided by their ratio |
+| `restraint_mode` | `Sum` | Restraint current: `Sum` of the sizes, `Half sum`, `Average`, or the `Largest` one |
+| `slope_from` | `Pickup` | `Pickup`: the slope starts at `o87p`, as in the formula above. `Zero`: it starts at 0, and `o87p` is a floor, as in many transformer relays |
+
+Give the harmonics the same compensation as the currents, and use one element for each phase. A phase
+without inrush can still trip if its harmonics are small, so connect `blocked` of the others to `block`
+if you want them to hold each other back.
 
 ```json
 { "name": "D1", "type": "DIFF_87", "input_count": 3, "o87p": 0.3, "slp1": 0.25, "irs1": 1.5, "slp2": 0.6 }

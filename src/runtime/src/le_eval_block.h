@@ -152,9 +152,11 @@ static inline le_status_t le_eval_block(uint8_t func_id,
 
 #if LE_ENABLE_PROTECTION
             case LE_FUNC_PHASOR_1P:
+            case LE_FUNC_PHASOR_1P_HARMONIC:
                 return le_eval_relay_phasor_1p(desc, args, img, scan_srate);
 
             case LE_FUNC_PHASOR_3P:
+            case LE_FUNC_PHASOR_3P_HARMONIC:
                 return le_eval_relay_phasor_3p(desc, args, img, scan_srate);
 
             case LE_FUNC_FREQ_EST:
@@ -172,7 +174,11 @@ static inline le_status_t le_eval_block(uint8_t func_id,
             case LE_FUNC_DIST_21:
                 return le_eval_relay_dist_21(desc, args, img, now_ms);
 
+            case LE_FUNC_DIFF_87_HARMONIC:
+                return le_eval_relay_diff_87_harmonic(desc, args, img);
+
             case LE_FUNC_OVERCURRENT_51:
+            case LE_FUNC_OVERCURRENT_51_PICKUP:
                 return le_eval_relay_overcurrent_51(desc, args, img, scan_dt);
 
             case LE_FUNC_DIRECTIONAL_67:
@@ -180,6 +186,9 @@ static inline le_status_t le_eval_block(uint8_t func_id,
 
             case LE_FUNC_RECLOSE_79:
                 return le_eval_relay_reclose_79(desc, args, img, now_ms);
+
+            case LE_FUNC_BREAKER_FAILURE_50BF:
+                return le_eval_relay_breaker_failure_50bf(desc, args, img, now_ms);
 #endif /* LE_ENABLE_PROTECTION */
 
             default:

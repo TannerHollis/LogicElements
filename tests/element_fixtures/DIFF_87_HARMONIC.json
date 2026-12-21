@@ -1,0 +1,13 @@
+{
+  "name": "Element_DIFF_87_HARMONIC",
+  "elements": [
+    {
+      "name": "N1",
+      "type": "DIFF_87",
+      "input_count": 3,
+      "u87p": 8.0,
+      "second_ratio": 0.15
+    }
+  ],
+  "nets": []
+}

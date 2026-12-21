@@ -173,8 +173,8 @@ std::string format_opcode(uint8_t op, uint8_t mod)
                 case LE_FUNC_RECT2POLAR: return "RECT2POLAR";
                 case LE_FUNC_POLAR2RECT: return "POLAR2RECT";
                 case LE_FUNC_PHASOR_SHIFT: return "PHASOR_SHIFT";
-                case LE_FUNC_PHASOR_1P: return "PHASOR_1P";
-                case LE_FUNC_PHASOR_3P: return "PHASOR_3P";
+                case LE_FUNC_PHASOR_1P: case LE_FUNC_PHASOR_1P_HARMONIC: return "PHASOR_1P";
+                case LE_FUNC_PHASOR_3P: case LE_FUNC_PHASOR_3P_HARMONIC: return "PHASOR_3P";
                 case LE_FUNC_FREQ_EST: return "FREQ_EST";
                 case LE_FUNC_COMPLEX2POLAR: return "COMPLEX2POLAR";
                 case LE_FUNC_COMPLEX2RECT: return "COMPLEX2RECT";
@@ -183,11 +183,12 @@ std::string format_opcode(uint8_t op, uint8_t mod)
                 case LE_FUNC_CLAMP_F: return "CLAMP_F";
                 case LE_FUNC_PHASE_COMP: return "PHASE_COMP";
                 case LE_FUNC_SYM_COMP: return "SYM_COMP";
-                case LE_FUNC_DIFF_87: return "DIFF_87";
+                case LE_FUNC_DIFF_87: case LE_FUNC_DIFF_87_HARMONIC: return "DIFF_87";
                 case LE_FUNC_DIST_21: return "DIST_21";
-                case LE_FUNC_OVERCURRENT_51: return "OVERCURRENT_51";
+                case LE_FUNC_OVERCURRENT_51: case LE_FUNC_OVERCURRENT_51_PICKUP: return "OVERCURRENT_51";
                 case LE_FUNC_DIRECTIONAL_67: return "DIRECTIONAL_67";
                 case LE_FUNC_RECLOSE_79: return "RECLOSE_79";
+                case LE_FUNC_BREAKER_FAILURE_50BF: return "BREAKER_50BF"; /* the column has 14 places */
                 default: return "BLOCK";
             }
 
@@ -337,6 +338,7 @@ static void emit_state_props(std::ostringstream& out, uint8_t kind, const uint8_
         case LE_BLK_PHASOR: {
             const le_phasor_state_t* s = (const le_phasor_state_t*)p;
             row("samples_per_cycle", std::to_string(s->samples_per_cycle));
+            if (s->harmonic > 1) row("harmonic", std::to_string((int)s->harmonic));
             row("self_sync", s->self_sync ? "true" : "false");
             row("phasor", fmt_cx(s->phasor));
             rows("magnitude", s->magnitude); rows("angle_rad", s->angle_rad);
@@ -345,6 +347,7 @@ static void emit_state_props(std::ostringstream& out, uint8_t kind, const uint8_
         case LE_BLK_PHASOR3: {
             const le_phasor3_state_t* s = (const le_phasor3_state_t*)p;
             row("samples_per_cycle", std::to_string(s->samples_per_cycle));
+            if (s->harmonic > 1) row("harmonic", std::to_string((int)s->harmonic));
             row("self_sync", s->self_sync ? "true" : "false");
             row("phasor_a", fmt_cx(s->phasor_a)); row("phasor_b", fmt_cx(s->phasor_b)); row("phasor_c", fmt_cx(s->phasor_c));
             rows("magnitude_a", s->magnitude_a); rows("angle_rad_a", s->angle_rad_a);
@@ -410,6 +413,26 @@ static void emit_state_props(std::ostringstream& out, uint8_t kind, const uint8_
             rows("operate", s->operate);
             rows("restraint", s->restraint);
             row("tripped", s->tripped ? "true" : "false");
+            break;
+        }
+        case LE_BLK_DIFF_87H: {
+            const le_diff87h_state_t* s = (const le_diff87h_state_t*)p;
+            static const char* const MODES[] = {"sum", "half sum", "average", "largest"};
+            rows("o87p (pickup)", s->o87p); rows("slp1", s->slp1); rows("irs1 (knee)", s->irs1); rows("slp2", s->slp2);
+            rows("u87p", s->u87p);
+            rows("ratio_2", s->ratio_2); rows("ratio_4", s->ratio_4); rows("ratio_5", s->ratio_5);
+            row("restraint_mode", MODES[s->restraint_mode & 3]);
+            row("slope_from", s->from_zero ? "zero" : "pickup");
+            row("harmonics", s->harmonic_restraint ? "restrain" : "block");
+            break;
+        }
+        case LE_BLK_BREAKER_FAILURE: {
+            const le_breaker_failure_state_t* s = (const le_breaker_failure_state_t*)p;
+            static const char* const CHECKS[] = {"current", "contact", "either", "none"};
+            rows("pickup", s->pickup); rows("ground_pickup", s->ground_pickup);
+            row("trip_ms", std::to_string(s->trip_ms)); row("retrip_ms", std::to_string(s->retrip_ms)); row("hold_ms", std::to_string(s->hold_ms));
+            row("check", CHECKS[s->check & 3]);
+            row("seal_in", s->seal_in ? "true" : "false"); row("latched", s->latched ? "true" : "false");
             break;
         }
         case LE_BLK_PHASE_COMP: {
