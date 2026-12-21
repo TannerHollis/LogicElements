@@ -1,6 +1,6 @@
 # Phasors and protection
 
-A protective relay watches currents and voltages, and opens a breaker when something is wrong in a power system. LogicElements has the building blocks of such a relay. This chapter explains six of them, and checks four of these against a
+A protective relay watches currents and voltages, and opens a breaker when something is wrong in a power system. LogicElements has the building blocks of such a relay. This chapter explains seven of them, and checks four of these against a
 calculation by hand.
 
 > **In this chapter:** You learn the following:
@@ -8,6 +8,7 @@ calculation by hand.
 > - How samples become a phasor.
 > - When an overcurrent element trips.
 > - How to find the direction of a fault, and how to reclose the breaker after it.
+> - What to do when a breaker doesn't open.
 > - How differential and distance elements decide.
 
 > **Caution:** LogicElements isn't a certified relay. The checks in this chapter use perfect sine waves in a simulation. They say nothing about noise, saturated current transformers, or your hardware.
@@ -30,6 +31,8 @@ The element needs to know how many samples one period has. At 960 scans per seco
 
 After a change in the current, the window holds old and new samples for one period, about 17 ms at 60 Hz. During this time, the phasor is in between.
 
+A wave that isn't a perfect sine also has *harmonics*, which are sine waves at multiples of its frequency. The window of a whole period makes them cancel out. To measure one, set `harmonic`, such as 2 for the second one. It needs more than two samples in each cycle of the harmonic: at 60 Hz, that's 300 scans per second for the second harmonic, and 660 for the fifth.
+
 With `"self_sync": true`, the element gives its own angle as the reference. Without it, connect another phasor to `sync`. Only the angle of that phasor counts: the size of the result stays that of the signal. To compare the angles of several signals, give all of them the same reference.
 
 ## Overcurrent
@@ -47,13 +50,20 @@ $D$ is the time dial, and $A$, $B$, and $p$ come from the curve. The following t
 | IEC | Normal inverse | 0.14 | 0 | 0.02 |
 | IEC | Very inverse, the default | 13.5 | 0 | 1 |
 | IEC | Extremely inverse | 80 | 0 | 2 |
+| IEC | Long time inverse | 120 | 0 | 1 |
+| IEC | Short time inverse | 0.05 | 0 | 0.04 |
+| U.S. | Moderately inverse, U1 | 0.0104 | 0.0226 | 0.02 |
+| U.S. | Inverse, U2 | 5.95 | 0.18 | 2 |
+| U.S. | Very inverse, U3 | 3.88 | 0.0963 | 2 |
+| U.S. | Extremely inverse, U4 | 5.67 | 0.0352 | 2 |
+| U.S. | Short time inverse, U5 | 0.00342 | 0.00262 | 0.02 |
 | IEEE | Moderately inverse | 0.0515 | 0.114 | 0.02 |
 | IEEE | Very inverse | 19.61 | 0.491 | 2 |
 | IEEE | Extremely inverse | 28.2 | 0.1217 | 2 |
 | IEEE | Short time | 0.00342 | 0.00262 | 0.02 |
 | IEEE | Long time | 26.13 | 0.349 | 2 |
 
-In each scan, the element adds $\Delta t / t$ to a sum, and trips when the sum reaches 1. So it gives the right time for a constant current, and a sensible one for a current that changes. Below the pickup, the sum goes back down.
+In each scan, the element adds $\Delta t / t$ to a sum, and trips when the sum reaches 1. So it gives the right time for a constant current, and a sensible one for a current that changes. Below the pickup, the sum goes back down. The output `pickup` is on as soon as the current is above the pickup, long before the trip.
 
 The feeder relay uses this element, as the following figure shows.
 
@@ -146,6 +156,25 @@ The other inputs are optional. They let you build your own scheme around the ele
 
 > **Caution:** After it's switched on, the element is in lockout until the breaker was closed for a while, so that a power cut never leads to a closing. With `"power_up": "Ready"`, you skip this wait. An open breaker still means lockout.
 
+<a id="breaker-failure"></a>
+
+## Breaker failure
+
+A trip is only a request. If the breaker is stuck, the fault goes on, and the breakers around have to open instead. `BREAKER_FAILURE_50BF` waits for that. Connect the trip to `start`, and the currents through the breaker to `a`, `b`, and `c`. If a current still flows after `trip_time`, the output `trip` comes on.
+
+The time has to be longer than a healthy opening. The following example is for a breaker that needs 3 periods:
+
+| Part | Periods | At 60 Hz |
+| --- | ---: | ---: |
+| The breaker opens | 3 | 50 ms |
+| The phasor sees that the current is gone | 1 | 17 ms |
+| Margin | 5 | 83 ms |
+| `trip_time` | 9 | 150 ms |
+
+The output `retrip` gives the same breaker a second chance, right at the start or after `retrip_time`. For a breaker that opens without much current, such as after a mechanical trip of a transformer, set `check` to `Either` and connect a contact to `closed`.
+
+<a id="differential"></a>
+
 ## Differential
 
 What flows into a healthy transformer or bus flows out again. A differential element adds the currents of all terminals as phasors, each counted into the zone. The size of the sum is the *operate* current, and it's close to 0 unless there is a fault inside.
@@ -158,7 +187,7 @@ I_\text{op} = \left| \sum I_k \right|, \qquad I_\text{rt} = \sum |I_k|, \qquad I
 
 The numbers are the defaults of `o87p`, `slp1`, `irs1`, and `slp2`.
 
-> **Note:** Many relays use *half* the sum, or the largest current, as the restraint. Here it's the full sum. Convert settings that come from another relay.
+> **Note:** Many relays use *half* the sum, or the largest current, as the restraint. Here it's the full sum, unless you choose another one with `restraint_mode`. In many relays, the slope also starts at 0 instead of `o87p`. Set `slope_from` to `Zero` for that.
 
 ### Worked example: a fault inside the zone
 
@@ -186,6 +215,16 @@ The following figure tests a whole grid of currents. Every dot is one decision o
 ![Dots above the line with two slopes trip, and those below don't.](figures/12-differential.svg "Decisions of the differential element, and the threshold")
 
 For a transformer, the two sides differ in phase. Put a `PHASE_COMP` element in front, which applies one of 12 standard matrices. The [element reference](../ELEMENTS.md) lists them.
+
+### Switching on a transformer
+
+When a transformer is switched on, it can draw several times its rated current for a while, and only on one side. To the differential element, this *inrush* looks like a fault. But it isn't a sine wave: it has a large second harmonic, and often a fourth. A transformer with too much voltage draws a current with a fifth harmonic.
+
+Measure the harmonics of the operate current with `PHASOR_1P` or `PHASOR_3P` elements, and connect them to `second`, `fourth`, and `fifth`. Above a part of the operate current, such as `second_ratio`, they block the trip. With `harmonics` set to `Restrain`, the second and fourth raise the threshold instead, so a fault can still trip during the inrush.
+
+A saturated current transformer makes harmonics too, so a large fault inside could block its own trip. For this case, set `u87p` above the largest inrush, such as 8 to 10 times the rated current. Above it, the element trips whatever the harmonics are.
+
+> **Caution:** If the scan rate is too low for a harmonic, its phasor is 0, and the element trips on inrush. The compiler warns about this only if the circuit has a `scan_rate_hz`.
 
 ## Distance
 
@@ -229,7 +268,9 @@ Two properties handle faults that are so close that the voltage collapses. Below
 - The overcurrent element follows the formula, plus about 10 ms for the phasor.
 - The angle between a voltage and a current gives the direction. Compare them in the way that fits their sequence.
 - The reclosing relay needs a trip and a breaker contact. Everything else is optional.
-- The restraint of the differential element is the full sum of the currents.
+- The breaker failure element trips the breakers around, if the current still flows after a time.
+- The restraint of the differential element is the full sum of the currents, unless you choose another one.
+- A transformer needs the harmonics of the operate current, or it trips when it's switched on.
 - One distance element is a circle for one pair of voltage and current.
 
 Next, [Port a board](13-port-a-board.md) turns to real hardware.

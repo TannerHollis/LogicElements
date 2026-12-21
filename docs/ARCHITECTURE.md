@@ -133,7 +133,7 @@ The following table provides the typical Flash (ROM) and static RAM footprint fo
 | **Transcendental Math** | `LE_ENABLE_TRANSCENDENTAL_MATH` | ~2.1 KB | 0 B | Extended math functions (`SIN`, `COS`, `TAN`, `ASIN`, `ACOS`, `ATAN`, `LN`, `LOG10`, `EXP`, `POW`). Leverages hardware FPU or C libm. |
 | **Complex Numbers & Phasors** | `LE_ENABLE_COMPLEX` | ~2.4 KB | 0 B | Complex registers (`%C`), rectangular $\leftrightarrow$ polar conversions (`RECT2POLAR`, `POLAR2RECT`, `RECT2COMPLEX`, `POLAR2COMPLEX`), complex arithmetic (`CADD`, `CSUB`, `CMUL`, `CDIV`). |
 | **DSP & Real-Time Filtering** | `LE_ENABLE_DSP` | ~4.5 KB | 0 B *(workspace)* | Lowpass filters (`LPF`), biquad IIR filters (`BIQUAD`), moving average (`MOVING_AVG`), rate limiter (`RATE_LIMITER`), deadband (`DEADBAND`), washout filter (`WASHOUT`), peak detector (`PEAK_DETECTOR`), true RMS (`RMS`), median filter (`MEDIAN`), derivative (`DERIVATIVE`), zero-crossing detector (`ZERO_CROSSING`), 1D lookup table (`LUT_1D`), totalizer (`TOTALIZER`), min/max hold (`MIN_MAX_HOLD`), PID controller (`PID`). |
-| **Protective Relay Elements** | `LE_ENABLE_PROTECTION` | ~6.2 KB | 0 B *(workspace)* | ANSI 51 Time-Overcurrent (`OVERCURRENT_51`), ANSI 67 Direction (`DIRECTIONAL_67`), ANSI 79 Reclosing (`RECLOSE_79`), ANSI 87 Differential (`DIFF_87`), ANSI 21 Distance Impedance (`DIST_21`), ANSI 87T Phase Angle Transformer Compensation (`PHASE_COMP`), Phasor DFT Extraction (`PHASOR_1P`, `PHASOR_3P`), Symmetrical Components (`SYM_COMP`), Frequency Tracking (`FREQ_EST`, ANSI 81). |
+| **Protective Relay Elements** | `LE_ENABLE_PROTECTION` | ~6.2 KB | 0 B *(workspace)* | ANSI 51 Time-Overcurrent (`OVERCURRENT_51`), ANSI 67 Direction (`DIRECTIONAL_67`), ANSI 79 Reclosing (`RECLOSE_79`), ANSI 50BF Breaker Failure (`BREAKER_FAILURE_50BF`), ANSI 87 Differential (`DIFF_87`), ANSI 21 Distance Impedance (`DIST_21`), ANSI 87T Phase Angle Transformer Compensation (`PHASE_COMP`), Phasor DFT Extraction (`PHASOR_1P`, `PHASOR_3P`), Symmetrical Components (`SYM_COMP`), Frequency Tracking (`FREQ_EST`, ANSI 81). |
 | **Program Storage Manager** | *(Standard loader)* | ~1.6 KB | 0 B *(XIP)* / $(N+1)\times S$ *(RAM)* | Multi-slot flash/EEPROM manager, staging in a hidden phantom slot, checked before the target is erased, sector pre-erase, page programming, and CRC32 verification. |
 | **Operational NVRAM & Journal** | `LE_NVRAM_BACKEND` | ~2.2 KB | ~80 B | Retentive register persistence, Sequence of Events (SER) log, Transient Disturbance Recorder (oscillography), circular sector wear-leveling journal. |
 | **Serial Comms Protocol** | *(Optional comms)* | ~2.8 KB | ~320 B | Framed packet transport (`le_comms.c`), CCITT CRC-16 validation, live program streaming, process-image telemetry streaming, force/override I/O. |
@@ -212,6 +212,14 @@ calls the board HAL `ext_call`:
 | `0x15` | `LE_FUNC_SYM_COMP` | `[c_a, c_b, c_c] -> [c_0, c_1, c_2]` |
 | `0x16` | `LE_FUNC_DIRECTIONAL_67` | `[v_c, i_c, enable, restraint_c] -> [forward, reverse, value]` (ANSI 67) |
 | `0x17` | `LE_FUNC_RECLOSE_79` | `[start, closed, enable, block, pause, permit, advance, reset, dead_time] -> [close, ready, cycle, lockout, success, shot, state, reason, time_left]` (ANSI 79) |
+| `0x18` | `LE_FUNC_PHASOR_1P_HARMONIC` | As `0x0B`, for a multiple of the frequency |
+| `0x19` | `LE_FUNC_PHASOR_3P_HARMONIC` | As `0x10`, for a multiple of the frequency |
+| `0x1A` | `LE_FUNC_OVERCURRENT_51_PICKUP` | `[i_c, enable] -> [trip, pickup]` (ANSI 51) |
+| `0x1B` | `LE_FUNC_DIFF_87_HARMONIC` | `[cph0..cphN-1, second, fourth, fifth, enable, block] -> [trip, restrained, unrestrained, blocked, operate, restraint]` (ANSI 87) |
+| `0x1C` | `LE_FUNC_BREAKER_FAILURE_50BF` | `[start, c_a, c_b, c_c, closed, enable, reset] -> [trip, retrip, timing, flowing, time_left]` (ANSI 50BF) |
+
+A new form of an element gets a number of its own. Firmware without it stops with `LE_ERR_UNKNOWN_OPCODE`
+instead of running the element without its new part.
 
 ### State block X-Macro architecture (`le_blocks.def`)
 
