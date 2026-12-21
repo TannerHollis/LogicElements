@@ -17,10 +17,17 @@
 #include <unistd.h>
 #endif
 
+/* At least 16, also for a build with the limits of a small board */
+#if LE_MAX_ANALOG_IN > 16
+#define SIM_ADC_CHANNELS LE_MAX_ANALOG_IN
+#else
+#define SIM_ADC_CHANNELS 16
+#endif
+
 /* Simulated hardware state */
 static bool s_sim_gpio[64] = {0};
-static float s_sim_adc[16] = {0.0f};
-static uint32_t s_sim_adc_raw[16] = {0};
+static float s_sim_adc[SIM_ADC_CHANNELS] = {0.0f};
+static uint32_t s_sim_adc_raw[SIM_ADC_CHANNELS] = {0};
 static float s_sim_dac[16] = {0.0f};
 static uint8_t s_sim_flash[LE_SLOT_SIZE_BYTES * (LE_MAX_CONFIG_SLOTS + 1)] = {0};
 static uint8_t s_sim_nvram[LE_NVRAM_TOTAL_BYTES] = {0};
@@ -76,13 +83,13 @@ static void sim_gpio_write(uint8_t pin, bool value)
 
 static float sim_adc_read(uint8_t channel)
 {
-    if (channel < 16) return s_sim_adc[channel];
+    if (channel < SIM_ADC_CHANNELS) return s_sim_adc[channel];
     return 0.0f;
 }
 
 static uint32_t sim_adc_read_raw(uint8_t channel)
 {
-    if (channel < 16) return s_sim_adc_raw[channel];
+    if (channel < SIM_ADC_CHANNELS) return s_sim_adc_raw[channel];
     return 0;
 }
 
@@ -324,7 +331,7 @@ size_t le_sim_get_spi_startup_len(void) { return s_sim_spi_startup_len; }
 
 void le_sim_set_adc_raw(uint8_t channel, uint32_t value)
 {
-    if (channel < 16) {
+    if (channel < SIM_ADC_CHANNELS) {
         s_sim_adc_raw[channel] = value;
     }
 }

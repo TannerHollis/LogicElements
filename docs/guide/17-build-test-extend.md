@@ -24,7 +24,7 @@ With Visual Studio, the results are in `build/Release`. The following table list
 | Target | What it is |
 | --- | --- |
 | `LogicElements` | The runtime with the simulated board, as a static library |
-| `LogicElementsSim` | The same with 256 KB of memory for a program, for the simulators |
+| `LogicElementsSim` | The same with 256 KB of memory for a program and 32 analog inputs, for the simulators |
 | `le_runtime` | The runtime for [firmware](13-port-a-board.md#build), compiled as a part of your own target |
 | `le_compiler` | The compiler, as a shared library with a C interface |
 | `le` | The command-line tool with all its [subcommands](B-commands.md) |

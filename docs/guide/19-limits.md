@@ -55,7 +55,7 @@ The following limits belong to the concept, and the defaults can be changed in `
 | --- | --- |
 | Memory for signals and states | 2048 bytes |
 | Size of a program | 2048 bytes per slot, 3 slots |
-| Pins | 64 digital inputs, 64 digital outputs, 16 analog each |
+| Pins | 64 digital inputs, 64 digital outputs, 16 analog each. The simulators take 32 analog inputs. |
 | Aliases | 32, with up to 7 characters |
 | Window of `RMS` and `MOVING_AVG` | 32 values |
 | Points of `LUT_1D` | 16 |
