@@ -762,6 +762,68 @@ void CompilerCore::detect_cycles_and_oscillators(
         find_feedback(node_name);
     }
 
+    /* A loop can also go through an element with a memory, such as a timer. The memory isn't the output, so one
+     * element of the loop has to keep its output until the next scan. Registers do that anyway. */
+    static const std::set<std::string> WITH_PLACE = {"DIGITALOUTPUT", "ANALOGOUTPUT", "LATCH", "SR", "RS"};
+    static const std::set<std::string> GATES = {
+        "AND", "OR", "XOR", "NAND", "NOR", "NOT", "MOVE", "MOVE_F", "MOVE_I", "MOVE_C", "ADD", "SUB", "MUL", "DIV", "MIN", "MAX", "ABS", "NEG",
+        "CMP_EQ", "CMP_NE", "CMP_GT", "CMP_GE", "CMP_LT", "CMP_LE"};
+    static const std::set<std::string> WITH_MEMORY = {
+        "TON", "TOF", "TP", "RTRIG", "FTRIG", "PID", "LPF", "WASHOUT", "DERIVATIVE", "RATE_LIMITER", "MOVING_AVG", "TOTALIZER"};
+    auto type_of = [&](const std::string& name) {
+        const auto it = elem_by_name.find(name);
+        return it == elem_by_name.end() ? std::string() : to_upper_str(it->second.get("type").as_string());
+    };
+    auto keeps_output = [&](const std::string& name) {
+        const std::string type = type_of(name);
+        if (type == "BOOLREGISTER" || type == "INTREGISTER" || type == "FLOATREGISTER" || type == "COMPLEXREGISTER") return true;
+        const auto it = elem_by_name.find(name);
+        return feedback_state_nodes.count(name) > 0 ||
+               (it != elem_by_name.end() && (it->second.get("feedback_state").as_bool(false) || it->second.get("hdl_reg").as_bool(false)));
+    };
+    std::set<std::string> other_outputs; /* elements that something reads at an output besides the main one */
+    for (const auto& net : nets) {
+        if (!net.is_object()) continue;
+        const std::string port = to_lower_str(net.get("output").get("port").as_string("out"));
+        if (port != "out" && port != "output" && port != "q" && !port.empty()) other_outputs.insert(net.get("output").get("name").as_string());
+    }
+
+    std::set<std::string> finished, unbroken;
+    std::vector<std::string> path;
+    std::function<bool(const std::string&)> find_loop = [&](const std::string& name) { /* leaves the loop in path */
+        if (finished.count(name) || unbroken.count(name) || keeps_output(name)) return false;
+        const auto again = std::find(path.begin(), path.end(), name);
+        if (again != path.end()) {
+            path.erase(path.begin(), again);
+            return true;
+        }
+        path.push_back(name);
+        const auto it = net_graph.find(name);
+        if (it != net_graph.end()) {
+            for (const std::string& source : it->second) if (find_loop(source)) return true;
+        }
+        path.pop_back();
+        finished.insert(name);
+        return false;
+    };
+    for (const auto& entry : net_graph) {
+        for (path.clear(); find_loop(entry.first); path.clear()) {
+            std::string keeper;
+            for (const std::string& name : path) if (keeper.empty() && WITH_PLACE.count(type_of(name))) keeper = name;
+            for (const std::string& name : path) if (keeper.empty() && GATES.count(type_of(name))) keeper = name;
+            for (const std::string& name : path) if (keeper.empty() && WITH_MEMORY.count(type_of(name)) && !other_outputs.count(name)) keeper = name;
+            if (!keeper.empty()) {
+                feedback_state_nodes.insert(keeper);
+                continue;
+            }
+            std::string names;
+            for (auto it = path.rbegin(); it != path.rend(); ++it) names += *it + " -> ";
+            oscillator_warnings.push_back("Warning: The loop " + names + path.back() + " has no element that keeps its value until the next scan, so one of its "
+                                          "inputs reads 0. Add a register to the loop.");
+            unbroken.insert(path.back());
+        }
+    }
+
     for (const std::string& fn : feedback_state_nodes) {
         if (element_outputs.find(fn) == element_outputs.end()) {
             int t = deduce_element_type(fn, elem_by_name, custom_nodes);
