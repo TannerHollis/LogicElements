@@ -6,14 +6,16 @@
 
 A compiler and a small C runtime for control logic, from pump interlocks to protective relays.
 
-[Guided tour](docs/guide/03-guided-tour.md) &nbsp;·&nbsp; [Get started](#get-started) &nbsp;·&nbsp; [Guide](docs/guide/README.md) &nbsp;·&nbsp; [Element reference](docs/guide/A-elements.md)
+**[Read the guide (PDF)](docs/guide/LogicElements-Guide.pdf)** &nbsp;·&nbsp; [Get started](#get-started)
 
 <br>
 
+<a href="docs/guide/LogicElements-Guide.pdf">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/circuit-dark.svg">
   <img src="docs/images/circuit-light.svg" alt="Function block diagram of a pump. The current is compared with a limit of 120 A. After a 2 s timer, it stops the pump and turns on the lamp. START and STOP are the buttons.">
 </picture>
+</a>
 
 </div>
 
@@ -70,7 +72,7 @@ if (t > 21.0) { heat = false; }
 on = heat;
 ```
 
-It compiles to six instructions, next to the elements that you draw. [HDL blocks](docs/guide/05-hdl-blocks.md) explains how.
+It compiles to six instructions, next to the elements that you draw. Chapter 5 of [the guide](docs/guide/LogicElements-Guide.pdf) explains how.
 
 ## Built for small controllers
 
@@ -89,22 +91,24 @@ cmake --build build --config Release
 .\build\Release\le.exe disasm build/pump.lebin
 ```
 
-You now have the program from the picture at the top. To see it run, follow the [guided tour](docs/guide/03-guided-tour.md).
+You now have the program from the picture at the top. To see it run, follow the guided tour in chapter 3 of [the guide](docs/guide/LogicElements-Guide.pdf).
 
-To bring the runtime to your own hardware, start with [Port a board](docs/guide/13-port-a-board.md).
+To bring the runtime to your own hardware, start with chapter 13.
 
 ## Learn more
 
-| If you want to | Read |
+**[The LogicElements guide](docs/guide/LogicElements-Guide.pdf)** is one PDF that covers everything, from the circuit to the bytes. The following table shows where to look:
+
+| If you want to | Go to |
 | --- | --- |
-| Understand how LogicElements works, from the circuit to the bytes | [The guide](docs/guide/README.md), or its [PDF](docs/guide/LogicElements-Guide.pdf) |
-| Follow one complete project | [Full walkthrough](docs/guide/18-full-walkthrough.md) |
-| Look up an element, a command, or a status code | [Elements](docs/guide/A-elements.md), [commands](docs/guide/B-commands.md), [status codes](docs/guide/D-instructions.md#status) |
-| Build, test, or extend LogicElements | [Build, test, and extend](docs/guide/17-build-test-extend.md) |
-| Go deeper into one topic | [Documents in this repository](docs/guide/F-sources.md#documents-in-this-repository) |
-| Know what doesn't work | [Limits and known problems](docs/guide/19-limits.md) |
+| Get to know LogicElements | Chapters 1 to 3 |
+| Follow one complete project | Chapter 18, Full walkthrough |
+| Look up an element, a command, or a status code | Appendixes A, B, and D |
+| Build, test, or extend LogicElements | Chapter 17, Build, test, and extend |
+| Go deeper into one topic | Appendix F, Sources |
+| Know what doesn't work | Chapter 19, Limits and known problems |
 
 LogicElements is under the [Apache License 2.0](LICENSE). Copyright 2024–2026 TannerHollis.
 
 > [!IMPORTANT]
-> LogicElements isn't a certified safety controller or protective relay, and the numbers in the guide come from a computer and not from a microcontroller. Before a circuit controls something real, read [Limits and known problems](docs/guide/19-limits.md).
+> LogicElements isn't a certified safety controller or protective relay, and the numbers in the guide come from a computer and not from a microcontroller. Before a circuit controls something real, read chapter 19 of [the guide](docs/guide/LogicElements-Guide.pdf), Limits and known problems.
