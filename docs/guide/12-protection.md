@@ -29,7 +29,7 @@ The element needs to know how many samples one period has. At 960 scans per seco
 
 After a change in the current, the window holds old and new samples for one period, about 17 ms at 60 Hz. During this time, the phasor is in between.
 
-With `"self_sync": true`, the element gives its own angle as the reference. Without it, connect another phasor to `sync`. To compare the angles of several signals, give all of them the same reference.
+With `"self_sync": true`, the element gives its own angle as the reference. Without it, connect another phasor to `sync`. Only the angle of that phasor counts: the size of the result stays that of the signal. To compare the angles of several signals, give all of them the same reference.
 
 ## Overcurrent
 

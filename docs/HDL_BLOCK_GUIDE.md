@@ -272,7 +272,12 @@ float v_imag = v_phasor.imag;
 // Polar component decomposition (lowers to COMPLEX2POLAR)
 float i_mag = i_phasor.mag;                             // or abs(i_phasor)
 float i_ang = i_phasor.angle;
+
+// A number next to a complex value becomes a complex value without an imaginary part
+complex i_ground = 3.0 * i0_phasor;
 ```
+
+`+`, `-`, `*`, `/`, `==`, and `!=` work with complex values, and so does `abs`, which gives the size. The compiler refuses the other functions, `<`, `>`, `&&`, `||`, and a `bool` in place of a complex value.
 
 ---
 

@@ -603,8 +603,8 @@ stays stable relative to it instead of rotating with the system frequency.
 - **Behavior**:
   - The `freq_hz` input determines which subset of high-rate samples to use for the DFT
   - Higher frequency = fewer samples per cycle; lower frequency = more samples per cycle
-  - DFT uses linear interpolation to synthesize perfectly spaced samples
-  - When `self_sync` = false (default): Output angle is referenced to the sync phasor (sync angle = 0)
+  - The window is a whole number of samples: scan rate / `freq_hz`, rounded, from 4 to 64
+  - When `self_sync` = false (default): Output angle is referenced to the sync phasor (sync angle = 0). The size of the sync phasor doesn't change the output. With no sync phasor, or with one of size 0, the output is the raw phasor
   - When `self_sync` = true: Output angle is 0-degree referenced (self-synchronized)
 
 ```json

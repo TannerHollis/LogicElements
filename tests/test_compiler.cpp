@@ -6817,6 +6817,44 @@ void test_formulas_in_every_property()
     expect_error(compile_error("{\"name\":\"T\",\"type\":\"TON\",\"preset\":[5]}", none), {"'preset'"}, "a list for a number");
 }
 
+/** An HDL block with p = 3+4j and f = 2, and a complex output x. */
+static std::string complex_block(const std::string& code)
+{
+    return std::string(RUN_PINS) + "{\"name\":\"P\",\"type\":\"RECT2COMPLEX\"},{\"name\":\"F\",\"type\":\"CONSTANT\",\"dataType\":\"float\",\"value\":4.0},"
+           "{\"name\":\"R\",\"type\":\"COMPLEX2RECT\"},{\"name\":\"H\",\"type\":\"HDL_BLOCK\",\"inputs\":[{\"name\":\"p\",\"type\":\"complex\"},"
+           "{\"name\":\"f\",\"type\":\"float\"},{\"name\":\"b\",\"type\":\"bool\"}],\"outputs\":[{\"name\":\"x\",\"type\":\"complex\"}],\"code\":\"" + code + "\"}";
+}
+
+void test_hdl_complex_with_numbers()
+{
+    const auto nets = {wire("X0", "out", "P", "real"), wire("F", "out", "P", "imag"), wire("P", "out", "H", "p"), wire("X1", "out", "H", "f"),
+                       wire("D0", "out", "H", "b"), wire("H", "x", "R", "in"), wire("R", "real", "Y0", "in"), wire("R", "imag", "Y1", "in")};
+    const struct { const char* code; float re, im; } cases[] = {
+        {"x = 3.0 * p;", 9, 12}, {"x = p * 3;", 9, 12}, {"x = p / 2.0;", 1.5f, 2}, {"x = 2.0 / p;", 0.24f, -0.32f}, {"x = p + 1.0;", 4, 4},
+        {"x = 1.0 - p;", -2, -4}, {"x = f * p;", 6, 8}, {"x = p / f;", 1.5f, 2}, {"x = p; x += f;", 5, 4}, {"x = p; x *= 2.0;", 6, 8},
+        {"x = b ? 5.0 : p;", 5, 0}, {"x = b ? p : f;", 3, 4}, {"if (!b) { x = p; } else { x = 7.0; }", 7, 0},
+        {"x = complex(1.0, 2.0);", 1, 2}, {"x = 5.0;", 5, 0}, {"x = f;", 2, 0}, {"complex q = 5.0; x = q * p;", 15, 20},
+        {"reg complex q = 1.0; x = q; q = 2.0;", 2, 0}, {"complex q[2]; q[0] = p; q[1] = f; x = q[0] * q[1];", 6, 8},
+        {"float m = b ? 0.5 : 1; float k = !b ? 1 : 0.5; x = complex(m, k);", 0.5f, 0.5f},
+        {"complex twice(complex a) { return 2.0 * a; } x = twice(p);", 6, 8}, {"complex same(complex a) { return a; } x = same(f);", 2, 0}};
+    for (const auto& test : cases) {
+        std::vector<uint8_t> b = build_circuit(complex_block(test.code), nets);
+        static le_vm_t vm;
+        le_vm_init(&vm);
+        TEST_ASSERT(!b.empty() && le_loader_load(&vm, b.data(), b.size()) == LE_OK, "load: " << test.code);
+        set_ain(vm, 0, 3.0f);
+        set_ain(vm, 1, 2.0f);
+        le_process_image_set_bool(&vm.image, LE_REGION_DIN, true);
+        le_vm_start(&vm);
+        for (uint32_t scan = 0; scan < 2; scan++) TEST_ASSERT(le_vm_step(&vm, scan * 1000) == LE_OK, "step: " << test.code);
+        float re = le_process_image_get_float(&vm.image, LE_REGION_AOUT), im = le_process_image_get_float(&vm.image, LE_REGION_AOUT | 1);
+        TEST_ASSERT(fabsf(re - test.re) < 1e-3f && fabsf(im - test.im) < 1e-3f, test.code << " gave " << re << " + " << im << "j");
+    }
+    for (const char* code : {"x = sqrt(p);", "x = max(p, 1.0);", "x = clamp(p, 0.0, 1.0);", "x = atan2(p, 1.0);", "x = complex(p, 1.0);", "x = p * b;", "x = b;",
+                             "x = (p && b) ? p : p;"})
+        TEST_ASSERT(build_circuit(complex_block(code), nets).empty(), "refused: " << code);
+}
+
 void test_self_sync_and_pid_ports()
 {
     for (const char* v : {"true", "1"}) {
@@ -7486,6 +7524,7 @@ int main()
     RUN_TEST(test_unknown_names_of_blocks_and_custom_nodes);
     RUN_TEST(test_formulas_in_every_property);
     RUN_TEST(test_self_sync_and_pid_ports);
+    RUN_TEST(test_hdl_complex_with_numbers);
     RUN_TEST(test_old_names_are_errors);
     RUN_TEST(test_names_do_not_decide_the_type);
     RUN_TEST(test_the_compiler_places_registers);
