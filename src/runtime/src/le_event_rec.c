@@ -178,9 +178,7 @@ static uint16_t le_event_rec_post_samples(const le_event_level_cfg_t* cfg)
 /* The scan may run in an interrupt or on another core while the record is read in the main loop.
  * `completed` says which of the two owns the level, so everything else must be written before it
  * changes, and read after it was checked. */
-#if defined(__AVR__)
-#define LE_EVENT_REC_BARRIER() __asm__ __volatile__("" ::: "memory")
-#elif defined(__GNUC__) || defined(__clang__)
+#if defined(__GNUC__) || defined(__clang__)
 #define LE_EVENT_REC_BARRIER() __sync_synchronize()
 #elif defined(_MSC_VER)
 #include <intrin.h>

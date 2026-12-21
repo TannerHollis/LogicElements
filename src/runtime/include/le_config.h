@@ -293,14 +293,9 @@ extern "C" {
 #define LE_ENABLE_MULTI_RATE            1       /**< Enable multi-rate execution prescalers */
 #endif
 
-/* The recorder's bookkeeping takes several hundred bytes of RAM on top of the samples,
- * which is too much for an AVR with 2 KB. */
+/* The recorder's bookkeeping takes several hundred bytes of RAM on top of the samples. */
 #ifndef LE_ENABLE_EVENT_REC
-#if defined(__AVR__)
-#define LE_ENABLE_EVENT_REC             0
-#else
 #define LE_ENABLE_EVENT_REC             1       /**< Record waveforms around a trigger during the scan */
-#endif
 #endif
 
 #ifndef LE_ENABLE_SERIAL_BUS

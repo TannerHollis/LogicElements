@@ -384,12 +384,8 @@ le_status_t le_loader_load_signed(le_vm_t* vm, const uint8_t* buffer, size_t siz
             le_vm_set_scan_rate_hz(vm, (uint32_t)t->design_scan_rate_hz);
         }
         if (vm->scan_period_us > 0 && LE_NS_PER_ABSTRACT_CYCLE > 0) {
-#if defined(__AVR__)
-            uint32_t worst_us = (uint32_t)(((uint32_t)t->abstract_cycles * (uint32_t)LE_NS_PER_ABSTRACT_CYCLE + 999u) / 1000u);
-#else
             uint64_t worst_ns = (uint64_t)t->abstract_cycles * (uint64_t)LE_NS_PER_ABSTRACT_CYCLE;
             uint32_t worst_us = (uint32_t)((worst_ns + 999u) / 1000u);
-#endif
             vm->timed_worst_us = worst_us;
             if (worst_us > vm->scan_period_us) {
                 return LE_ERR_TIMING_BUDGET;
@@ -441,87 +437,6 @@ le_status_t le_loader_load_signed(le_vm_t* vm, const uint8_t* buffer, size_t siz
     return LE_OK;
 }
 
-le_status_t le_loader_load_micro(le_vm_t* vm, const uint8_t* buffer, size_t size)
-{
-    if (!vm || !buffer || size < sizeof(le_container_header_t)) {
-        return LE_ERR_NULL_PTR;
-    }
-    const le_container_header_t* cont = (const le_container_header_t*)buffer;
-    if (cont->magic != LE_BIN_MAGIC) {
-        return LE_ERR_INVALID_MAGIC;
-    }
-    const le_header_t* head = NULL;
-    const le_instruction_t* inst = NULL;
-    const uint8_t* rimg = NULL;
-    uint32_t rimg_len = 0;
-    const uint8_t* bprp = NULL;
-    uint32_t bprp_len = 0;
-    const uint8_t* safe = NULL;
-    uint32_t safe_len = 0;
-
-    size_t off = sizeof(le_container_header_t);
-    while (off + sizeof(le_chunk_header_t) <= size && off + sizeof(le_chunk_header_t) <= (size_t)cont->total_size) {
-        const le_chunk_header_t* chk = (const le_chunk_header_t*)(buffer + off);
-        off += sizeof(le_chunk_header_t);
-        if (off + (size_t)chk->length > size) return LE_ERR_OUT_OF_BOUNDS;
-
-        if (chk->tag == LE_CHUNK_TAG_HEAD && chk->length >= sizeof(le_header_t)) {
-            head = (const le_header_t*)(buffer + off);
-        } else if (chk->tag == LE_CHUNK_TAG_INST) {
-            inst = (const le_instruction_t*)(buffer + off);
-        } else if (chk->tag == LE_CHUNK_TAG_RIMG) {
-            rimg = (const uint8_t*)(buffer + off);
-            rimg_len = chk->length;
-        } else if (chk->tag == LE_CHUNK_TAG_BPRP) {
-            bprp = (const uint8_t*)(buffer + off);
-            bprp_len = chk->length;
-        } else if (chk->tag == LE_CHUNK_TAG_SAFE) {
-            safe = (const uint8_t*)(buffer + off);
-            safe_len = chk->length;
-        }
-        off += chk->length;
-    }
-
-    if (!head || !inst) return LE_ERR_INVALID_HEADER;
-
-#if LE_ENABLE_EVENT_REC
-    le_event_rec_clear(&vm->event_rec); /* this loader doesn't support recording */
-#endif
-
-    le_status_t status = le_vm_load_program(vm, inst, head->instruction_count);
-    if (status != LE_OK) return status;
-
-    uint32_t regs_len = 0;
-    status = le_process_image_bind(&vm->image, (uint8_t*)vm->ram_workspace,
-                                   LE_RAM_WORKSPACE_BYTES, head, &regs_len);
-    if (status != LE_OK) return status;
-    memset(vm->ram_workspace, 0, regs_len); /* nothing of the previous program may stay */
-
-    if (rimg && rimg_len > 0) {
-        size_t copy_len = (rimg_len < regs_len) ? (size_t)rimg_len : (size_t)regs_len;
-        memcpy(vm->image.regs, rimg, copy_len);
-        vm->init_regs = rimg;
-        vm->init_regs_len = (uint32_t)copy_len;
-    }
-    vm->regs_len = regs_len;
-
-    status = le_vm_set_safe_outputs(vm, safe, safe_len);
-    if (status != LE_OK) return status;
-
-    if (bprp && bprp_len > 0) {
-        le_board_prop_set_active_chunk(bprp, bprp_len);
-    } else {
-        le_board_prop_set_active_chunk(NULL, 0);
-    }
-
-    if (cont->flags & LE_FLAG_AUTOSTART) {
-        le_vm_start(vm);
-    }
-    if (!vm->running) le_vm_apply_safe_outputs(vm);
-    return LE_OK;
-}
-
-#if !defined(__AVR__)
 le_status_t le_loader_convert_to_chunked_all(const uint8_t* flat_bin, size_t flat_size,
                                              const le_rate_desc_t* rate,
                                              const le_nvram_desc_t* nvmd,
@@ -737,7 +652,6 @@ le_status_t le_loader_sign_container(const uint8_t* in_container, size_t in_size
     *out_size = needed;
     return LE_OK;
 }
-#endif /* !__AVR__ */
 
 #if LE_ENABLE_TIMING_MODEL
 le_status_t le_loader_timing(const le_vm_t* vm, le_timing_t* out)
@@ -931,7 +845,7 @@ static bool le_swap_takes_over(le_swap_writes_t* old_w, const le_swap_init_t* ol
  */
 static void le_swap_carry_state(uint8_t kind, uint8_t* to, const uint8_t* from)
 {
-#define LE_CARRY(type) const type* o = (const type*)from; type* n = (type*)to
+#define LE_CARRY(type) const type* o = (const type*)from; type* n = (type*)to; (void)o; (void)n
 #define LE_KEEP(field) n->field = o->field
     switch (kind) {
         case LE_BLK_TIMER: {

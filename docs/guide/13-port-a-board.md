@@ -16,18 +16,42 @@ The following figure shows the files around the runtime.
 
 ![The main loop calls the runtime, which calls the port through le_hal_t. Board settings configure the runtime and have to agree with the board profile.](figures/13-port.svg "The runtime and its port")
 
-You write or adapt four things:
+You write or adapt the following files:
 
 | File | What it holds |
 | --- | --- |
 | `le_port.c`, `le_port.h` | The functions that touch the hardware |
 | `le_board_config.h` | Sizes and features of the runtime on this board |
+| `le_board_config.c` | Where the program slots are, and your [custom nodes](16-custom-nodes.md) |
 | A `.leconfig` file | The same limits, for the compiler |
-| Your `main.c` | Starting things up, and the [main loop](08-scan-cycle.md#loop) |
+| `main.c` | Starting things up, and the [main loop](08-scan-cycle.md#loop) |
 
-The folder `ports/template` has a version of the first two to start from.
+The folder `ports/template` has all of them except the profile. Everything that depends on your hardware is marked with `TODO`. All settings, with their defaults and a comment, are in `src/runtime/include/le_config.h`.
 
-> **Note:** The settings in the template don't build as they are. `ports/template/le_board_config.h` uses a few names that the runtime doesn't define. Compare each name with `src/runtime/include/le_config.h`, which holds all settings with their defaults and a comment.
+<a id="build"></a>
+
+## Build the firmware
+
+The template compiles before you change anything. That gives you a build that works, to which you add one thing at a time. You need CMake, Ninja, and the compiler `arm-none-eabi-gcc`. Copy `ports/template`, or try it in place:
+
+```powershell
+build/Release/le.exe compile docs/guide/examples/pump.json -c ports/template/program.h
+cmake -S ports/template -B build/my_board -G Ninja
+cmake --build build/my_board
+```
+
+The first command writes the pump as a C array. It is the *built-in program*, which runs as long as slot 0 is empty. The result of the last command links, but doesn't start on a board, because the startup code and the linker script of your chip are missing. `CMakeLists.txt` says where they go.
+
+In a project that uses CMake already, two lines add the runtime:
+
+```cmake
+add_subdirectory(LogicElements)
+target_link_libraries(my_firmware PRIVATE le_runtime)
+```
+
+`le_runtime` has no library of its own. Its files are compiled as a part of your firmware, with your processor options, and with your `le_board_config.h` if its folder is one of the include folders of your target. In a build for another processor, the compiler `le`, the simulator, and the tests are left out.
+
+> **Tip:** `main.c` keeps the virtual machine, the storage, and the terminal in static variables. Together they take several kilobytes, which is more than the whole stack of many boards. Give the stack at least 6 KB if you want to [swap programs](14-storage-and-swaps.md) while they run.
 
 <a id="hal"></a>
 
@@ -70,7 +94,7 @@ Besides the table, the main loop needs `le_port_read_inputs` and `le_port_write_
 To find problems one at a time, go through the following steps, and test each one before the next:
 
 1. **Time.** Let an LED blink with `get_time_us`.
-2. **A program in the firmware.** Compile the pump with `le compile -c program.h`, which writes it as a C array. Load the array with `le_loader_load`, and run the main loop.
+2. **The built-in program.** Compile the pump with `le compile -c program.h`, and run the main loop of the template.
 3. **Digital pins.** Press START, and watch the output.
 4. **The serial port.** Receive in an interrupt, and store the bytes in a ring buffer. Open a terminal with `le term -p COM3`, and type `info`.
 5. **Storage in memory.** Keep the program slots in an array first. Uploads then work until you turn the power off.
@@ -92,7 +116,7 @@ The firmware has its limits from `le_board_config.h`, and the compiler from the 
 | Size of a slot | `LE_SLOT_SIZE_BYTES` | `slot_size_bytes` | 2048 |
 | Speed | `LE_NS_PER_ABSTRACT_CYCLE` | `ns_per_abstract_cycle` | 600 |
 | Protection elements | `LE_ENABLE_PROTECTION` | `features.protection` | On |
-| [Records of signals](15-communicate.md#records) | `LE_ENABLE_EVENT_REC` | `features.event_recorder` | On, except on AVR |
+| [Records of signals](15-communicate.md#records) | `LE_ENABLE_EVENT_REC` | `features.event_recorder` | On |
 
 To avoid writing the profile by hand, read it from the running board:
 
@@ -102,31 +126,49 @@ build/guide/tools/le.exe board -p COM3 -o my_board.leconfig
 
 The profile also lists your [custom nodes](16-custom-nodes.md), and names for pins.
 
-### Worked example: does the feeder fit on an ATmega328P?
+### Worked example: does the feeder fit on a small board?
 
-The profile in `ports/avr/atmega328p.leconfig` has slots of 512 bytes, and no protection elements. The feeder relay has a program of 610 bytes and uses a relay. It fails both conditions, and the compiler says so:
+The profile `docs/guide/examples/small_board.leconfig` describes a made-up board with slots of 512 bytes, and no protection elements. The feeder relay has a program of 610 bytes and uses a relay. It fails both conditions, and the compiler says so:
 
 ```output
 Board Validation Error: Compiled binary size (610 bytes) exceeds slot storage capacity (512 bytes)
-of target board 'Arduino Uno (ATmega328P)'.
+of target board 'Small board'.
+Board Validation Error: Circuit uses Protection & Control features, but target board 'Small board'
+has protection disabled.
 ```
 
-The pump does fit. At 3000 ns per cycle, its scan is estimated at $1.5 \cdot 11 \cdot 3 = 49.5\ \mu\text{s}$.
+The pump does fit. At 2000 ns per cycle, its scan is estimated at $1.5 \cdot 11 \cdot 2 = 33\ \mu\text{s}$.
 
 <a id="ports"></a>
 
 ## The ports in the repository
 
-There are ports for three families of microcontrollers: `ports/stm32`, `ports/avr`, and `ports/rp2040`. Treat them as a starting point.
+There are ports for two families of microcontrollers. Treat them as a starting point.
 
-> **Limitation:** The STM32 port isn't complete. Its storage is an array in memory, so programs are gone after a restart. Reading the ADC and the serial port returns nothing yet. No part of this guide was tested on a board.
+| Folder | Board | What you get |
+| --- | --- | --- |
+| `ports/rp2040` | Raspberry Pi Pico | Firmware that you can copy to the board. It needs the Pico SDK. |
+| `ports/stm32` | STM32F401RE (Nucleo) | The files for a project from STM32CubeMX, which makes the startup code |
+
+To build the firmware for the Pico, set `PICO_SDK_PATH` to the folder of the SDK, and run the following commands:
+
+```powershell
+build/Release/le.exe compile docs/guide/examples/pump.json `
+    -b ports/rp2040/rp2040_pico.leconfig -c ports/rp2040/program.h
+cmake -S ports/rp2040 -B build/pico -G Ninja
+cmake --build build/pico
+```
+
+The result is `build/pico/logic_elements.uf2`. The Pico uses the `main.c` of the template.
+
+> **Limitation:** Neither port is complete. Both keep programs in memory, so uploads are gone after a restart, and neither receives anything from the serial port yet, so uploads don't reach them. The STM32 port doesn't read its ADC. Every change to the repository is checked by [compiling both](17-build-test-extend.md#automatic), but no part of this guide was tested on a board.
 
 The [platform guide](../PLATFORM_GUIDE.md) and the [guide to ports](../PORTS.md) have recipes for flash memory, interrupts, and two cores.
 
 ## What to remember
 
 - A port is one table of functions and three helpers for the main loop.
-- Start with time and a built-in program, and add one thing at a time.
+- The template builds as it is. Start with time and a built-in program, and add one thing at a time.
 - The limits are in two files. Keep them equal, or read the profile from the board.
 
 Next, [Storage and swaps](14-storage-and-swaps.md) explains where programs live on the board.

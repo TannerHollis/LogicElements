@@ -105,7 +105,7 @@ compiler rejects it with a descriptive error:
 
 ```
 Board Validation Error: Circuit uses Protection & Control opcode 0x77, but target board
-'Arduino Uno (ATmega328P)' has protection feature disabled.
+'Small board' has protection feature disabled.
 ```
 
 ### Pre-configured reference board profiles
@@ -113,5 +113,4 @@ Board Validation Error: Circuit uses Protection & Control opcode 0x77, but targe
 | Profile | Platform | Flash Slots | %IN / %OUT | Workspace RAM | Features |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | `ports/stm32/stm32f401.leconfig` | STM32F401RE (Nucleo) | 3 × 2048B | 16 / 16 | 2 KB | Protection & Control, I2C, SPI, DSP |
-| `ports/rp2040/rp2040_pico.leconfig` | Raspberry Pi Pico | 4 × 4096B | 26 / 26 | 4 KB | Protection & Control, I2C, SPI, DSP |
-| `ports/avr/atmega328p.leconfig` | Arduino Uno (ATmega328P) | 1 × 512B | 6 / 6 | 512 B | Standard Logic, DSP |
+| `ports/rp2040/rp2040_pico.leconfig` | Raspberry Pi Pico | 4 × 4096B | 16 / 16 | 4 KB | Protection & Control, I2C, SPI, DSP |

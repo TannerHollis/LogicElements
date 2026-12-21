@@ -14,6 +14,25 @@
 #include <math.h>
 
 /* ========================================================================== */
+/* The board's table of hardware functions                                    */
+/* ========================================================================== */
+
+/* A port may bring its own pair, which then replaces this one. MinGW doesn't replace weak
+ * functions reliably, and a desktop build has no need to. */
+#if defined(__GNUC__) && !defined(_WIN32)
+#define LE_REPLACEABLE __attribute__((weak))
+#else
+#define LE_REPLACEABLE
+#endif
+
+LE_REPLACEABLE const le_hal_t* g_le_hal = NULL;
+
+LE_REPLACEABLE void le_hal_set(const le_hal_t* hal)
+{
+    g_le_hal = hal;
+}
+
+/* ========================================================================== */
 /* Storage Sector Descriptors (Fallback defaults)                            */
 /* ========================================================================== */
 
@@ -455,9 +474,9 @@ void le_config_stream_profile_json(le_json_write_fn write_fn, void* user_data)
     snprintf(buf, sizeof(buf), "    \"config_slots\": %d,\n", LE_MAX_CONFIG_SLOTS); write_fn(buf, user_data);
     snprintf(buf, sizeof(buf), "    \"slot_size_bytes\": %d,\n", LE_SLOT_SIZE_BYTES); write_fn(buf, user_data);
     snprintf(buf, sizeof(buf), "    \"ns_per_abstract_cycle\": %d,\n", LE_NS_PER_ABSTRACT_CYCLE); write_fn(buf, user_data);
-    snprintf(buf, sizeof(buf), "    \"nvram_total_bytes\": %d,\n", LE_NVRAM_TOTAL_BYTES); write_fn(buf, user_data);
-    snprintf(buf, sizeof(buf), "    \"nvram_block_size\": %d,\n", LE_NVRAM_BLOCK_SIZE); write_fn(buf, user_data);
-    snprintf(buf, sizeof(buf), "    \"nvram_page_size\": %d,\n", LE_NVRAM_PAGE_SIZE); write_fn(buf, user_data);
+    snprintf(buf, sizeof(buf), "    \"nvram_total_bytes\": %d,\n", (int)LE_NVRAM_TOTAL_BYTES); write_fn(buf, user_data);
+    snprintf(buf, sizeof(buf), "    \"nvram_block_size\": %d,\n", (int)LE_NVRAM_BLOCK_SIZE); write_fn(buf, user_data);
+    snprintf(buf, sizeof(buf), "    \"nvram_page_size\": %d,\n", (int)LE_NVRAM_PAGE_SIZE); write_fn(buf, user_data);
     snprintf(buf, sizeof(buf), "    \"nvram_max_erase_cycles\": %lu\n", (unsigned long)LE_NVRAM_MAX_ERASE_CYCLES); write_fn(buf, user_data);
     write_fn("  },\n", user_data);
 

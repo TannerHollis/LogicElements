@@ -1,7 +1,7 @@
 
 /**
- * @file le_port.c  RP2040 / Raspberry Pi Pico Board Port (Pico C/C++ SDK)
- *                  v3 / le_hal_t contract.
+ * @file le_port_rp2040.c  RP2040 / Raspberry Pi Pico Board Port (Pico C/C++ SDK)
+ *                         v3 / le_hal_t contract.
  */
 
 #include "le_port.h"
@@ -11,7 +11,7 @@
 #include "hardware/gpio.h"
 #include "hardware/uart.h"
 
-#define LE_PORT_FLASH_BASE 0x08000000UL
+/* Programs are in RAM for now, and are gone after a restart. One place more, for the hidden slot. */
 static uint8_t s_port_flash[LE_SLOT_SIZE_BYTES * (LE_MAX_CONFIG_SLOTS + 1)] = {0};
 
 /* %IN[0..n] -> Pico GPIO numbers */
@@ -199,7 +199,7 @@ static void core1_amp_worker(void)
         if (s_amp_vm) {
             le_vm_step(s_amp_vm, timestamp_ms);
         }
-        multicore_fifo_push_blocking(0xCAFEFEEDA);
+        multicore_fifo_push_blocking(0xCAFEFEEDU);
     }
 }
 
@@ -218,7 +218,7 @@ bool le_port_amp_step(le_vm_t* vm, uint32_t timeout_us)
 
     uint32_t ack = 0;
     bool ok = multicore_fifo_pop_timeout_us(timeout_us, &ack);
-    if (!ok || ack != 0xCAFEFEEDA) {
+    if (!ok || ack != 0xCAFEFEEDU) {
         /* Watchdog violation: Core 1 failed to complete scan in time */
         le_port_deenergize_outputs();
         return false;

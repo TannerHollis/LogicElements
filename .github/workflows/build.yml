@@ -1,0 +1,81 @@
+# Runs the tests, and compiles the firmware of each port. The guide says how to run the same steps on
+# a computer: docs/guide/13-port-a-board.md and 17-build-test-extend.md.
+name: Build
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+      - run: cmake --build build --config Release --parallel
+      - run: ctest --test-dir build -C Release --output-on-failure
+
+  firmware:
+    runs-on: ubuntu-latest
+    env:
+      PICO_SDK: 2.3.1
+      STM32_HAL: v1.8.6
+      CMSIS_DEVICE: v2.6.12
+      CMSIS_CORE: v5.9.0
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install the compiler for ARM
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ninja-build gcc-arm-none-eabi libnewlib-arm-none-eabi libstdc++-arm-none-eabi-newlib
+      - name: Feature switches
+        run: python3 tools/firmware/check_switches.py
+      - name: Board profiles
+        run: python3 tools/firmware/check_profiles.py
+
+      - name: Compile the built-in program
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build build --target le
+          build/le compile docs/guide/examples/pump.json -c ports/template/program.h
+          build/le compile docs/guide/examples/pump.json -b ports/rp2040/rp2040_pico.leconfig -c ports/rp2040/program.h
+
+      - name: Template
+        run: |
+          cmake -S ports/template -B build/template -G Ninja
+          cmake --build build/template
+      - name: Template, with programs and retained values in flash
+        env:
+          CFLAGS: -DLE_STORAGE_BACKEND=0 -DLE_NVRAM_BACKEND=0
+        run: |
+          cmake -S ports/template -B build/template_flash -G Ninja
+          cmake --build build/template_flash
+
+      - name: Raspberry Pi Pico
+        run: |
+          git clone --depth 1 --branch "$PICO_SDK" https://github.com/raspberrypi/pico-sdk "$RUNNER_TEMP/pico-sdk"
+          export PICO_SDK_PATH="$RUNNER_TEMP/pico-sdk"
+          cmake -S ports/rp2040 -B build/pico -G Ninja
+          cmake --build build/pico
+          test -s build/pico/logic_elements.uf2
+
+      - name: STM32
+        run: |
+          git clone --depth 1 --branch "$STM32_HAL" https://github.com/STMicroelectronics/stm32f4xx-hal-driver "$RUNNER_TEMP/hal"
+          git clone --depth 1 --branch "$CMSIS_DEVICE" https://github.com/STMicroelectronics/cmsis-device-f4 "$RUNNER_TEMP/device"
+          git clone --depth 1 --branch "$CMSIS_CORE" https://github.com/STMicroelectronics/cmsis-core "$RUNNER_TEMP/core"
+          cmake -S ports/stm32 -B build/stm32 -G Ninja -DSTM32_HAL="$RUNNER_TEMP/hal" -DCMSIS_DEVICE="$RUNNER_TEMP/device" -DCMSIS_CORE="$RUNNER_TEMP/core"
+          cmake --build build/stm32

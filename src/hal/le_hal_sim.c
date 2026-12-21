@@ -17,13 +17,6 @@
 #include <unistd.h>
 #endif
 
-const le_hal_t* g_le_hal = NULL;
-
-void le_hal_set(const le_hal_t* hal)
-{
-    g_le_hal = hal;
-}
-
 /* Simulated hardware state */
 static bool s_sim_gpio[64] = {0};
 static float s_sim_adc[16] = {0.0f};

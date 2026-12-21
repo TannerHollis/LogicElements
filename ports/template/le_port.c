@@ -9,7 +9,9 @@
  *     `le_port_write_outputs`, `le_port_deenergize_outputs`.
  *
  * Copy this file and `le_port.h` into your project, fill in the TODO hardware
- * calls, and register the table with `le_hal_set(get_my_mcu_hal())`.
+ * calls, and register the table with `le_hal_set(get_my_mcu_hal())`, as `main.c` does.
+ *
+ * It compiles as it is, but reads nothing, and drives nothing.
  */
 
 #include "le_port.h"
@@ -23,52 +25,35 @@
 
 /**
  * Total storage capacity required across all configuration slots plus the
- * hidden phantom staging slot (LE_PHYSICAL_SLOT_COUNT = LE_MAX_CONFIG_SLOTS + 1).
+ * hidden phantom staging slot.
  */
-#define LE_PORT_STORAGE_TOTAL_BYTES  (LE_SLOT_SIZE_BYTES * LE_PHYSICAL_SLOT_COUNT)
+#define LE_PORT_STORAGE_TOTAL_BYTES  (LE_SLOT_SIZE_BYTES * (LE_MAX_CONFIG_SLOTS + 1))
 
-/**
- * Program Storage Backend Selection:
- *   0 = In-Memory RAM Mirror (default for rapid board bring-up & simulation)
- *   1 = Microcontroller On-Chip / External NOR Flash (sector erase + page program)
- */
-#ifndef LE_PORT_STORAGE_BACKEND
-#define LE_PORT_STORAGE_BACKEND      0
-#endif
-
-#if (LE_PORT_STORAGE_BACKEND == 0)
+/* LE_STORAGE_BACKEND in le_board_config.h chooses: an array in RAM to begin with, or flash.
+ * Where the slots are in flash is in le_board_config.c. */
+#if (LE_STORAGE_BACKEND == LE_STORAGE_BACKEND_RAM)
 static uint8_t s_port_flash[LE_PORT_STORAGE_TOTAL_BYTES] = {0};
-#elif (LE_PORT_STORAGE_BACKEND == 1)
-#define LE_PORT_FLASH_BASE           0x08060000UL
-#define LE_PORT_FLASH_SECTOR_SIZE    4096UL
 #endif
 
 /* ========================================================================== */
 /* Operational NVRAM Configuration (NV Registers, SER Log, Event Recording)  */
 /* ========================================================================== */
 
-/**
- * NVRAM Backend Selection:
- *   0 = In-Memory RAM Mirror (bring-up / simulation)
- *   1 = External SPI NVRAM / FRAM (e.g. MB85RS64, FM25V02 - byte writes, zero erase)
- *   2 = On-Chip / External NOR Flash with runtime wear leveling (no board wear leveling needed!)
- */
-#ifndef LE_PORT_NVRAM_BACKEND
-#define LE_PORT_NVRAM_BACKEND        0
-#endif
-
-#if (LE_PORT_NVRAM_BACKEND == 0)
+/* LE_NVRAM_BACKEND in le_board_config.h chooses: an array in RAM to begin with, a memory chip on
+ * the SPI bus that is written byte by byte, or flash, where the runtime spreads the wear. */
+#if (LE_NVRAM_BACKEND == LE_NVRAM_BACKEND_RAM)
 static uint8_t s_port_nvram[LE_NVRAM_TOTAL_BYTES] = {0};
-#elif (LE_PORT_NVRAM_BACKEND == 1)
+#elif (LE_NVRAM_BACKEND == LE_NVRAM_BACKEND_FRAM)
 #define LE_PORT_NVRAM_SPI_CS_PIN     10
 #define LE_PORT_NVRAM_CMD_WREN       0x06
 #define LE_PORT_NVRAM_CMD_WRITE      0x02
 #define LE_PORT_NVRAM_CMD_READ       0x03
-#elif (LE_PORT_NVRAM_BACKEND == 2)
+#elif (LE_NVRAM_BACKEND == LE_NVRAM_BACKEND_FLASH)
 #define LE_PORT_NVRAM_FLASH_BASE     0x08070000UL
 #define LE_PORT_NVRAM_SECTOR_SIZE    LE_NVRAM_BLOCK_SIZE
 #define LE_PORT_NVRAM_PAGE_SIZE      LE_NVRAM_PAGE_SIZE
 #define LE_PORT_NVRAM_SECTOR_COUNT   4UL
+static const le_flash_wl_driver_t s_template_wl_driver; /* below, with its functions */
 #endif
 
 /* ========================================================================== */
@@ -105,12 +90,12 @@ void le_port_init(void)
     /* TODO: Configure INPUT_MAP pins as Digital Inputs (with pull-up if needed) */
     /* TODO: Configure OUTPUT_MAP pins as Digital Outputs (push-pull) */
 
-#if (LE_PORT_NVRAM_BACKEND == 0)
+#if (LE_NVRAM_BACKEND == LE_NVRAM_BACKEND_RAM)
     le_nvram_init_direct();
-#elif (LE_PORT_NVRAM_BACKEND == 1)
+#elif (LE_NVRAM_BACKEND == LE_NVRAM_BACKEND_FRAM)
     /* TODO: bsp_spi_cs_init(LE_PORT_NVRAM_SPI_CS_PIN); */
     le_nvram_init_direct();
-#elif (LE_PORT_NVRAM_BACKEND == 2)
+#elif (LE_NVRAM_BACKEND == LE_NVRAM_BACKEND_FLASH)
     le_nvram_init_flash(&s_template_wl_driver);
 #endif
 }
@@ -157,6 +142,7 @@ void le_port_deenergize_outputs(void)
     for (uint8_t i = 0; i < NUM_OUTPUTS; i++)
     {
         /* TODO: MY_MCU_GPIO_WRITE(OUTPUT_MAP[i].port_id, OUTPUT_MAP[i].pin_num, false); */
+        (void)i;
     }
 
 #if LE_ENABLE_ANALOG
@@ -164,6 +150,7 @@ void le_port_deenergize_outputs(void)
     for (uint8_t ch = 0; ch < LE_MAX_ANALOG_OUT; ch++)
     {
         /* TODO: Reset physical DAC channel: bsp_dac_write(ch, 0.0f); */
+        (void)ch;
     }
 #endif
 }
@@ -260,14 +247,14 @@ static bool port_storage_read(const le_storage_sector_t* sector, uint32_t offset
 {
     if (!buf || !sector) return false;
 
-#if (LE_PORT_STORAGE_BACKEND == 0)
+#if (LE_STORAGE_BACKEND == LE_STORAGE_BACKEND_RAM)
     /* Backend 0: In-Memory RAM Mirror (Bring-up / Simulation) */
     uint32_t rel = sector->phys_addr + offset_in_sector;
     if (rel + len > sizeof(s_port_flash)) return false;
     memcpy(buf, &s_port_flash[rel], len);
     return true;
 
-#elif (LE_PORT_STORAGE_BACKEND == 1)
+#elif (LE_STORAGE_BACKEND == LE_STORAGE_BACKEND_FLASH)
     /* Backend 1: On-Chip or External NOR Flash (Memory-Mapped Read) */
     const uint8_t* flash_ptr = (const uint8_t*)(sector->phys_addr + offset_in_sector);
     memcpy(buf, flash_ptr, len);
@@ -280,13 +267,13 @@ static bool port_storage_erase_sector(const le_storage_sector_t* sector)
     if (!sector) return false;
     if (sector->erase_size == 0) return true;
 
-#if (LE_PORT_STORAGE_BACKEND == 0)
+#if (LE_STORAGE_BACKEND == LE_STORAGE_BACKEND_RAM)
     uint32_t rel = sector->phys_addr;
     if (rel + sector->size_bytes > sizeof(s_port_flash)) return false;
     memset(&s_port_flash[rel], 0xFF, sector->size_bytes);
     return true;
 
-#elif (LE_PORT_STORAGE_BACKEND == 1)
+#elif (LE_STORAGE_BACKEND == LE_STORAGE_BACKEND_FLASH)
     /* TODO: bsp_flash_erase_sector(sector->phys_addr); */
     return true;
 #endif
@@ -296,14 +283,14 @@ static bool port_storage_write_page(const le_storage_sector_t* sector, uint32_t 
 {
     if (!buf || !sector) return false;
 
-#if (LE_PORT_STORAGE_BACKEND == 0)
+#if (LE_STORAGE_BACKEND == LE_STORAGE_BACKEND_RAM)
     /* Backend 0: In-Memory RAM Mirror (Bring-up / Simulation) */
     uint32_t rel = sector->phys_addr + offset_in_sector;
     if (rel + len > sizeof(s_port_flash)) return false;
     memcpy(&s_port_flash[rel], buf, len);
     return true;
 
-#elif (LE_PORT_STORAGE_BACKEND == 1)
+#elif (LE_STORAGE_BACKEND == LE_STORAGE_BACKEND_FLASH)
     /* Backend 1: On-Chip or External NOR Flash (Page Program) */
     /* return bsp_flash_program(sector->phys_addr + offset_in_sector, buf, len); */
     (void)offset_in_sector; (void)buf; (void)len;
@@ -314,11 +301,11 @@ static bool port_storage_write_page(const le_storage_sector_t* sector, uint32_t 
 static const uint8_t* port_storage_get_xip_ptr(const le_storage_sector_t* sector, uint32_t offset_in_sector)
 {
     if (!sector) return NULL;
-#if (LE_PORT_STORAGE_BACKEND == 0)
+#if (LE_STORAGE_BACKEND == LE_STORAGE_BACKEND_RAM)
     uint32_t rel = sector->phys_addr + offset_in_sector;
     if (rel < sizeof(s_port_flash)) return &s_port_flash[rel];
     return NULL;
-#elif (LE_PORT_STORAGE_BACKEND == 1)
+#elif (LE_STORAGE_BACKEND == LE_STORAGE_BACKEND_FLASH)
     return (const uint8_t*)(sector->phys_addr + offset_in_sector);
 #endif
 }
@@ -327,7 +314,7 @@ static const uint8_t* port_storage_get_xip_ptr(const le_storage_sector_t* sector
 /* Operational NVRAM Functions (Retentive Registers, SER, Event Recorder)   */
 /* ========================================================================== */
 
-#if (LE_PORT_NVRAM_BACKEND == 2)
+#if (LE_NVRAM_BACKEND == LE_NVRAM_BACKEND_FLASH)
 static bool template_wl_erase(uint32_t sector_idx, uint32_t phys_addr)
 {
     (void)sector_idx; (void)phys_addr;
@@ -364,12 +351,12 @@ static bool port_nvram_read(uint32_t offset, uint8_t* buf, size_t len)
 {
     if (!buf || (offset + len > LE_NVRAM_TOTAL_BYTES)) return false;
 
-#if (LE_PORT_NVRAM_BACKEND == 0)
+#if (LE_NVRAM_BACKEND == LE_NVRAM_BACKEND_RAM)
     /* Backend 0: In-Memory RAM Mirror */
     memcpy(buf, &s_port_nvram[offset], len);
     return true;
 
-#elif (LE_PORT_NVRAM_BACKEND == 1)
+#elif (LE_NVRAM_BACKEND == LE_NVRAM_BACKEND_FRAM)
     /* Backend 1: External SPI NVRAM / FRAM (e.g. MB85RS64, FM25V02) */
     /* uint8_t cmd[4] = {
      *     LE_PORT_NVRAM_CMD_READ,
@@ -385,7 +372,7 @@ static bool port_nvram_read(uint32_t offset, uint8_t* buf, size_t len)
     (void)offset; (void)buf; (void)len;
     return true;
 
-#elif (LE_PORT_NVRAM_BACKEND == 2)
+#elif (LE_NVRAM_BACKEND == LE_NVRAM_BACKEND_FLASH)
     /* Backend 2: On-Chip Flash with runtime wear leveling */
     return le_nvram_read(offset, buf, len);
 #endif
@@ -395,12 +382,12 @@ static bool port_nvram_write(uint32_t offset, const uint8_t* buf, size_t len)
 {
     if (!buf || (offset + len > LE_NVRAM_TOTAL_BYTES)) return false;
 
-#if (LE_PORT_NVRAM_BACKEND == 0)
+#if (LE_NVRAM_BACKEND == LE_NVRAM_BACKEND_RAM)
     /* Backend 0: In-Memory RAM Mirror */
     memcpy(&s_port_nvram[offset], buf, len);
     return true;
 
-#elif (LE_PORT_NVRAM_BACKEND == 1)
+#elif (LE_NVRAM_BACKEND == LE_NVRAM_BACKEND_FRAM)
     /* Backend 1: External SPI NVRAM / FRAM (e.g. MB85RS64, FM25V02) */
     /* uint8_t wren = LE_PORT_NVRAM_CMD_WREN;
      * bsp_spi_select(LE_PORT_NVRAM_SPI_CS_PIN);
@@ -421,7 +408,7 @@ static bool port_nvram_write(uint32_t offset, const uint8_t* buf, size_t len)
     (void)offset; (void)buf; (void)len;
     return true;
 
-#elif (LE_PORT_NVRAM_BACKEND == 2)
+#elif (LE_NVRAM_BACKEND == LE_NVRAM_BACKEND_FLASH)
     /* Backend 2: On-Chip Flash with runtime wear leveling */
     return le_nvram_write(offset, buf, len);
 #endif
@@ -431,35 +418,35 @@ static bool port_nvram_write_page(uint32_t phys_addr, const uint8_t* buf, size_t
 {
     if (!buf) return false;
 
-#if (LE_PORT_NVRAM_BACKEND == 0)
+#if (LE_NVRAM_BACKEND == LE_NVRAM_BACKEND_RAM)
     if (phys_addr + len > sizeof(s_port_nvram)) return false;
     memcpy(&s_port_nvram[phys_addr], buf, len);
     return true;
 
-#elif (LE_PORT_NVRAM_BACKEND == 1)
+#elif (LE_NVRAM_BACKEND == LE_NVRAM_BACKEND_FRAM)
     /* Byte NVRAM / FRAM supports page or byte writes directly */
     return port_nvram_write(phys_addr, buf, len);
 
-#elif (LE_PORT_NVRAM_BACKEND == 2)
+#elif (LE_NVRAM_BACKEND == LE_NVRAM_BACKEND_FLASH)
     return template_wl_program(phys_addr, buf, len);
 #endif
 }
 
 static bool port_nvram_erase_sector(uint32_t sector_idx, uint32_t phys_addr)
 {
-#if (LE_PORT_NVRAM_BACKEND == 0)
+#if (LE_NVRAM_BACKEND == LE_NVRAM_BACKEND_RAM)
     (void)sector_idx;
     uint32_t sec_size = LE_NVRAM_BLOCK_SIZE;
     if (phys_addr + sec_size > sizeof(s_port_nvram)) return false;
     memset(&s_port_nvram[phys_addr], 0xFF, sec_size);
     return true;
 
-#elif (LE_PORT_NVRAM_BACKEND == 1)
+#elif (LE_NVRAM_BACKEND == LE_NVRAM_BACKEND_FRAM)
     /* Byte NVRAM / FRAM requires no sector erase */
     (void)sector_idx; (void)phys_addr;
     return true;
 
-#elif (LE_PORT_NVRAM_BACKEND == 2)
+#elif (LE_NVRAM_BACKEND == LE_NVRAM_BACKEND_FLASH)
     return template_wl_erase(sector_idx, phys_addr);
 #endif
 }

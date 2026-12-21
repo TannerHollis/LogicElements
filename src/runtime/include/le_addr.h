@@ -45,9 +45,7 @@ extern "C" {
 #define LE_REGION_INT_REG_EXT   0x7000
 #define LE_REGION_FLOAT         0x8000
 #define LE_REGION_FLOAT_EXT     0x9000
-#if LE_ENABLE_COMPLEX
 #define LE_REGION_CMPLX         0xA000
-#endif
 #define LE_REGION_CONST         0xC000
 
 /* Predefined Constants */
@@ -56,9 +54,7 @@ extern "C" {
 #define LE_CONST_ZERO_F         0xC002
 #define LE_CONST_ONE_F          0xC003
 #define LE_CONST_60_F           0xC004  /* 60 Hz default for PHASOR_1P freq_hz input */
-#if LE_ENABLE_COMPLEX
 #define LE_CONST_ZERO_C         0xC005  /* Complex zero (0+0j) */
-#endif
 #define LE_ADDR_UNUSED          0xFFFF
 
 /* Helper Macros for Address Construction */
@@ -69,10 +65,8 @@ extern "C" {
 #define LE_ADDR_MAKE_BOOL_REG(idx)   ((uint16_t)(LE_REGION_BOOL_REG | ((idx) & 0x1FFF)))
 #define LE_ADDR_MAKE_INT_REG(idx)    ((uint16_t)(LE_REGION_INT_REG | ((idx) & 0x1FFF)))
 #define LE_ADDR_MAKE_FLOAT(idx)      ((uint16_t)(LE_REGION_FLOAT | ((idx) & 0x1FFF)))
-#if LE_ENABLE_COMPLEX
 #define LE_ADDR_MAKE_CMPLX(idx)      ((uint16_t)(LE_REGION_CMPLX | ((idx) & LE_ADDR_INDEX_MASK)))
 #define LE_ADDR_MAKE_CMPLX_PAIR(idx) ((uint16_t)(LE_REGION_CMPLX | (((idx) & 0x0FFE))))  /* even index */
-#endif
 
 /* Type Test Macros */
 #define LE_ADDR_IS_DIN(addr)         (((addr) & 0xF000U) == LE_REGION_DIN)
@@ -82,9 +76,7 @@ extern "C" {
 #define LE_ADDR_IS_BOOL(addr)        (((addr) & 0xE000U) == LE_REGION_BOOL_REG)
 #define LE_ADDR_IS_INT(addr)         (((addr) & 0xE000U) == LE_REGION_INT_REG)
 #define LE_ADDR_IS_FLOAT(addr)       (((addr) & 0xE000U) == LE_REGION_FLOAT)
-#if LE_ENABLE_COMPLEX
 #define LE_ADDR_IS_CMPLX(addr)       (((addr) & 0xF000U) == LE_REGION_CMPLX)
-#endif
 #define LE_ADDR_IS_CONST(addr)       (((addr) & 0xF000U) == LE_REGION_CONST)
 
 /* Architectural 16-bit Address Region Limits */

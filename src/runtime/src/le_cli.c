@@ -322,7 +322,11 @@ static void cmd_set(le_cli_t* cli, const char* args)
     /* A name and a number, such as %IN3 or %IN[3], or a number such as 0x1003 */
     static const struct { const char* name; uint16_t region; } REGIONS[] = {
         {"IN", LE_REGION_DIN}, {"OUT", LE_REGION_DOUT}, {"AIN", LE_REGION_AIN}, {"AOUT", LE_REGION_AOUT},
-        {"B", LE_REGION_BOOL_REG}, {"N", LE_REGION_INT_REG}, {"F", LE_REGION_FLOAT}, {"C", LE_REGION_CMPLX}};
+        {"B", LE_REGION_BOOL_REG}, {"N", LE_REGION_INT_REG}, {"F", LE_REGION_FLOAT},
+#if LE_ENABLE_COMPLEX
+        {"C", LE_REGION_CMPLX},
+#endif
+    };
     const char* text = addr_str + (addr_str[0] == '%' ? 1 : 0);
     char name[8] = {0};
     size_t length = 0;

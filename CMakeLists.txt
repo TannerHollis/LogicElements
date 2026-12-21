@@ -1,5 +1,13 @@
 cmake_minimum_required(VERSION 3.15)
-project(LogicElements VERSION 13.0.0 LANGUAGES C CXX)
+project(LogicElements VERSION 13.0.0 LANGUAGES C)
+
+# The compiler, the command-line tools, the simulator, and the tests run on a computer.
+# Firmware builds don't need them, and mostly can't build them.
+set(LE_ON_COMPUTER ON)
+if(CMAKE_CROSSCOMPILING)
+    set(LE_ON_COMPUTER OFF)
+endif()
+option(LE_BUILD_HOST_TOOLS "Build the compiler, the tools, the simulator, and the tests" ${LE_ON_COMPUTER})
 
 set(CMAKE_C_STANDARD 99)
 set(CMAKE_C_STANDARD_REQUIRED ON)
@@ -7,15 +15,15 @@ set(CMAKE_C_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-# Include directories
-include_directories(
-    ${CMAKE_CURRENT_SOURCE_DIR}/src/runtime/include
-    ${CMAKE_CURRENT_SOURCE_DIR}/src/hal
-    ${CMAKE_CURRENT_SOURCE_DIR}/src/compiler/include
-)
-
-# Core Runtime Library (Zero-heap ANSI C PLC engine)
-set(LOGIC_ELEMENTS_SOURCES
+# ==============================================================================
+# Runtime for firmware
+# ==============================================================================
+# This target has no library of its own: its files become part of your firmware target,
+# and are compiled with that target's processor options and its le_board_config.h.
+#
+#     add_subdirectory(LogicElements)
+#     target_link_libraries(my_firmware PRIVATE le_runtime)
+set(LE_RUNTIME_SOURCES
     src/runtime/src/le_rt.c
     src/runtime/src/le_process_image.c
     src/runtime/src/le_opcodes.c
@@ -30,10 +38,37 @@ set(LOGIC_ELEMENTS_SOURCES
     src/runtime/src/le_crypto.c
     src/runtime/src/le_config.c
     src/runtime/src/le_ringbuf.c
-    src/hal/le_hal_sim.c
+)
+list(TRANSFORM LE_RUNTIME_SOURCES PREPEND "${CMAKE_CURRENT_SOURCE_DIR}/")
+
+add_library(le_runtime INTERFACE)
+target_sources(le_runtime INTERFACE ${LE_RUNTIME_SOURCES})
+target_include_directories(le_runtime INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/src/runtime/include)
+if(NOT MSVC)
+    target_link_libraries(le_runtime INTERFACE m)
+endif()
+
+if(NOT LE_BUILD_HOST_TOOLS)
+    return()
+endif()
+
+# ==============================================================================
+# Runtime with the simulated board, for a computer
+# ==============================================================================
+enable_language(CXX)
+
+include_directories(
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/runtime/include
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/hal
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/compiler/include
 )
 
+set(LOGIC_ELEMENTS_SOURCES ${LE_RUNTIME_SOURCES} src/hal/le_hal_sim.c)
+
 add_library(LogicElements STATIC ${LOGIC_ELEMENTS_SOURCES})
+target_include_directories(LogicElements PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src/runtime/include)
+# It becomes part of the shared library of the compiler
+set_target_properties(LogicElements PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 if(UNIX AND NOT APPLE)
     target_link_libraries(LogicElements PRIVATE m)
@@ -244,3 +279,19 @@ foreach(LE_LOW_RAM_MODE SINGLE_CACHE ZERO_RAM)
     endif()
     add_test(NAME StorageCommit_${LE_LOW_RAM_MODE} COMMAND test_storage_commit_${LE_LOW_RAM_NAME})
 endforeach()
+
+# The storage of the port in ports/template, with its own settings. The Microsoft compiler has no weak
+# symbols, so there a port can't replace the tables of the runtime.
+if(NOT MSVC)
+    set(LE_PORT_TEST_DIR ${CMAKE_CURRENT_BINARY_DIR}/port_storage)
+    file(MAKE_DIRECTORY ${LE_PORT_TEST_DIR})
+    add_custom_command(OUTPUT ${LE_PORT_TEST_DIR}/program.h
+        COMMAND le compile ${CMAKE_CURRENT_SOURCE_DIR}/docs/guide/examples/pump.json
+                -o ${LE_PORT_TEST_DIR}/pump.lebin -c ${LE_PORT_TEST_DIR}/program.h
+        DEPENDS le ${CMAKE_CURRENT_SOURCE_DIR}/docs/guide/examples/pump.json)
+    add_executable(test_port_storage tests/test_port_storage.c ${LE_PORT_TEST_DIR}/program.h
+        ports/template/le_port.c ports/template/le_board_config.c)
+    target_include_directories(test_port_storage PRIVATE ports/template ${LE_PORT_TEST_DIR})
+    target_link_libraries(test_port_storage PRIVATE le_runtime)
+    add_test(NAME PortStorage COMMAND test_port_storage)
+endif()

@@ -8,7 +8,10 @@
  */
 
 #include "le_crypto.h"
+#include "le_config.h"
 #include <string.h>
+
+#if LE_ENABLE_CRYPTO
 
 /* ========================================================================== */
 /* SHA-512 Implementation (RFC 6234)                                          */
@@ -593,3 +596,35 @@ le_status_t le_crypto_ed25519_verify(const uint8_t sig[LE_CRYPTO_SIGNATURE_BYTES
 
     return (vn(rcheck, sig, 32) == 0) ? LE_OK : LE_ERR_SIGNATURE_INVALID;
 }
+
+#else /* !LE_ENABLE_CRYPTO */
+
+/* Without the arithmetic, no signature is valid. A board that asks for one refuses every program. */
+
+le_status_t le_crypto_ed25519_keypair_from_seed(uint8_t out_pk[LE_CRYPTO_PUBLIC_KEY_BYTES],
+                                                uint8_t out_sk[LE_CRYPTO_SECRET_KEY_BYTES],
+                                                const uint8_t seed[LE_CRYPTO_SEED_BYTES])
+{
+    (void)out_pk; (void)out_sk; (void)seed;
+    return LE_ERR_SIGNATURE_INVALID;
+}
+
+le_status_t le_crypto_ed25519_sign(uint8_t out_sig[LE_CRYPTO_SIGNATURE_BYTES],
+                                   const uint8_t* msg,
+                                   size_t msg_len,
+                                   const uint8_t sk[LE_CRYPTO_SECRET_KEY_BYTES])
+{
+    (void)out_sig; (void)msg; (void)msg_len; (void)sk;
+    return LE_ERR_SIGNATURE_INVALID;
+}
+
+le_status_t le_crypto_ed25519_verify(const uint8_t sig[LE_CRYPTO_SIGNATURE_BYTES],
+                                     const uint8_t* msg,
+                                     size_t msg_len,
+                                     const uint8_t pk[LE_CRYPTO_PUBLIC_KEY_BYTES])
+{
+    (void)sig; (void)msg; (void)msg_len; (void)pk;
+    return LE_ERR_SIGNATURE_INVALID;
+}
+
+#endif /* LE_ENABLE_CRYPTO */
