@@ -497,7 +497,7 @@ LogicElements manages three kinds of non-volatile operational data using **circu
 1. **Retentive Process Image Registers** (`%B`, `%N`, `%F`, `%C`):
    Setpoints, counters, totals, and calibration factors. Retentive registers are isolated per configuration slot so switching between Slot 0 and Slot 1 never overwrites or corrupts another program's setpoints.
 2. **Sequence of Events Recorder (SER Log)**:
-   Circular FIFO logging physical breaker trips and contact transitions with microsecond timestamps.
+   Circular FIFO logging physical breaker trips and contact transitions with microsecond timestamps. The list that a circuit configures stays in RAM for now; only firmware that calls `le_ser_init` itself keeps it here.
 3. **Event Recorder (Oscillography)**:
    Waveform fault capture buffers saving analog pre-fault and post-fault samples. Records that a circuit configures stay in RAM for now; only firmware that calls `le_event_rec_init` itself keeps them here.
 

@@ -19,6 +19,9 @@ include("${PICO_SDK_PATH}/external/pico_sdk_import.cmake")
 
 project(logic_elements_pico C CXX ASM)
 pico_sdk_init()
+if(NOT TARGET pico_stdio_usb)
+    message(FATAL_ERROR "The Pico SDK has no USB driver. Run this in its folder: git submodule update --init lib/tinyusb")
+endif()
 
 set(LOGIC_ELEMENTS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../.." CACHE PATH "Folder of LogicElements")
 add_subdirectory(${LOGIC_ELEMENTS_DIR} LogicElements)

@@ -366,6 +366,32 @@ An `EVENT_REC_TRIG` element also sets a trigger. Connect the signal to its input
 
 Records are kept in RAM only. They are lost when the board loses power, loads or swaps a program, or resets it. [Reading an event record](COMMUNICATIONS_BOARD_PROFILES.md#reading-an-event-record) describes how to download them.
 
+## Sequence of events
+
+The optional `ser` section makes the board list the changes of digital signals, each with the time of its scan. Protection relays call this a sequence of events recorder (SER).
+
+```json
+"ser": {
+  "capacity": 64,
+  "channels": [
+    "TRIP",
+    { "address": "CB1.closed", "trigger": "rising" }
+  ]
+}
+```
+
+| Property | Default | Meaning |
+| :--- | :--- | :--- |
+| `enabled` | `true` | `false` leaves the list out of the program |
+| `capacity` | 64 | Changes to keep. When the list is full, the newest change replaces the oldest one. |
+| `channels` | | Signals to watch, up to 64. Each one is a name, or an object with `address` and `trigger`. |
+| `address` | | Name of the signal, as in [Naming a signal](#event-recorder) |
+| `trigger` | `both` | Which changes count: `rising`, `falling`, or `both` |
+
+The board compares the signals at the end of each scan, so it sees every change that lasts at least one scan. The first scan after a load or a reset only learns their states. Changes in the same scan have the same time, and the order of `channels`. A signal that isn't connected yet, or never changes, is a warning.
+
+A watched signal keeps a register of its own, as with the event recorder. The list takes `capacity` × 16 + 8 bytes of the workspace. It is kept in RAM only, and is lost at the same moments as a record. [Reading the sequence of events](COMMUNICATIONS_BOARD_PROFILES.md#reading-the-sequence-of-events) describes how to download it.
+
 ## Variables in element properties
 
 Circuit schematics may declare a top-level `variables` object and reference
@@ -880,6 +906,24 @@ Each level record is followed directly by its `channel_count` process image addr
 | `0x0A` | `channel_count` | `uint16_t` | Number of channel addresses (up to 16). |
 
 The loader puts the samples at the end of the RAM workspace, and returns `LE_ERR_CAPACITY` if they don't fit next to the program.
+
+### Sequence of events descriptor (`SERC` Chunk Payload)
+
+Circuits with a [sequence of events](#sequence-of-events) carry its settings in a `'SERC'` chunk. Older firmware skips the chunk and runs the program without the list.
+
+| Offset | Field | Type | Description |
+| :--- | :--- | :--- | :--- |
+| `0x00` | `version` | `uint8_t` | Layout version (`1`). |
+| `0x01` | `channel_count` | `uint8_t` | Number of signals (1 to 64). |
+| `0x02` | `capacity` | `uint16_t` | Changes to keep. |
+
+A record of 4 bytes follows for each signal, in the order of the circuit:
+
+| Offset | Field | Type | Description |
+| :--- | :--- | :--- | :--- |
+| `0x00` | `address` | `uint16_t` | Process image address of the signal. |
+| `0x02` | `trigger_mode` | `uint8_t` | `1` rising, `2` falling, `3` both. |
+| `0x03` | `reserved` | `uint8_t` | Reserved (`0`). |
 
 ### Safe values of outputs (`SAFE` Chunk Payload)
 

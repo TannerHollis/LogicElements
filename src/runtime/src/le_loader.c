@@ -160,6 +160,10 @@ le_status_t le_loader_parse_chunks(const uint8_t* buffer, size_t size, le_chunke
                 out_view->evrc = payload;
                 out_view->evrc_len = chk->length;
                 break;
+            case LE_CHUNK_TAG_SERC:
+                out_view->serc = payload;
+                out_view->serc_len = chk->length;
+                break;
             case LE_CHUNK_TAG_SAFE:
                 out_view->safe = payload;
                 out_view->safe_len = chk->length;
@@ -243,14 +247,23 @@ le_status_t le_loader_validate_signed(const uint8_t* buffer, size_t size,
         }
 
 #if LE_ENABLE_EVENT_REC
+        uint64_t record_bytes = 0;
         if (view.evrc) {
             le_event_rec_cfg_t rec_cfg;
             le_status_t rec_status = le_event_rec_parse_chunk(view.evrc, view.evrc_len, &rec_cfg);
             if (rec_status != LE_OK) return rec_status;
+            record_bytes = le_event_rec_pool_bytes(&rec_cfg);
+        }
+        if (view.serc) {
+            const le_ser_channel_t* channels;
+            uint16_t channel_count, capacity;
+            le_status_t ser_status = le_ser_parse_chunk(view.serc, view.serc_len, &channels, &channel_count, &capacity);
+            if (ser_status != LE_OK) return ser_status;
+            record_bytes += le_ser_pool_bytes(capacity);
+        }
+        if (record_bytes > 0) {
             uint32_t used = (uint32_t)le_process_image_regs_len(header) + (uint32_t)header->state_img_len;
-            if (used + le_event_rec_pool_bytes(&rec_cfg) > (uint32_t)LE_RAM_WORKSPACE_BYTES) {
-                return LE_ERR_CAPACITY;
-            }
+            if (used + record_bytes > (uint32_t)LE_RAM_WORKSPACE_BYTES) return LE_ERR_CAPACITY;
         }
 #endif
 
@@ -295,6 +308,7 @@ le_status_t le_loader_load_signed(le_vm_t* vm, const uint8_t* buffer, size_t siz
 
 #if LE_ENABLE_EVENT_REC
     le_event_rec_clear(&vm->event_rec); /* the new program reuses the memory of its samples */
+    le_ser_stop(&vm->ser);
 #endif
 
     status = le_vm_load_program(vm, view.inst, header->instruction_count);
@@ -326,17 +340,29 @@ le_status_t le_loader_load_signed(le_vm_t* vm, const uint8_t* buffer, size_t siz
 
     uint32_t record_bytes = 0;
 #if LE_ENABLE_EVENT_REC
+    /* Records go at the end of the workspace, behind the element state */
+    if (view.serc) {
+        const le_ser_channel_t* channels;
+        uint16_t channel_count, capacity;
+        status = le_ser_parse_chunk(view.serc, view.serc_len, &channels, &channel_count, &capacity);
+        if (status != LE_OK) return status;
+        record_bytes = le_ser_pool_bytes(capacity);
+        if (record_bytes > LE_RAM_WORKSPACE_BYTES - regs_len) return LE_ERR_CAPACITY;
+        uint8_t* pool = (uint8_t*)vm->ram_workspace + LE_RAM_WORKSPACE_BYTES - record_bytes;
+        pool += (8u - ((uintptr_t)pool & 7u)) & 7u; /* the times are 64-bit numbers */
+        le_ser_setup(&vm->ser, channels, channel_count, (le_ser_event_t*)(void*)pool, capacity);
+    }
     if (view.evrc) {
-        /* Records go at the end of the workspace, behind the element state */
         le_event_rec_cfg_t rec_cfg;
         status = le_event_rec_parse_chunk(view.evrc, view.evrc_len, &rec_cfg);
         if (status != LE_OK) return status;
-        record_bytes = le_event_rec_pool_bytes(&rec_cfg);
-        if (record_bytes > LE_RAM_WORKSPACE_BYTES - regs_len) return LE_ERR_CAPACITY;
+        uint32_t sample_bytes = le_event_rec_pool_bytes(&rec_cfg);
+        if (sample_bytes > LE_RAM_WORKSPACE_BYTES - regs_len - record_bytes) return LE_ERR_CAPACITY;
+        record_bytes += sample_bytes;
         uint32_t last_record_id = vm->event_rec.last_record_id;
         le_event_rec_init(&vm->event_rec, &rec_cfg,
                           (uint8_t*)vm->ram_workspace + LE_RAM_WORKSPACE_BYTES - record_bytes,
-                          record_bytes, LE_EVENT_REC_NO_NVRAM);
+                          sample_bytes, LE_EVENT_REC_NO_NVRAM);
         vm->event_rec.last_record_id = last_record_id;
     }
 #endif

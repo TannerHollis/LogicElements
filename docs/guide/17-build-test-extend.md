@@ -29,7 +29,7 @@ With Visual Studio, the results are in `build/Release`. The following table list
 | `le` | The command-line tool with all its [subcommands](B-commands.md) |
 | `le_compile` | The same compiler as a small separate tool |
 | `le_sim` | A minimal simulator |
-| `test_c_runtime`, `test_compiler`, `test_host_comms`, `test_event_recorder`, `test_safe_outputs`, `test_element_assembly`, `test_storage_commit_single_cache`, `test_storage_commit_zero_ram`, `test_port_storage`, `test_pico_port` | The tests |
+| `test_c_runtime`, `test_compiler`, `test_host_comms`, `test_event_recorder`, `test_ser`, `test_safe_outputs`, `test_element_assembly`, `test_storage_commit_single_cache`, `test_storage_commit_zero_ram`, `test_port_storage`, `test_pico_port` | The tests |
 
 For firmware, link `le_runtime`, as [Build the firmware](13-port-a-board.md#build) shows. Without CMake, add the files in `src/runtime/src`, the folder `src/runtime/include`, and your [port](13-port-a-board.md) to the project of your board.
 
@@ -43,7 +43,7 @@ After the build, run all tests with the following command:
 ctest --test-dir build -C Release --output-on-failure
 ```
 
-The ten suites cover the following:
+The eleven suites cover the following:
 
 | Suite | Checks | What it covers |
 | --- | ---: | --- |
@@ -51,6 +51,7 @@ The ten suites cover the following:
 | `CompilerTests` | 126 | Compiling circuits, the optimizer, HDL blocks, and error messages |
 | `HostCommsTests` | 5 | Packets on the side of the computer |
 | `EventRecorderTests` | 2424 | Recording signals, from the circuit to the rows that the computer reads |
+| `SequenceOfEventsTests` | 383 | Listing changes, from the circuit to the entries that the computer reads, also while scans run on another thread |
 | `SafeOutputsTests` | 82 | The safe values of outputs, after a stop, a failed scan, a load, and a swap |
 | `ElementAssemblyTests` | 83 | One circuit for each element, and the instruction that it has to give |
 | `StorageCommit_SINGLE_CACHE`, `StorageCommit_ZERO_RAM` | 15 each | Broken uploads on boards that keep their slots in flash only: the slot keeps its program |

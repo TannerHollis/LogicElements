@@ -79,6 +79,22 @@ extern "C" {
  *  Without data, the offset is at the end of the record. */
 #define LE_CMD_EVENT_DATA       0xD1
 
+/** @brief Query the list of changes (SER). No payload. */
+#define LE_CMD_GET_SER_STATUS   0x58
+/** @brief Read the changes after a number. Payload: [after_id: u32]. */
+#define LE_CMD_READ_SER         0x59
+/** @brief Read which signals the list watches. Payload: [first: u8], the index of the first one. */
+#define LE_CMD_GET_SER_CHANNELS 0x5A
+/** @brief Drop the changes up to a number. Payload: [through_id: u32]. */
+#define LE_CMD_CLEAR_SER        0x5B
+/** @brief Response to LE_CMD_GET_SER_STATUS: @ref le_ser_status_t. */
+#define LE_CMD_SER_STATUS       0xD8
+/** @brief Response to LE_CMD_READ_SER: [after_id: u32] and up to 7 @ref le_ser_event_t.
+ *  Without changes, there are no newer ones. */
+#define LE_CMD_SER_DATA         0xD9
+/** @brief Response to LE_CMD_GET_SER_CHANNELS: [first: u8] and up to 31 @ref le_ser_channel_t. */
+#define LE_CMD_SER_CHANNELS     0xDA
+
 /** @brief Level index that stands for every level in LE_CMD_ARM_EVENT. */
 #define LE_EVENT_ALL_LEVELS     0xFF
 /** @brief Bytes in front of the data in LE_CMD_EVENT_DATA, and the size of LE_CMD_READ_EVENT. */
@@ -108,6 +124,8 @@ extern "C" {
 #define LE_CAP_EVENT_REC        (1U << 8)
 /** @brief Indicates that outputs take the safe values of the program when it stops. Other firmware ignores them. */
 #define LE_CAP_SAFE_OUTPUTS     (1U << 9)
+/** @brief Indicates that the board lists the changes of signals and answers the LE_CMD_*_SER* commands. */
+#define LE_CAP_SER              (1U << 10)
 
 #pragma pack(push, 1)
 /**

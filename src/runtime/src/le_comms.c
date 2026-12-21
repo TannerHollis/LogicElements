@@ -144,6 +144,7 @@ static void handle_packet(le_comms_t* comms)
 #endif
 #if LE_ENABLE_EVENT_REC
             flags |= LE_CAP_EVENT_REC;
+            flags |= LE_CAP_SER;
 #endif
             caps.feature_flags = flags;
 
@@ -405,6 +406,64 @@ static void handle_packet(le_comms_t* comms)
                 }
             }
             uint8_t result[1] = {ok ? p[0] : 0x01};
+            send_packet(ok ? LE_CMD_ACK : LE_CMD_NACK, seq, result, 1);
+            break;
+        }
+
+        case LE_CMD_GET_SER_STATUS: {
+            le_ser_status_t status;
+            le_ser_get_status(comms->vm ? &comms->vm->ser : NULL, &status);
+            if (comms->vm) {
+                status.scan_period_us = comms->vm->scan_period_us;
+                status.board_time_us = le_event_rec_now(&comms->vm->event_rec);
+            }
+            send_packet(LE_CMD_SER_STATUS, seq, (const uint8_t*)&status, sizeof(status));
+            break;
+        }
+
+        case LE_CMD_READ_SER: {
+            if (len < 4 || !comms->vm) {
+                uint8_t nack[1] = {0x01};
+                send_packet(LE_CMD_NACK, seq, nack, 1);
+                break;
+            }
+            le_ser_event_t events[(LE_COMMS_MAX_PAYLOAD - 4) / sizeof(le_ser_event_t)];
+            uint8_t reply[4 + sizeof(events)];
+            uint32_t after_id;
+            memcpy(&after_id, p, 4);
+            size_t bytes = le_ser_read(&comms->vm->ser, after_id, events,
+                                       (uint16_t)(sizeof(events) / sizeof(events[0]))) * sizeof(events[0]);
+            memcpy(reply, p, 4); /* the request again, so the host can match the two */
+            memcpy(reply + 4, events, bytes);
+            send_packet(LE_CMD_SER_DATA, seq, reply, (uint16_t)(4u + bytes));
+            break;
+        }
+
+        case LE_CMD_GET_SER_CHANNELS: {
+            const le_ser_t* ser = comms->vm ? &comms->vm->ser : NULL;
+            if (len < 1 || !ser || p[0] >= ser->channel_count) {
+                uint8_t nack[1] = {0x01};
+                send_packet(LE_CMD_NACK, seq, nack, 1);
+                break;
+            }
+            uint8_t reply[LE_COMMS_MAX_PAYLOAD];
+            size_t bytes = ((size_t)ser->channel_count - p[0]) * sizeof(le_ser_channel_t);
+            size_t room = (sizeof(reply) - 1) / sizeof(le_ser_channel_t) * sizeof(le_ser_channel_t);
+            if (bytes > room) bytes = room;
+            reply[0] = p[0];
+            memcpy(reply + 1, ser->channels + p[0], bytes);
+            send_packet(LE_CMD_SER_CHANNELS, seq, reply, (uint16_t)(1u + bytes));
+            break;
+        }
+
+        case LE_CMD_CLEAR_SER: {
+            bool ok = (len >= 4 && comms->vm);
+            if (ok) {
+                uint32_t through_id;
+                memcpy(&through_id, p, 4);
+                le_ser_clear(&comms->vm->ser, through_id);
+            }
+            uint8_t result[1] = {ok ? 0x00 : 0x01};
             send_packet(ok ? LE_CMD_ACK : LE_CMD_NACK, seq, result, 1);
             break;
         }

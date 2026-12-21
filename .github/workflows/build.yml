@@ -67,6 +67,7 @@ jobs:
       - name: Raspberry Pi Pico
         run: |
           git clone --depth 1 --branch "$PICO_SDK" https://github.com/raspberrypi/pico-sdk "$RUNNER_TEMP/pico-sdk"
+          git -C "$RUNNER_TEMP/pico-sdk" submodule update --init --depth 1 lib/tinyusb
           export PICO_SDK_PATH="$RUNNER_TEMP/pico-sdk"
           cmake -S ports/rp2040 -B build/pico -G Ninja
           cmake --build build/pico

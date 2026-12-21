@@ -116,7 +116,7 @@ The firmware has its limits from `le_board_config.h`, and the compiler from the 
 | Size of a slot | `LE_SLOT_SIZE_BYTES` | `slot_size_bytes` | 2048 |
 | Speed | `LE_NS_PER_ABSTRACT_CYCLE` | `ns_per_abstract_cycle` | 600 |
 | Protection elements | `LE_ENABLE_PROTECTION` | `features.protection` | On |
-| [Records of signals](15-communicate.md#records) | `LE_ENABLE_EVENT_REC` | `features.event_recorder` | On |
+| [Records](15-communicate.md#records) and [changes](15-communicate.md#changes) of signals | `LE_ENABLE_EVENT_REC` | `features.event_recorder` | On |
 
 To avoid writing the profile by hand, read it from the running board:
 
@@ -150,7 +150,7 @@ There are ports for two families of microcontrollers. Treat them as a starting p
 | `ports/rp2040` | Raspberry Pi Pico | Firmware that you can copy to the board, with uploads over USB. It needs the Pico SDK. |
 | `ports/stm32` | STM32F401RE (Nucleo) | The files for a project from STM32CubeMX, which makes the startup code |
 
-To build the firmware for the Pico, set `PICO_SDK_PATH` to the folder of the SDK, and run the following commands:
+To build the firmware for the Pico, set `PICO_SDK_PATH` to the folder of the SDK, and run the following commands. If you cloned the SDK with Git, run `git submodule update --init lib/tinyusb` in its folder first, which gets the USB driver.
 
 ```powershell
 build/Release/le.exe compile docs/guide/examples/pump.json `

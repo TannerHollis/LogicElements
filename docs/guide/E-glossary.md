@@ -58,6 +58,7 @@ The numbers come from a standard list of protection functions. The following one
 | RMS | Root mean square, the effective value of an alternating signal | [11](11-timers-and-control.md#filters) |
 | Scan | One pass over all instructions | [8](08-scan-cycle.md#scan) |
 | Select | Load the program in a slot from its start | [14](14-storage-and-swaps.md#swap) |
+| Sequence of events (SER) | List of the changes of Boolean signals, each with its time | [15](15-communicate.md#changes) |
 | Set | Give a signal a value once from outside | [8](08-scan-cycle.md#set) |
 | Slot | Place for one program in storage | [14](14-storage-and-swaps.md#slots) |
 | State image | Starting state of all timers, filters, and relays, with their settings | [6](06-compiler.md#settings) |

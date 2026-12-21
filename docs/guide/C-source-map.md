@@ -34,15 +34,15 @@ The following table counts all lines, with comments and blank lines. Documents a
 
 | Folder | What it is | Files | Lines |
 | --- | --- | ---: | ---: |
-| `src/runtime` | The runtime, in C | 43 | 16,259 |
-| `src/compiler` | The compiler, in C++ | 26 | 13,899 |
-| `src/cli` | The command-line tool | 15 | 2,466 |
+| `src/runtime` | The runtime, in C | 43 | 16,507 |
+| `src/compiler` | The compiler, in C++ | 26 | 14,025 |
+| `src/cli` | The command-line tool | 15 | 2,580 |
 | `src/hal`, `tools/sim` | The simulated board, and a small simulator | 2 | 560 |
 | `tools/compiler`, `tools/regen`, `tools/firmware` | The Python interface, and helpers | 6 | 1,153 |
-| `ports` | Ports, and board profiles | 19 | 2,069 |
+| `ports` | Ports, and board profiles | 19 | 2,072 |
 | `examples` | An example with custom nodes | 5 | 494 |
-| `tests` | Tests and their circuits | 103 | 14,969 |
-| **All** | | **219** | **51,869** |
+| `tests` | Tests and their circuits | 105 | 15,362 |
+| **All** | | **221** | **52,753** |
 
 <a id="runtime"></a>
 
@@ -53,18 +53,18 @@ The following headers are in `src/runtime/include`.
 | File | Lines | What it holds |
 | --- | ---: | --- |
 | `le_addr.h` | 96 | Regions and addresses of signals |
-| `le_binary.h` | 298 | Layout of the program file: headers, chunks, aliases |
+| `le_binary.h` | 313 | Layout of the program file: headers, chunks, aliases |
 | `le_blocks.def` | 43 | The list of all kinds of state, such as timers and filters |
 | `le_board_prop.h` | 139 | Reads board properties from a program |
 | `le_cli.h` | 84 | Interface of the terminal |
-| `le_comms.h` | 229 | Codes and interface of the packet protocol |
+| `le_comms.h` | 247 | Codes and interface of the packet protocol |
 | `le_complex.h` | 162 | Complex numbers |
 | `le_config.h` | 415 | All settings with their defaults |
 | `le_crypto.h` | 84 | Ed25519 signatures |
 | `le_custom_node.h` | 248 | How firmware describes custom nodes |
 | `le_elements.h` | 416 | The state structures of all elements |
 | `le_endian.h` | 100 | Numbers with the low byte first, on any processor |
-| `le_event_rec.h` | 275 | Interface of the event recorder |
+| `le_event_rec.h` | 278 | Interface of the event recorder |
 | `le_hal.h` | 125 | The table of functions that a port fills in |
 | `le_loader.h` | 258 | Interface of the loader |
 | `le_math.h` | 277 | Fast sine and other mathematical helpers |
@@ -74,32 +74,32 @@ The following headers are in `src/runtime/include`.
 | `le_process_image.h` | 671 | Access to signals |
 | `le_ringbuf.h` | 169 | A ring buffer for received bytes |
 | `le_rt.h` | 115 | The workspace, and the time between two scans |
-| `le_ser.h` | 152 | Numbers to bytes and back |
+| `le_ser.h` | 193 | Interface of the list of changes |
 | `le_storage.h` | 254 | Interface of the program slots |
 | `le_types.h` | 95 | Basic types, and the status codes |
-| `le_vm.h` | 436 | The virtual machine and its functions |
+| `le_vm.h` | 438 | The virtual machine and its functions |
 
 The following files are in `src/runtime/src`.
 
 | File | Lines | What it holds |
 | --- | ---: | --- |
 | `le_cli.c` | 718 | Commands of the terminal |
-| `le_comms.c` | 542 | Receives packets, and answers them |
+| `le_comms.c` | 601 | Receives packets, and answers them |
 | `le_config.c` | 606 | Limits of the board as JSON, and the custom nodes of the simulator |
 | `le_crypto.c` | 630 | Checks and makes signatures |
 | `le_eval_block.h` | 192 | Runs block calls, such as multiplexers |
 | `le_eval_dsp.h` | 406 | Runs filters |
 | `le_eval_relay.h` | 775 | Runs phasors, relays, and bus transfers |
-| `le_event_rec.c` | 457 | Records signals around a trigger |
-| `le_loader.c` | 1,284 | Checks a program, and loads it |
+| `le_event_rec.c` | 462 | Records signals around a trigger |
+| `le_loader.c` | 1,310 | Checks a program, and loads it |
 | `le_nvram.c` | 936 | Retained values, with a journal for flash |
 | `le_opcodes.c` | 1,400 | Runs the instructions of one scan |
 | `le_process_image.c` | 648 | Cuts the workspace into regions |
 | `le_ringbuf.c` | 157 | The ring buffer |
 | `le_rt.c` | 110 | The shared workspace for states |
-| `le_ser.c` | 161 | Numbers to bytes and back |
+| `le_ser.c` | 237 | Lists the changes of signals |
 | `le_storage.c` | 627 | Slots, uploads, selecting, and swapping |
-| `le_vm.c` | 608 | Scans, rates, aliases, and pulses |
+| `le_vm.c` | 611 | Scans, rates, aliases, and pulses |
 
 <a id="compiler"></a>
 
@@ -116,14 +116,14 @@ The following files are in `src/compiler/src`.
 | `le_code_block.cpp` | 1,622 | Turns an HDL block into elements |
 | `le_code_block.h` | 121 | Interface of the HDL compiler |
 | `le_compiler_c_api.cpp` | 228 | The C interface |
-| `le_compiler_core.cpp` | 4,303 | Most steps: variables, order, places, instructions, states, checks, and chunks |
-| `le_compiler_core.h` | 367 | Interface of the compiler core |
-| `le_disasm_core.cpp` | 875 | Makes the listing |
+| `le_compiler_core.cpp` | 4,315 | Most steps: variables, order, places, instructions, states, checks, and chunks |
+| `le_compiler_core.h` | 368 | Interface of the compiler core |
+| `le_disasm_core.cpp` | 889 | Makes the listing |
 | `le_disasm_core.h` | 89 | Interface of the disassembler |
 | `le_element_registry.cpp` | 259 | The table of all element types |
 | `le_element_registry.h` | 140 | What the table says about each type |
-| `le_event_recorder.cpp` | 434 | Finds the signals to record, and writes the settings into the program |
-| `le_event_recorder.h` | 97 | Interface of it |
+| `le_event_recorder.cpp` | 515 | Finds the signals to record, and writes the settings into the program |
+| `le_event_recorder.h` | 115 | Interface of it |
 | `le_formula.cpp` | 183 | Works out formulas |
 | `le_formula.h` | 33 | Interface of the formulas |
 | `le_json.h` | 656 | Reads and writes JSON |
