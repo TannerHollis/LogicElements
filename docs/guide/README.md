@@ -2,7 +2,7 @@
 
 This folder holds the guide to how LogicElements works. Read it as Markdown, starting with
 [About this guide](01-about-this-guide.md), or download [`LogicElements-Guide.pdf`](LogicElements-Guide.pdf), which has the same content with
-bookmarks and page numbers.
+bookmarks and page numbers. The same files also make the [website of the guide](https://tannerhollis.github.io/LogicElements/), which has a search.
 
 ## Contents
 
@@ -17,7 +17,7 @@ bookmarks and page numbers.
 | Put it together | [17. Build, test, and extend](17-build-test-extend.md) · [18. Full walkthrough](18-full-walkthrough.md) · [19. Limits and known problems](19-limits.md) |
 | Appendixes | [A. Elements](A-elements.md) · [B. Commands](B-commands.md) · [C. Source map](C-source-map.md) · [D. Instructions](D-instructions.md) · [E. Glossary](E-glossary.md) · [F. Sources](F-sources.md) |
 
-## Build the PDF
+## Build the PDF and the website
 
 After you change a chapter, run the following command from the top of the repository:
 
@@ -25,7 +25,7 @@ After you change a chapter, run the following command from the top of the reposi
 python docs/guide/build.py
 ```
 
-The script writes `LogicElements-Guide.html` and `LogicElements-Guide.pdf` next to itself. It uses Microsoft Edge or Google Chrome to make the
+The script writes `LogicElements-Guide.html` and `LogicElements-Guide.pdf` next to itself, and the website to `build/site`. It uses Microsoft Edge or Google Chrome to make the
 PDF, and the `pypdfium2` package to find page numbers. The following table lists the files in this folder.
 
 | Path | What it holds |
@@ -35,6 +35,19 @@ PDF, and the `pypdfium2` package to find page numbers. The following table lists
 | `figures/` | Diagrams, as SVG, and the scripts that draw them |
 | `examples/` | Circuits and scripts that the worked examples run |
 | `style.css`, `cover.html` | Look of the PDF |
+| `web/` | The website: `make.py` writes the pages, `site.css` has the look, and `site.js` has the search and the menus |
+
+To build only the website, which needs nothing but Python 3.12, run the following command. Then open `build/site/index.html`:
+
+```powershell
+python docs/guide/build.py --web
+```
+
+The website isn't in the repository. After each merge into `main`, the workflow `.github/workflows/guide.yml` builds it and publishes it on
+GitHub Pages. Commit the PDF yourself, because the website offers it as a download.
+
+The address of a page is the name of its file without the number, so `13-port-a-board.md` becomes `port-a-board.html`. If you rename a chapter,
+links from other places to it stop working. The search finds every heading, and every row of the tables in the appendixes.
 
 ## Run the examples
 

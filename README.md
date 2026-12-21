@@ -6,11 +6,11 @@
 
 A compiler and a small C runtime for control logic, from pump interlocks to protective relays.
 
-**[Read the guide (PDF)](docs/guide/LogicElements-Guide.pdf)** &nbsp;·&nbsp; [Get started](#get-started)
+**[Read the guide](https://tannerhollis.github.io/LogicElements/)** &nbsp;·&nbsp; [PDF](docs/guide/LogicElements-Guide.pdf) &nbsp;·&nbsp; [Get started](#get-started)
 
 <br>
 
-<a href="docs/guide/LogicElements-Guide.pdf">
+<a href="https://tannerhollis.github.io/LogicElements/">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/circuit-dark.svg">
   <img src="docs/images/circuit-light.svg" alt="Function block diagram of a pump. The current is compared with a limit of 120 A. After a 2 s timer, it stops the pump and turns on the lamp. START and STOP are the buttons.">
@@ -72,7 +72,7 @@ if (t > 21.0) { heat = false; }
 on = heat;
 ```
 
-It compiles to six instructions, next to the elements that you draw. Chapter 5 of [the guide](docs/guide/LogicElements-Guide.pdf) explains how.
+It compiles to six instructions, next to the elements that you draw. [HDL blocks](https://tannerhollis.github.io/LogicElements/hdl-blocks.html) explains how.
 
 ## Built for small controllers
 
@@ -91,24 +91,24 @@ cmake --build build --config Release
 .\build\Release\le.exe disasm build/pump.lebin
 ```
 
-You now have the program from the picture at the top. To see it run, follow the guided tour in chapter 3 of [the guide](docs/guide/LogicElements-Guide.pdf).
+You now have the program from the picture at the top. To see it run, follow the [guided tour](https://tannerhollis.github.io/LogicElements/guided-tour.html).
 
-To bring the runtime to your own hardware, start with chapter 13.
+To bring the runtime to your own hardware, start with [Port a board](https://tannerhollis.github.io/LogicElements/port-a-board.html).
 
 ## Learn more
 
-**[The LogicElements guide](docs/guide/LogicElements-Guide.pdf)** is one PDF that covers everything, from the circuit to the bytes. The following table shows where to look:
+**[The LogicElements guide](https://tannerhollis.github.io/LogicElements/)** covers everything, from the circuit to the bytes, and has a search. It's also a [PDF](docs/guide/LogicElements-Guide.pdf) for reading offline.
 
-| If you want to | Go to |
+| If you want to | Read |
 | --- | --- |
-| Get to know LogicElements | Chapters 1 to 3 |
-| Follow one complete project | Chapter 18, Full walkthrough |
-| Look up an element, a command, or a status code | Appendixes A, B, and D |
-| Build, test, or extend LogicElements | Chapter 17, Build, test, and extend |
-| Go deeper into one topic | Appendix F, Sources |
-| Know what doesn't work | Chapter 19, Limits and known problems |
+| Get to know LogicElements | [LogicElements at a glance](https://tannerhollis.github.io/LogicElements/at-a-glance.html) |
+| Follow one complete project | [Full walkthrough](https://tannerhollis.github.io/LogicElements/full-walkthrough.html) |
+| Look up an element, a command, or a status code | [Elements](https://tannerhollis.github.io/LogicElements/elements.html), [commands](https://tannerhollis.github.io/LogicElements/commands.html), [status codes](https://tannerhollis.github.io/LogicElements/instructions.html#status) |
+| Build, test, or extend LogicElements | [Build, test, and extend](https://tannerhollis.github.io/LogicElements/build-test-extend.html) |
+| Go deeper into one topic | [Sources](https://tannerhollis.github.io/LogicElements/sources.html) |
+| Know what doesn't work | [Limits and known problems](https://tannerhollis.github.io/LogicElements/limits.html) |
 
 LogicElements is under the [Apache License 2.0](LICENSE). Copyright 2024–2026 TannerHollis.
 
 > [!IMPORTANT]
-> LogicElements isn't a certified safety controller or protective relay, and the numbers in the guide come from a computer and not from a microcontroller. Before a circuit controls something real, read chapter 19 of [the guide](docs/guide/LogicElements-Guide.pdf), Limits and known problems.
+> LogicElements isn't a certified safety controller or protective relay, and the numbers in the guide come from a computer and not from a microcontroller. Before a circuit controls something real, read [Limits and known problems](https://tannerhollis.github.io/LogicElements/limits.html).
