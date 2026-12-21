@@ -528,6 +528,21 @@ void test_protection_relays(void)
     TEST_ASSERT(fabsf(le_c_mag(o_b) - ph3_amp) < 0.2f, "3P out_b magnitude ~ 10.0");
     TEST_ASSERT(fabsf(le_c_mag(o_c) - ph3_amp) < 0.2f, "3P out_c magnitude ~ 10.0");
 
+    /* With a sync phasor of 120<30deg, the sizes stay and the angles turn by -30 degrees. */
+    ph3b.a[3] = LE_ADDR_MAKE_CMPLX(7);
+    le_process_image_set_complex(&img, LE_ADDR_MAKE_CMPLX(7), le_c_polar(120.0f, 30.0f * (float)M_PI / 180.0f));
+    for (uint16_t k = 0; k < N; k++) {
+        float t_angle = 2.0f * (float)M_PI * (float)k / (float)N;
+        for (uint16_t ph = 0; ph < 3; ph++)
+            le_process_image_set_float(&img, LE_ADDR_MAKE_FLOAT(ph), ph3_amp * cosf(t_angle + ph3_phi[ph]));
+        TEST_ASSERT(le_exec_instruction_ex(&inst_p3, &img, (uint32_t)k, &ph3b.d, 1) == LE_OK, "3P phasor block with sync");
+    }
+    for (uint16_t ph = 0; ph < 3; ph++) {
+        le_complex_t got = le_process_image_get_complex(&img, LE_ADDR_MAKE_CMPLX(4 + ph));
+        TEST_ASSERT(fabsf(le_c_mag(got) - ph3_amp) < 0.05f, "3P keeps its size with a sync phasor");
+        TEST_ASSERT(fabsf(le_c_ang(got) - (ph3_phi[ph] - 30.0f * (float)M_PI / 180.0f)) < 0.05f, "3P angle referenced to sync");
+    }
+
     /* ---------------------------------------------------------------------- */
     /* 1c. ANSI 81 Dynamic Frequency Estimator (FREQ_EST)                      */
     /* ---------------------------------------------------------------------- */
@@ -1835,8 +1850,8 @@ void test_phasor_block_builtins(void)
 
     /* PHASOR_1P sync: complex phasor output (3-in/1-out):
      * args = [sample, sync_complex, freq_hz, out_complex]. The raw phasor has its angle
-     * referenced to the sync phasor and magnitude normalized by the sync
-     * magnitude, so the result stays stable relative to the sync phasor. */
+     * referenced to the sync phasor, so the result stays stable relative to it.
+     * The size of the sync phasor doesn't count. */
     test_img_init(&img); /* reset phasor state */
     const uint16_t N = 16; float ampA = 10.0f;
     b.d.in_count = 3; b.d.out_count = 1;
@@ -1849,10 +1864,9 @@ void test_phasor_block_builtins(void)
         le_phasor_state_t* pst = (le_phasor_state_t*)le_process_image_kind_state(&img, LE_BLK_PHASOR, 0);
         pst->samples_per_cycle = N;
     }
-    /* Sync phasor = 10<30deg (matches raw phasor), so mag normalizes to ~1 and
-     * relative angle ~0. */
+    /* Sync phasor = 120<30deg: the current keeps its size, and the relative angle is ~0. */
     le_process_image_set_complex(&img, LE_ADDR_MAKE_CMPLX(0),
-        le_c_polar(ampA, 30.0f * (float)M_PI / 180.0f));
+        le_c_polar(120.0f, 30.0f * (float)M_PI / 180.0f));
     le_instruction_t p1p = { LE_OP_BLOCK, LE_FUNC_PHASOR_1P, 0, LE_ADDR_UNUSED, LE_ADDR_UNUSED };
 
     float phi = 30.0f * (float)M_PI / 180.0f;
@@ -1862,7 +1876,7 @@ void test_phasor_block_builtins(void)
         TEST_ASSERT(le_exec_instruction_ex(&p1p, &img, 0, &b.d, 1) == LE_OK, "PHASOR_1P block step");
     }
     le_complex_t ph1 = le_process_image_get_complex(&img, LE_ADDR_MAKE_CMPLX(1));
-    TEST_ASSERT(fabsf(le_c_mag(ph1) - 1.0f) < 0.05f, "PHASOR_1P synced mag normalized ~1");
+    TEST_ASSERT(fabsf(le_c_mag(ph1) - ampA) < 0.05f, "PHASOR_1P keeps its size with a sync phasor");
     TEST_ASSERT(fabsf(le_c_ang(ph1)) < 0.05f, "PHASOR_1P relative angle ~0");
 
     phi = 60.0f * (float)M_PI / 180.0f; /* system phase advances + sync phasor tracks it */
@@ -1874,7 +1888,7 @@ void test_phasor_block_builtins(void)
         TEST_ASSERT(le_exec_instruction_ex(&p1p, &img, 0, &b.d, 1) == LE_OK, "PHASOR_1P block step 2");
     }
     le_complex_t ph2 = le_process_image_get_complex(&img, LE_ADDR_MAKE_CMPLX(1));
-    TEST_ASSERT(fabsf(le_c_mag(ph2) - 1.0f) < 0.05f &&
+    TEST_ASSERT(fabsf(le_c_mag(ph2) - ampA) < 0.05f &&
                 fabsf(le_c_ang(ph2)) < 0.05f,
                 "PHASOR_1P relative angle stays ~0 after phase advance (sync prevents rotation)");
 
@@ -1900,7 +1914,7 @@ void test_phasor_block_builtins(void)
         TEST_ASSERT(le_exec_instruction_ex(&p1p, &img, 0, &b.d, 1) == LE_OK, "PHASOR_1P 2-in block step");
     }
     le_complex_t ph_2in = le_process_image_get_complex(&img, LE_ADDR_MAKE_CMPLX(1));
-    TEST_ASSERT(fabsf(le_c_mag(ph_2in) - 1.0f) < 0.05f, "PHASOR_1P 2-in synced mag normalized ~1");
+    TEST_ASSERT(fabsf(le_c_mag(ph_2in) - ampA) < 0.05f, "PHASOR_1P 2-in keeps its size with a sync phasor");
 
     /* PHASOR_1P rate derivation from enforced cadence (le_rt_scan_dt): */
     test_img_init(&img);
@@ -1919,7 +1933,7 @@ void test_phasor_block_builtins(void)
         TEST_ASSERT(le_exec_instruction_ex(&p1p, &img, 0, &b.d, 1) == LE_OK, "PHASOR_1P dt-derived step");
     }
     le_complex_t ph_dt = le_process_image_get_complex(&img, LE_ADDR_MAKE_CMPLX(1));
-    TEST_ASSERT(fabsf(le_c_mag(ph_dt) - 1.0f) < 0.05f, "PHASOR_1P dt-derived mag normalized ~1");
+    TEST_ASSERT(fabsf(le_c_mag(ph_dt) - ampA) < 0.05f, "PHASOR_1P dt-derived mag");
     le_rt_set_scan_dt(LE_DEFAULT_SCAN_DT_SEC); /* restore default */
 }
 

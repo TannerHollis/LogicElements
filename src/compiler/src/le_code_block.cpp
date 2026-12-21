@@ -163,6 +163,32 @@ public:
         m_nets.push_back(net);
     }
 
+    /** A number as a complex value. The complex instructions read only complex registers. */
+    WireRef to_complex(const WireRef& w) {
+        if (w.kind == TypeKind::Complex) return w;
+        if (w.kind == TypeKind::Bool) throw std::runtime_error("A 'bool' can't be used as a 'complex' value");
+        if (w.is_const) return make_const_complex(w.kind == TypeKind::Int ? (float)w.i_val : w.f_val, 0.0f);
+        return join_complex(w, make_const_float(0.0f));
+    }
+
+    WireRef join_complex(const WireRef& real, const WireRef& imag) {
+        std::string name = new_element_name("r2c");
+        JsonValue el;
+        el.set("name", name);
+        el.set("type", "RECT2COMPLEX");
+        add_element(el);
+        add_net(real, name, "real");
+        add_net(imag, name, "imag");
+        return {TypeKind::Complex, false, false, 0, 0.0f, 0.0f, 0.0f, name, "out"};
+    }
+
+    /** What an output of the block sends: complex if it's declared so, and complex constants from an element. */
+    WireRef for_output(const WireRef& w, bool wants_complex) {
+        if (!wants_complex && w.kind != TypeKind::Complex) return w;
+        WireRef z = to_complex(w);
+        return z.is_const ? join_complex(make_const_float(z.c_real), make_const_float(z.c_imag)) : z;
+    }
+
     WireRef get_complex_real(const WireRef& c) {
         if (c.is_const) return make_const_float(c.c_real);
         std::string c2r_name = new_element_name("c2r");
@@ -186,6 +212,15 @@ public:
     }
 
     WireRef synthesize_binary_op(TokenType op, const WireRef& a, const WireRef& b) {
+        if ((a.kind == TypeKind::Complex) != (b.kind == TypeKind::Complex)) {
+            if (op == TokenType::AmpAmp || op == TokenType::PipePipe) {
+                throw std::runtime_error("Logical operators (&&, ||) are not supported on 'complex' types");
+            }
+            if (op == TokenType::Plus || op == TokenType::Minus || op == TokenType::Star || op == TokenType::Slash) {
+                return synthesize_binary_op(op, to_complex(a), to_complex(b));
+            }
+        }
+
         // Constant folding
         if (a.is_const && b.is_const) {
             if (a.kind == TypeKind::Int && b.kind == TypeKind::Int) {
@@ -451,6 +486,9 @@ public:
     }
 
     WireRef synthesize_mux(const WireRef& cond, const WireRef& in_then, const WireRef& in_else) {
+        if ((in_then.kind == TypeKind::Complex) != (in_else.kind == TypeKind::Complex)) {
+            return synthesize_mux(cond, to_complex(in_then), to_complex(in_else));
+        }
         if (cond.is_const) {
             return cond.b_val ? in_then : in_else;
         }
@@ -521,6 +559,13 @@ public:
     std::vector<std::map<std::string, int>> m_scope_assignment_counts;
     std::vector<std::set<std::string>> m_loop_assigned_scalars_stack;
     std::vector<std::set<std::string>> m_loop_warned_scalars_stack;
+
+    /** Variables and outputs declared as complex. What they get is converted. */
+    std::set<std::string> m_complex_names;
+
+    WireRef as_declared(const std::string& key, const WireRef& w) {
+        return m_complex_names.count(key) ? m_ctx.to_complex(w) : w;
+    }
 
     void record_assignment(const std::string& key) {
         m_assigned_keys.insert(key);
@@ -694,29 +739,30 @@ public:
                 return w.f_val;
             };
 
+            auto real_arg = [&](size_t i) {
+                WireRef w = eval_expr(call->args[i]);
+                if (w.kind == TypeKind::Complex) {
+                    throw std::runtime_error(call->name + "() doesn't take 'complex' values. Use .real, .imag, .mag or .angle");
+                }
+                return w;
+            };
+
             if (call->name == "complex" || call->name == "rect2complex") {
                 if (call->args.size() != 2) throw std::runtime_error(call->name + "() constructor takes 2 arguments (real, imag)");
-                WireRef r = eval_expr(call->args[0]);
-                WireRef i = eval_expr(call->args[1]);
+                WireRef r = real_arg(0);
+                WireRef i = real_arg(1);
                 if (r.is_const && i.is_const) {
                     float fr = (r.kind == TypeKind::Float) ? r.f_val : (float)r.i_val;
                     float fi = (i.kind == TypeKind::Float) ? i.f_val : (float)i.i_val;
                     return m_ctx.make_const_complex(fr, fi);
                 }
-                std::string r2c_name = m_ctx.new_element_name("r2c");
-                JsonValue r2c_el;
-                r2c_el.set("name", r2c_name);
-                r2c_el.set("type", "RECT2COMPLEX");
-                m_ctx.add_element(r2c_el);
-                m_ctx.add_net(r, r2c_name, "real");
-                m_ctx.add_net(i, r2c_name, "imag");
-                return {TypeKind::Complex, false, false, 0, 0.0f, 0.0f, 0.0f, r2c_name, "out"};
+                return m_ctx.join_complex(r, i);
             }
 
             if (call->name == "polar2complex") {
                 if (call->args.size() != 2) throw std::runtime_error("polar2complex() takes 2 arguments (magnitude, angle_rad)");
-                WireRef mag = eval_expr(call->args[0]);
-                WireRef ang = eval_expr(call->args[1]);
+                WireRef mag = real_arg(0);
+                WireRef ang = real_arg(1);
                 if (mag.is_const && ang.is_const) {
                     float m = to_float_val(mag);
                     float a = to_float_val(ang);
@@ -741,8 +787,9 @@ public:
                 if (call->args.size() != 1) {
                     throw std::runtime_error(call->name + "() expects exactly 1 argument");
                 }
-                WireRef a = eval_expr(call->args[0]);
-                if (a.kind == TypeKind::Complex && (call->name == "abs" || call->name == "fabs")) {
+                bool size = call->name == "abs" || call->name == "fabs";
+                WireRef a = size ? eval_expr(call->args[0]) : real_arg(0);
+                if (a.kind == TypeKind::Complex) {
                     if (a.is_const) {
                         return m_ctx.make_const_float(sqrtf(a.c_real * a.c_real + a.c_imag * a.c_imag));
                     }
@@ -801,8 +848,8 @@ public:
                 if (call->args.size() != 2) {
                     throw std::runtime_error(call->name + "() expects exactly 2 arguments");
                 }
-                WireRef a = eval_expr(call->args[0]);
-                WireRef b = eval_expr(call->args[1]);
+                WireRef a = real_arg(0);
+                WireRef b = real_arg(1);
                 if (a.is_const && b.is_const) {
                     if ((call->name == "min" || call->name == "max") &&
                         a.kind == TypeKind::Int && b.kind == TypeKind::Int) {
@@ -839,9 +886,9 @@ public:
                 if (call->args.size() != 3) {
                     throw std::runtime_error("clamp() expects exactly 3 arguments (val, min, max)");
                 }
-                WireRef v = eval_expr(call->args[0]);
-                WireRef lo = eval_expr(call->args[1]);
-                WireRef hi = eval_expr(call->args[2]);
+                WireRef v = real_arg(0);
+                WireRef lo = real_arg(1);
+                WireRef hi = real_arg(2);
                 if (v.is_const && lo.is_const && hi.is_const) {
                     if (v.kind == TypeKind::Int && lo.kind == TypeKind::Int && hi.kind == TypeKind::Int) {
                         int iv = v.i_val, ilo = lo.i_val, ihi = hi.i_val;
@@ -896,21 +943,26 @@ public:
         }
 
         if (auto ds = std::dynamic_pointer_cast<VarDeclStmt>(stmt)) {
+            auto declare = [&](const std::string& key) {
+                if (ds->type.kind == TypeKind::Complex) m_complex_names.insert(key);
+                else m_complex_names.erase(key);
+            };
             if (ds->type.array_size > 0) {
                 set_array_length(ds->name, ds->type.array_size);
                 for (int i = 0; i < ds->type.array_size; i++) {
                     std::string key = ds->name + "_" + std::to_string(i);
+                    declare(key);
                     if (ds->is_reg) {
                         declared_reg.insert(key);
                         declared_reg.insert(ds->name);
                         WireRef init_w;
                         if (ds->init_expr) {
-                            init_w = eval_expr(ds->init_expr);
+                            init_w = as_declared(key, eval_expr(ds->init_expr));
                         }
                         WireRef reg = get_or_create_feedback_register(key, ds->type.kind, ds->init_expr ? &init_w : nullptr, true);
                         env[key] = reg;
                     } else if (ds->init_expr) {
-                        env[key] = eval_expr(ds->init_expr);
+                        env[key] = as_declared(key, eval_expr(ds->init_expr));
                         record_assignment(key);
                         defined_in_scan.insert(key);
                     } else {
@@ -919,16 +971,17 @@ public:
                     }
                 }
             } else {
+                declare(ds->name);
                 if (ds->is_reg) {
                     declared_reg.insert(ds->name);
                     WireRef init_w;
                     if (ds->init_expr) {
-                        init_w = eval_expr(ds->init_expr);
+                        init_w = as_declared(ds->name, eval_expr(ds->init_expr));
                     }
                     WireRef reg = get_or_create_feedback_register(ds->name, ds->type.kind, ds->init_expr ? &init_w : nullptr, true);
                     env[ds->name] = reg;
                 } else if (ds->init_expr) {
-                    env[ds->name] = eval_expr(ds->init_expr);
+                    env[ds->name] = as_declared(ds->name, eval_expr(ds->init_expr));
                     record_assignment(ds->name);
                     defined_in_scan.insert(ds->name);
                 } else {
@@ -1182,11 +1235,11 @@ private:
     void apply_assignment(const std::string& key, TokenType op, const WireRef& rhs_val) {
         record_assignment(key);
         if (op == TokenType::Equal) {
-            env[key] = rhs_val;
+            env[key] = as_declared(key, rhs_val);
         } else {
             TokenType bin_op = assign_op_to_binary(op);
             WireRef cur = lookup_var(key);
-            env[key] = m_ctx.synthesize_binary_op(bin_op, cur, rhs_val);
+            env[key] = as_declared(key, m_ctx.synthesize_binary_op(bin_op, cur, rhs_val));
         }
         defined_in_scan.insert(key);
     }
@@ -1222,7 +1275,10 @@ private:
         CodeBlockEvaluator sub_eval(m_ctx, m_functions, m_board_props);
         sub_eval.m_array_lengths = m_array_lengths;
         for (size_t i = 0; i < fn.params.size(); i++) {
-            sub_eval.env[fn.params[i].name] = eval_expr(args[i]);
+            WireRef arg = eval_expr(args[i]);
+            bool wants_complex = fn.params[i].type.kind == TypeKind::Complex;
+            if (wants_complex) sub_eval.m_complex_names.insert(fn.params[i].name);
+            sub_eval.env[fn.params[i].name] = wants_complex ? m_ctx.to_complex(arg) : arg;
             sub_eval.defined_in_scan.insert(fn.params[i].name);
         }
         sub_eval.env["__return_val"] = sub_eval.default_value_for(fn.return_type.kind);
@@ -1232,7 +1288,8 @@ private:
 
         sub_eval.execute_stmt(fn.body);
         m_ctx.call_stack.erase(fn.name);
-        return sub_eval.env["__return_val"];
+        WireRef ret = sub_eval.env["__return_val"];
+        return fn.return_type.kind == TypeKind::Complex ? m_ctx.to_complex(ret) : ret;
     }
 
     LoweringContext& m_ctx;
@@ -1345,7 +1402,12 @@ bool CodeBlockExpander::expand_code_blocks(JsonValue& circuit_doc, std::string& 
                         try {
                             int arr_len = std::stoi(out_type.substr(bpos + 1));
                             evaluator.set_array_length(out_name, arr_len);
+                            if (out_type.compare(0, 7, "complex") == 0) {
+                                for (int k = 0; k < arr_len; k++) evaluator.m_complex_names.insert(out_name + "_" + std::to_string(k));
+                            }
                         } catch (...) {}
+                    } else if (out_type == "complex") {
+                        evaluator.m_complex_names.insert(out_name);
                     }
                 }
             }
@@ -1453,7 +1515,7 @@ bool CodeBlockExpander::expand_code_blocks(JsonValue& circuit_doc, std::string& 
                         for (int k = 0; k < arr_len; k++) {
                             std::string key = out_name + "_" + std::to_string(k);
                             if (evaluator.env.find(key) != evaluator.env.end()) {
-                                WireRef final_w = evaluator.env[key];
+                                WireRef final_w = ctx.for_output(evaluator.env[key], evaluator.m_complex_names.count(key) > 0);
                                 std::string node_nm = final_w.node_name;
                                 std::string port_nm = final_w.port_name;
                                 if (final_w.node_name == block_name) {
@@ -1504,7 +1566,7 @@ bool CodeBlockExpander::expand_code_blocks(JsonValue& circuit_doc, std::string& 
                         }
                     } else {
                         if (evaluator.env.find(out_name) != evaluator.env.end()) {
-                            WireRef final_w = evaluator.env[out_name];
+                            WireRef final_w = ctx.for_output(evaluator.env[out_name], evaluator.m_complex_names.count(out_name) > 0);
                             std::string node_nm = final_w.node_name;
                             std::string port_nm = final_w.port_name;
                             if (final_w.node_name == block_name) {

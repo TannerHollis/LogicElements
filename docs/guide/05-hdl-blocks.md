@@ -114,7 +114,7 @@ A `for` loop needs bounds that the compiler can work out. It then writes the bod
 
 A function that you define in a block is copied to each place that calls it. It can't call itself.
 
-The following functions are built in: `abs`, `min`, `max`, `clamp`, `sqrt`, `sin`, `cos`, `tan`, and `atan2`. For phasors, there are `complex(real, imag)` and `polar2complex(size, angle)`, and the parts `.real`, `.imag`, `.mag`, and `.angle`.
+The following functions are built in: `abs`, `min`, `max`, `clamp`, `sqrt`, `sin`, `cos`, `tan`, and `atan2`. For phasors, there are `complex(real, imag)` and `polar2complex(size, angle)`, and the parts `.real`, `.imag`, `.mag`, and `.angle`. You can mix complex values and numbers, as in `3.0 * i_a`: the number then has no imaginary part.
 
 The [HDL block guide](../HDL_BLOCK_GUIDE.md) has the full grammar and more examples, such as filters, counters, and a limiter for slopes.
 

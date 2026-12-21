@@ -333,9 +333,9 @@ static inline le_status_t le_eval_relay_phasor_1p(const le_block_desc_t* desc, c
     } else {
         float sync_sq = sync.r * sync.r + sync.i * sync.i;
         if (sync_sq > 1e-12f) {
-            float inv_sq = 1.0f / sync_sq;
-            float out_r = (ph.r * sync.r + ph.i * sync.i) * inv_sq;
-            float out_i = (ph.i * sync.r - ph.r * sync.i) * inv_sq;
+            float inv = 1.0f / le_fast_sqrt(sync_sq); /* only the angle of sync counts, not its size */
+            float out_r = (ph.r * sync.r + ph.i * sync.i) * inv;
+            float out_i = (ph.i * sync.r - ph.r * sync.i) * inv;
             out = le_c_make(out_r, out_i);
             mag = le_fast_cmplx_mag(out_r, out_i);
             ang = le_fast_atan2(out_i, out_r);
@@ -445,21 +445,21 @@ static inline le_status_t le_eval_relay_phasor_3p(const le_block_desc_t* desc, c
     } else {
         float sync_sq = sync.r * sync.r + sync.i * sync.i;
         if (sync_sq > 1e-12f) {
-            float inv_sq = 1.0f / sync_sq;
-            float out_ar = (ph_a.r * sync.r + ph_a.i * sync.i) * inv_sq;
-            float out_ai = (ph_a.i * sync.r - ph_a.r * sync.i) * inv_sq;
+            float inv = 1.0f / le_fast_sqrt(sync_sq); /* only the angle of sync counts, not its size */
+            float out_ar = (ph_a.r * sync.r + ph_a.i * sync.i) * inv;
+            float out_ai = (ph_a.i * sync.r - ph_a.r * sync.i) * inv;
             out_a = le_c_make(out_ar, out_ai);
             mag_a = le_fast_cmplx_mag(out_ar, out_ai);
             ang_a = le_fast_atan2(out_ai, out_ar);
 
-            float out_br = (ph_b.r * sync.r + ph_b.i * sync.i) * inv_sq;
-            float out_bi = (ph_b.i * sync.r - ph_b.r * sync.i) * inv_sq;
+            float out_br = (ph_b.r * sync.r + ph_b.i * sync.i) * inv;
+            float out_bi = (ph_b.i * sync.r - ph_b.r * sync.i) * inv;
             out_b = le_c_make(out_br, out_bi);
             mag_b = le_fast_cmplx_mag(out_br, out_bi);
             ang_b = le_fast_atan2(out_bi, out_br);
 
-            float out_cr = (ph_c.r * sync.r + ph_c.i * sync.i) * inv_sq;
-            float out_ci = (ph_c.i * sync.r - ph_c.r * sync.i) * inv_sq;
+            float out_cr = (ph_c.r * sync.r + ph_c.i * sync.i) * inv;
+            float out_ci = (ph_c.i * sync.r - ph_c.r * sync.i) * inv;
             out_c = le_c_make(out_cr, out_ci);
             mag_c = le_fast_cmplx_mag(out_cr, out_ci);
             ang_c = le_fast_atan2(out_ci, out_cr);
