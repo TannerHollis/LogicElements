@@ -109,11 +109,15 @@ The output of a relay is the trip. Angles in the properties are in degrees. [Cha
 | Type | Inputs | Properties |
 | --- | --- | --- |
 | `OVERCURRENT_51` | `a`: current, `enable`: on if not connected | `pickup`, `time_dial`, `curve_type`, or your own curve with `curve_a`, and optionally `curve_b` and `curve_p` |
+| `DIRECTIONAL_67` | `v`, `i`, `enable`: on if not connected, `restraint`: optional | `method`, `angle`, `z_forward`, `z_reverse`, `min_current`, and [more](../ELEMENTS.md#directional_67) |
+| `RECLOSE_79` | `start`, `closed`, and optional ones: `enable`, `block`, `pause`, `permit`, `advance`, `reset`, `dead_time` | `shots`, `open_time_1` to `open_time_8`, `reset_time`, and [more](../ELEMENTS.md#reclose_79) |
 | `DIFF_87` | `input_0`, `input_1`, and so on, up to 30 | `input_count`, `o87p`, `slp1`, `irs1`, `slp2` |
 | `PHASE_COMP` | `a`, `b`, `c`. The outputs have the same names. | `compensation`: 1 to 12 |
 | `DIST_21` | `v`, `i`, `offset_on` | `reach`, `line_angle`, `offset`, `offset_angle`, `prefault_v_threshold`, `prefault_v_duration` |
 
-`curve_type` can be `IEC_NORMAL`, `IEC_VERY`, `IEC_EXTREME`, `IEEE_MODERATELY`, `IEEE_VERY`, `IEEE_EXTREME`, `IEEE_SHORT`, or `IEEE_LONG`.
+`curve_type` can be `IEC_NORMAL`, `IEC_VERY`, `IEC_EXTREME`, `IEEE_MODERATELY`, `IEEE_VERY`, `IEEE_EXTREME`, `IEEE_SHORT`, `IEEE_LONG`, or `DEFINITE_TIME`. With the last one, `time_dial` is the time in seconds.
+
+`DIRECTIONAL_67` has the outputs `forward`, which is also `out`, `reverse`, and `measured`. `RECLOSE_79` has `close`, which is also `out`, `ready`, `cycle`, `lockout`, `success`, `shot`, `state`, `reason`, and `time_left`.
 
 <a id="code"></a>
 

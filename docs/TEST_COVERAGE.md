@@ -38,7 +38,9 @@ circuit compiles into expected bytecode/state.
 | CADD/CSUB/CMUL/CDIV/MOVE_C | Y | Y | Y | LE_ENABLE_COMPLEX-gated |
 | CMP_GT/LT/GE/LE/EQ/NE | Y | Y | Y | 1e-6 EQ, INVERT_OUT |
 | PID | Y | Y | - | state bake-in |
-| OVERCURRENT | Y | Y | Y | ANSI-51 curve + clear |
+| OVERCURRENT | Y | Y | Y | ANSI-51 curve + clear, definite time, swap |
+| DIRECTIONAL_67 | Y | Y | Y | impedance + angle, voltage memory at 0, 50, 60, and 61.7 Hz |
+| RECLOSE_79 | Y | Y | Y | whole cycles with a breaker model, every input and setting, swap |
 | Rect/Polar conversions (6) | Y | Y | Y | |
 | PHASOR_1P | Y | Y | Y | DFT golden |
 | PHASOR_3P | Y | Y | Y | 3x DFT golden (shared sync/freq) |

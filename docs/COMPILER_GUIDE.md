@@ -324,6 +324,8 @@ The compiler ingests standard circuit JSON containing `name`, optional `board_pr
 | `TOTALIZER`, `MIN_MAX_HOLD`, `PID` | Control / DSP | Signal inputs | `out` | Element tuning (`time_base_sec`, `kp`, `ki`, `kd`, etc.) |
 | `PHASOR_1P`, `PHASOR_3P`, `FREQ_EST` | Protection / Phasor | Waveform samples | Phasors / Frequency | `samples_per_cycle`, `nominal_freq_hz`, etc. |
 | `OVERCURRENT_51`, `DIST_21`, `DIFF_87`, `PHASE_COMP` | Protection Relay | Phasors / Enable | Trip / Comp | Relay settings (`pickup`, `time_dial`, `reach`, `o87p`, etc.) |
+| `DIRECTIONAL_67` | Protection Relay | Voltage, current, enable, restraint | Forward / Reverse / Measured | `method`, `angle`, `z_forward`, `min_current`, etc. |
+| `RECLOSE_79` | Protection Relay | Start, breaker closed, and seven optional ones | Close / Ready / Cycle / Lockout / Shot, etc. | `shots`, `open_time_1`, `reset_time`, etc. |
 | `RECT2POLAR`, `POLAR2RECT`, `RECT2COMPLEX`, `COMPLEX2RECT` | Conversion | Inputs | Outputs | None |
 | `I2C`, `SPI` | Serial Bus | Clock / Data | Out | `addr`, `cs_pin`, `poll_rate_ms`, etc. |
 | `CUSTOM` | Board Ext | Dynamic | Dynamic | `custom_type`, or `function_id` (from 0) |

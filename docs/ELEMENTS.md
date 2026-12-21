@@ -61,6 +61,8 @@ A circuit net connects an element port to a consumer port:
 - [Control, protection & phasor conversions](#control-protection--phasor-conversions)
   - [`PID`](#pid)
   - [`OVERCURRENT` / `OVERCURRENT_51`](#overcurrent--overcurrent_51)
+  - [`DIRECTIONAL_67`](#directional_67)
+  - [`RECLOSE_79`](#reclose_79)
   - [`PHASOR_1P` (variable-arity block)](#phasor_1p-variable-arity-block)
   - [`PHASOR_3P` (variable-arity block)](#phasor_3p-variable-arity-block)
   - [`FREQ_EST` (variable-arity block, ANSI 81)](#freq_est-variable-arity-block-ansi-81)
@@ -112,6 +114,8 @@ fields with the circuit's properties, then appends the raw bytes to the image.
 | `TOTALIZER` | `time_base_sec`,`scale_factor`,`max_limit` |
 | `MIN_MAX_HOLD` | `mode` |
 | `OVERCURRENT_51` | `pickup`,`time_dial`,`curve_type` |
+| `DIRECTIONAL_67` | `method`, `angle`, `z_forward`, `z_reverse`, `margin`, `sector`, `min_current`, `min_current_reverse`, `min_voltage`, `restraint_ratio`, `memory_time`, `without_voltage` |
+| `RECLOSE_79` | `shots`, `open_time_1` to `open_time_8`, `reset_time`, `lockout_reset_time`, `close_time`, `permit_timeout`, `trip_timeout`, `close_mode`, `open_time_from`, `opened_without_start`, `power_up` |
 | `PID` | `kp`,`ki`,`kd`,`out_min`,`out_max` |
 | `DIST_21` | `reach`,`line_angle`,`offset`,`offset_angle`,`prefault_v_threshold`,`prefault_v_duration` |
 | `PHASOR_1P` | `samples_per_cycle` |
@@ -565,6 +569,10 @@ denominator sign flip for a disabled element sitting above pickup).
   - IEEE `MODERATELY` (A=0.0515, B=0.114, p=0.02), `VERY` (A=19.61, B=0.491, p=2),
     `EXTREME` (A=28.2, B=0.1217, p=2), `SHORT-TIME` (A=0.00342, B=0.00262, p=0.02),
     `LONG-TIME` (A=26.13, B=0.349, p=2)
+- **Definite time**: `curve_type` = `DEFINITE_TIME`, or 9. The element trips `time_dial`
+  **seconds** after the current went above the pickup, however large the current is, and
+  resets at once below it. A time of 0 trips in the first scan. The runtime counts scans, so
+  long times stay exact.
 - **Custom curve**: provide `curve_a` / `curve_b` / `curve_p` (or `a_coeff`/`b_coeff`/
   `p_coeff`). `curve_a` is required; `curve_b` defaults to 0 and `curve_p` to 1.
   The element is marked `LE_CURVE_CUSTOM` and the coefficients are
@@ -576,10 +584,108 @@ denominator sign flip for a disabled element sitting above pickup).
 ```
 { "type": "OVERCURRENT_51", "pickup": 600.0, "time_dial": 1.0, "curve_type": "IEC_VERY" }
 { "type": "OVERCURRENT_51", "pickup": 600.0, "time_dial": 1.0, "curve_a": 30.0, "curve_p": 2.0 }
+{ "type": "OVERCURRENT_51", "pickup": 600.0, "time_dial": 0.25, "curve_type": "DEFINITE_TIME" }
 ```
 
 ```
 [0000]  OVERCURRENT_51 BLK[0]       -> 2->1 [%C[0] | T_B[0] | T_B[1]]
+```
+
+### `DIRECTIONAL_67`
+Direction of a fault (**ANSI 67**, and 32), from a voltage and a current. Connect the output to
+the `enable` input of an `OVERCURRENT_51` to make that one directional.
+
+- **Inputs**: `v` (complex; aliases `voltage`, `polarizing`), `i` (complex; alias `current`),
+  `enable` (bool, on if not connected), `restraint` (complex, optional).
+- **Outputs**: `forward` (bool, also `out`), `reverse` (bool), `measured` (float): the impedance,
+  or the angle in degrees.
+
+| Property | Default | Meaning |
+| --- | --- | --- |
+| `method` | `Impedance` | `Impedance`, for negative and zero sequence, or `Angle`, for phases and positive sequence |
+| `angle` | 60 | Impedance: angle of the line. Angle: how far the current lags the voltage in the most sensitive direction. In degrees |
+| `z_forward`, `z_reverse` | 0, the same as `z_forward` | Impedance: forward below the first, and reverse above the second |
+| `margin` | 0.25 | Impedance: moves the two limits apart, by this part of the limit and of \|V\| / \|I\|. 0 turns it off |
+| `sector` | 90 | Angle: largest angle to either side of `angle`, in degrees, up to 90 |
+| `min_current`, `min_current_reverse` | 0.1, the same as `min_current` | Least current for forward, and for reverse |
+| `restraint_ratio` | 0 | Least current as a part of the current at `restraint`. 0 turns it off |
+| `min_voltage` | 1 | Angle: below this voltage, the memory is used |
+| `memory_time` | 0.1 | Angle: how long the memory is used, in seconds |
+| `without_voltage` | `Neither` | Angle: the answer if there was no voltage since the current began: `Neither`, or `Forward` |
+
+**Impedance**: `z = Re[V * conj(I * 1<angle)] / |I|^2`. With the source behind the relay, a fault in
+front shows the negative impedance of that source, and a fault behind it the positive impedance of
+the line and the source at the other end. So half of the impedance of the line is a good limit for both.
+With the `margin` m, the limits become as follows, where a limit below 0 changes the sign of the first m:
+
+```
+forward if z < (1 + m) * z_forward - m * |V| / |I|
+reverse if z > (1 - m) * z_reverse + m * |V| / |I|
+```
+
+**Angle**: forward if the angle between V and I is within `sector` of `angle`, and reverse if it's
+within `sector` of the opposite. If the voltage collapses, the element uses the voltage from before,
+and after `memory_time`, the last answer stays until the current is gone. The memory turns along with
+the voltage, so phasors that aren't aligned to a reference work too. To use this method with a
+negative or zero sequence, add 180 to `angle`.
+
+```json
+{ "name": "32Q", "type": "DIRECTIONAL_67", "angle": 64, "z_forward": "Z1 / 2", "z_reverse": "Z1 / 2 + 0.1", "min_current": 0.5, "min_current_reverse": 0.25, "restraint_ratio": 0.1 }
+{ "name": "32P", "type": "DIRECTIONAL_67", "method": "Angle", "angle": 64, "min_current": 1, "min_voltage": 7 }
+```
+```
+[0000]  DIRECTIONAL_67 fn:0x16   BLK[0]       -            -> 4->3 [%C[0] %C[1] TRUE 0+0j | T_B[0] T_B[1] T_F[0]]
+```
+
+### `RECLOSE_79`
+Reclosing of a breaker (**ANSI 79**), with up to eight shots. Only `start` and `closed` have to be
+connected. All times are in seconds.
+
+| Input | If not connected | Meaning |
+| --- | --- | --- |
+| `start` | off | A trip that wants a reclosing. It never closes while this is on |
+| `closed` | off | The breaker is closed |
+| `enable` | on | Off: no function, and all outputs are off |
+| `block` | off | Goes to lockout, and stays there |
+| `pause` | off | Holds the open time, the closing, and the times until the shots start over |
+| `permit` | on | Allows the closing when the open time is over, such as after a synchronism check |
+| `advance` | off | Counts one shot for each rising edge. While the breaker is closed, this follows another recloser. While it's open, it skips a shot |
+| `reset` | off | A rising edge ends a lockout, or the wait after a reclosing, if the breaker is closed |
+| `dead_time` | 0 | Above 0: the open time in seconds, instead of the one from the list |
+
+| Output | Meaning |
+| --- | --- |
+| `close`, also `out` | Close the breaker |
+| `ready` | Closed, with all shots left |
+| `cycle` | From the start until the shots start over, or until lockout |
+| `lockout` | It doesn't close any more |
+| `success` | On for one scan when the breaker stayed closed for the reset time |
+| `shot` | Shots that were used, as an integer. In lockout, it's the number of all shots |
+| `state` | 0 off, 1 ready, 2 waits for the breaker to open, 3 open time, 4 waits for `permit`, 5 closing, 6 closed again, 7 lockout |
+| `reason` | Why it's in lockout: 1 last shot, 2 `block`, 3 opened without a start, 4 didn't open, 5 didn't close, 6 no `permit` in time, 7 just switched on |
+| `time_left` | Seconds until the time of this state is over |
+
+| Property | Default | Meaning |
+| --- | --- | --- |
+| `shots` | 2 | Number of shots, 0 to 8 |
+| `open_time_1` to `open_time_8` | 0.5, then 10 | Open time before each shot. Without one of its own, a shot uses the time before it. 10 is the default for the second one only if you set neither |
+| `open_time_from` | `Breaker open` | Where the open time starts: `Breaker open`, or `Start` |
+| `reset_time` | 30 | Closed time after which the shots start over |
+| `lockout_reset_time` | 10 | The same after a lockout. 0: only the input `reset` ends it |
+| `close_mode`, `close_time` | `Until closed`, 1 | The close signal ends when the breaker is closed, or after this time at the latest. With `Pulse`, it always lasts this long |
+| `permit_timeout` | 10 | Longest wait for `permit`, then lockout. 0: no limit |
+| `trip_timeout` | 1 | Longest time for the breaker to open, then lockout. 0: no limit |
+| `opened_without_start` | `Lockout` | If the breaker opens without a start: `Lockout`, `Ignore`, or `Reclose` |
+| `power_up` | `Lockout` | At the start, with a closed breaker: `Lockout`, or `Ready`. An open breaker always means lockout |
+
+A start during the last shot's reset time leads to lockout right away, so that `lockout` is already on
+during the last trip. If somebody else closes the breaker during the open time, this counts as a shot.
+
+```json
+{ "name": "79", "type": "RECLOSE_79", "shots": 3, "open_time_1": 0.5, "open_time_2": 15, "reset_time": 30 }
+```
+```
+[0000]  RECLOSE_79     fn:0x17   BLK[0]       -            -> 9->9 [%B[0] %B[1] TRUE FALSE FALSE TRUE FALSE FALSE 0.0f | T_B[0] ... T_N[0] T_N[1] T_N[2] T_F[0]]
 ```
 
 > The obsolete scalar `LE_OP_OVERCURRENT` opcode was **removed** (replaced by a

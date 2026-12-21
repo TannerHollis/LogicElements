@@ -48,13 +48,13 @@ The suites cover the following:
 
 | Suite | Checks | What it covers |
 | --- | ---: | --- |
-| `CRuntimeTests` | 1220 | Every instruction, loading, storage, packets, and the virtual machine |
-| `CompilerTests` | 126 | Compiling circuits, the optimizer, HDL blocks, and error messages |
+| `CRuntimeTests` | 1254 | Every instruction, loading, storage, packets, and the virtual machine |
+| `CompilerTests` | 136 | Compiling circuits, the optimizer, HDL blocks, and error messages |
 | `HostCommsTests` | 5 | Packets on the side of the computer |
 | `EventRecorderTests` | 2424 | Recording signals, from the circuit to the rows that the computer reads |
 | `SequenceOfEventsTests` | 383 | Listing changes, from the circuit to the entries that the computer reads, also while scans run on another thread |
 | `SafeOutputsTests` | 82 | The safe values of outputs, after a stop, a failed scan, a load, and a swap |
-| `ElementAssemblyTests` | 83 | One circuit for each element, and the instruction that it has to give |
+| `ElementAssemblyTests` | 85 | One circuit for each element, and the instruction that it has to give |
 | `SimulatorCompile`, `Simulator_le`, `Simulator_le_sim` | One program | Both simulators run a program that needs more than 2 KB of memory, at its own scan rate |
 | `StorageCommit_SINGLE_CACHE`, `StorageCommit_ZERO_RAM` | 15 each | Broken uploads on boards that keep their slots in flash only: the slot keeps its program |
 | `PortStorage` | One upload to each slot | The storage of `ports/template`. Not with the Microsoft compiler, where a port can't replace the tables of the runtime. |

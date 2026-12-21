@@ -180,6 +180,8 @@ A block call can have many inputs and outputs. The following functions are built
 | `0x11` | `FREQ_EST` | Sample | Frequency, valid |
 | `0x12`, `0x13`, `0x14` | `MUX` for numbers, integers, and complex numbers | Select, in0, in1 | The selected one |
 | `0x15` | `SYM_COMP` | Three complex | Zero, positive, and negative sequence, complex |
+| `0x16` | `DIRECTIONAL_67` | Voltage, current, enable, restraint | Forward, reverse, measured |
+| `0x17` | `RECLOSE_79` | Start, closed, enable, block, pause, permit, advance, reset, open time | Close, ready, cycle, lockout, success, shot, state, reason, time left |
 
 <a id="status"></a>
 

@@ -7139,6 +7139,7 @@ struct ElementBench {
     uint32_t now = 5000;
     uint32_t period;
     std::string json;
+    std::vector<std::vector<uint8_t>> programs; /* the VM runs them in place, also the old one during a swap */
 
     ElementBench(const std::string& type, const std::string& settings, const std::vector<Port>& inputs, const std::vector<Port>& outputs, uint32_t period_ms = 10)
         : period(period_ms)
@@ -7169,7 +7170,9 @@ struct ElementBench {
         le_compile_result_free(&result);
         le_compiler_options_t opt = le_compiler_options_init(LE_OPT_NONE);
         if (le_compile_json_ex(circuit.c_str(), nullptr, &opt, &result) != 0 || !result.success) return false;
-        return (online ? le_loader_swap_online(&vm, result.binary_data, result.binary_size) : le_loader_load(&vm, result.binary_data, result.binary_size)) == LE_OK;
+        programs.emplace_back(result.binary_data, result.binary_data + result.binary_size);
+        const std::vector<uint8_t>& p = programs.back();
+        return (online ? le_loader_swap_online(&vm, p.data(), p.size()) : le_loader_load(&vm, p.data(), p.size())) == LE_OK;
     }
     void set(const char* input, bool v) { le_process_image_set_bool(&vm.image, places.at(std::string("in_") + input), v); }
     void set(const char* input, float v) { le_process_image_set_float(&vm.image, places.at(std::string("in_") + input), v); }
