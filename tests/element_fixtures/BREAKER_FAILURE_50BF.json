@@ -1,0 +1,12 @@
+{
+  "name": "Element_BREAKER_FAILURE_50BF",
+  "elements": [
+    {
+      "name": "N1",
+      "type": "BREAKER_FAILURE_50BF",
+      "pickup": 0.5,
+      "trip_time": 0.2
+    }
+  ],
+  "nets": []
+}
