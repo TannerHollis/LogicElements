@@ -94,7 +94,7 @@ The compilation engine is implemented in standard C++17 (`src/compiler/src/le_co
 │  - Verify board limits & unified RAM workspace bytes   │
 │    (DIN, DOUT, AIN, Coils, Floats, Ints, Complex)      │
 │  - Verify feature support (Protection relays, Buses)   │
-│  - Resolve symbolic pin aliases (%IN0, %OUT0)          │
+│  - Resolve symbolic pin aliases (%DIN0, %DOUT0)          │
 └───────────────────────────┬────────────────────────────┘
                             │
                             ▼
@@ -235,15 +235,15 @@ Two elements only count as duplicates if their type, every connected input (port
 
 ### 5. Direct destination coalescing (DDC)
 
-When a gate's output drives a digital output (`%OUT`) or user register (`%B`, `%F`), unoptimized compilation creates an intermediate temporary register and a trailing `MOVE` instruction:
+When a gate's output drives a digital output (`%DOUT`) or user register (`%B`, `%F`), unoptimized compilation creates an intermediate temporary register and a trailing `MOVE` instruction:
 
 ```
 Unoptimized (-O0):
-  OP_AND   %IN[0], %IN[1]  -> T_B[0]
-  OP_MOVE  T_B[0]       -> %OUT[0]
+  OP_AND   %DIN[0], %DIN[1]  -> T_B[0]
+  OP_MOVE  T_B[0]       -> %DOUT[0]
 
 Coalesced (-O2):
-  OP_AND   %IN[0], %IN[1]  -> %OUT[0]
+  OP_AND   %DIN[0], %DIN[1]  -> %DOUT[0]
 ```
 
 Direct Destination Coalescing eliminates the redundant `OP_MOVE` instruction and frees the temporary register.
@@ -273,10 +273,10 @@ The compiler ingests standard circuit JSON containing `name`, optional `board_pr
     "modbus_address": 1
   },
   "elements": [
-    { "name": "START_PB", "type": "DIGITALINPUT", "address": "%IN0" },
-    { "name": "STOP_PB",  "type": "DIGITALINPUT", "address": "%IN1" },
+    { "name": "START_PB", "type": "DIGITALINPUT", "address": "%DIN0" },
+    { "name": "STOP_PB",  "type": "DIGITALINPUT", "address": "%DIN1" },
     { "name": "RUN_LATCH", "type": "LATCH", "dominant": "Reset Dominant" },
-    { "name": "MOTOR_CONTACTOR", "type": "DIGITALOUTPUT", "address": "%OUT0" }
+    { "name": "MOTOR_CONTACTOR", "type": "DIGITALOUTPUT", "address": "%DOUT0" }
   ],
   "nets": [
     {
@@ -299,8 +299,8 @@ The compiler ingests standard circuit JSON containing `name`, optional `board_pr
 
 | Type Name | Category | Inputs | Outputs | Required properties |
 | :--- | :--- | :--- | :--- | :--- |
-| `DIGITALINPUT` | I/O | None | `out` | `address` (`%IN0..%INn`) or a pin name of the board profile |
-| `DIGITALOUTPUT` | I/O | `in` | None | `address` (`%OUT0..%OUTn`) or a pin name of the board profile, optional `safe_state` (0 or 1) |
+| `DIGITALINPUT` | I/O | None | `out` | `address` (`%DIN0..%INn`) or a pin name of the board profile |
+| `DIGITALOUTPUT` | I/O | `in` | None | `address` (`%DOUT0..%OUTn`) or a pin name of the board profile, optional `safe_state` (0 or 1) |
 | `ANALOGINPUT` | I/O | None | `val` / `out` | `channel`, optional `raw_min`, `raw_max`, `scale_min`, `scale_max` |
 | `BOOLREGISTER` | Storage | `in` | `out` | optional `value`, `alias`, `retentive` |
 | `FLOATREGISTER` | Storage | `in` | `out` | optional `value`, `alias`, `retentive`, `units` |
@@ -361,7 +361,7 @@ The optional `event_recorder` section makes the board record signals around a tr
 
 An `EVENT_REC_TRIG` element also sets a trigger. Connect the signal to its input `trig`, and choose a level with `target_level`, or 0 for all levels that have no other trigger.
 
-**Naming a signal.** Use the name of an element, `name.port` for another output or an output of an HDL block, an alias, or a pin such as `%IN0` or `%OUT2`. The compiler numbers `%B`, `%N`, `%F`, and `%C` registers itself, so a register number is only accepted if an element declares it as its `address`. A signal that doesn't exist is an error.
+**Naming a signal.** Use the name of an element, `name.port` for another output or an output of an HDL block, an alias, or a pin such as `%DIN0` or `%DOUT2`. The compiler numbers `%B`, `%N`, `%F`, and `%C` registers itself, so a register number is only accepted if an element declares it as its `address`. A signal that doesn't exist is an error.
 
 **What recording changes.** A recorded signal keeps a register of its own, even if the optimizer would remove or merge it. This can add instructions and registers, but it doesn't change the outputs. The samples are taken at the end of the scan, so one row shows the inputs, the logic, and the outputs of the same scan.
 
@@ -552,12 +552,12 @@ Target board profiles define physical microcontroller limits and configuration:
   ],
   "pin_map": {
     "inputs": {
-      "%IN0": { "alias": "USER_BUTTON", "pin": "PC13", "desc": "Onboard User Pushbutton" },
-      "%IN1": { "alias": "LIMIT_SW_FWD", "pin": "PA0", "desc": "Forward Limit Switch" }
+      "%DIN0": { "alias": "USER_BUTTON", "pin": "PC13", "desc": "Onboard User Pushbutton" },
+      "%DIN1": { "alias": "LIMIT_SW_FWD", "pin": "PA0", "desc": "Forward Limit Switch" }
     },
     "outputs": {
-      "%OUT0": { "alias": "USER_LED", "pin": "PA5", "desc": "Green Onboard LED" },
-      "%OUT1": { "alias": "MOTOR_FWD", "pin": "PB0", "desc": "Motor Forward Relay" }
+      "%DOUT0": { "alias": "USER_LED", "pin": "PA5", "desc": "Green Onboard LED" },
+      "%DOUT1": { "alias": "MOTOR_FWD", "pin": "PB0", "desc": "Motor Forward Relay" }
     }
   },
   "custom_nodes": [
@@ -614,8 +614,8 @@ typedef struct {
     char*       disassembly_text;         /* Formatted assembly listing */
     char*       json_circuit;             /* Normalized circuit JSON */
     int         instruction_count;        /* Emitted instruction count */
-    int         din_count;                /* Digital inputs used (%IN) */
-    int         dout_count;               /* Digital outputs used (%OUT) */
+    int         din_count;                /* Digital inputs used (%DIN) */
+    int         dout_count;               /* Digital outputs used (%DOUT) */
     int         ain_count;                /* Analog inputs used (%AIN) */
     int         aout_count;               /* Analog outputs used (%AOUT) */
     int         bool_reg_count;           /* Total boolean registers allocated (%B) */
@@ -736,8 +736,8 @@ The `'HEAD'` chunk contains circuit sizing and register allocation metadata:
 | `0x04` | `version` | `uint16_t` | Format version (`13`). |
 | `0x06` | `flags` | `uint16_t` | Execution flags (`0x0001` = Autostart VM). |
 | `0x08` | `instruction_count` | `uint16_t` | Total instructions in payload ($N$). |
-| `0x0A` | `digital_in_count` | `uint16_t` | Number of digital inputs allocated (%IN). |
-| `0x0C` | `digital_out_count` | `uint16_t` | Number of digital outputs allocated (%OUT). |
+| `0x0A` | `digital_in_count` | `uint16_t` | Number of digital inputs allocated (%DIN). |
+| `0x0C` | `digital_out_count` | `uint16_t` | Number of digital outputs allocated (%DOUT). |
 | `0x0E` | `bool_reg_count` | `uint16_t` | Total internal boolean registers allocated (%B). |
 | `0x10` | `float_reg_count` | `uint16_t` | Total float registers allocated (%F). |
 | `0x12` | `complex_reg_count` | `uint16_t` | Total complex registers allocated (%C). |
@@ -781,8 +781,8 @@ Inside an 8-byte instruction, the high 4 bits (`0xF000`) identify the register f
 
 | Register Family | Virtual Range | Tag Mnemonic | Index Width & Architectural Capacity |
 | :--- | :--- | :--- | :--- |
-| Digital Inputs | `0x0000 - 0x0FFF` | `%IN[i]` | 12-bit index (up to 4,096 inputs) |
-| Digital Outputs | `0x1000 - 0x1FFF` | `%OUT[i]` | 12-bit index (up to 4,096 outputs) |
+| Digital Inputs | `0x0000 - 0x0FFF` | `%DIN[i]` | 12-bit index (up to 4,096 inputs) |
+| Digital Outputs | `0x1000 - 0x1FFF` | `%DOUT[i]` | 12-bit index (up to 4,096 outputs) |
 | Analog Inputs | `0x2000 - 0x2FFF` | `%AIN[i]` | 12-bit index (up to 4,096 ADC channels) |
 | Analog Outputs | `0x3000 - 0x3FFF` | `%AOUT[i]` | 12-bit index (up to 4,096 DAC channels) |
 | Boolean Registers | `0x4000 - 0x5FFF` | `%B[i]` / `T_B[i]` | 13-bit index (up to 8,192 bit-packed booleans) |
@@ -798,7 +798,7 @@ Inside an 8-byte instruction, the high 4 bits (`0xF000`) identify the register f
 
 > [!NOTE]
 > **Removal of Dedicated Timer/Counter Address Regions**:
-> In binary format v12, dedicated virtual address spaces for Timers and Counters were eliminated. Timers (`TON`, `TOF`, `TP`) and Counters (`CTU`, `CTD`, `CTUD`) are stateful blocks instantiated in the unified state image. Their instance index is held in the instruction's `modifier` byte, and their boolean outputs (`Q`) write directly to standard boolean destinations (`%B` temporary or user registers, or coalesced `%OUT` pins).
+> In binary format v12, dedicated virtual address spaces for Timers and Counters were eliminated. Timers (`TON`, `TOF`, `TP`) and Counters (`CTU`, `CTD`, `CTUD`) are stateful blocks instantiated in the unified state image. Their instance index is held in the instruction's `modifier` byte, and their boolean outputs (`Q`) write directly to standard boolean destinations (`%B` temporary or user registers, or coalesced `%DOUT` pins).
 
 > Each region has one name. Older names such as `%I`, `%Q`, `%M`, `%R`, or `DIN[0]` are errors,
 > and the message shows how to write the address.
@@ -812,7 +812,7 @@ On the physical device, all data resides in one unified RAM workspace (`le_proce
 │                        Target MCU RAM Workspace (LE_RAM_WORKSPACE_BYTES)                               │
 ├─────────────────┬───────────┬───────────┬───────────┬───────────┬───────────┬──────────────────────┤
 │ Bit-Packed Arena│ Floats    │ Integers  │ Complex   │ Analog In │ Analog Out│ Stateful Block Image │
-│ (%IN, %OUT, %B) │ (%F)      │ (%N)      │ (%C)      │ (%AIN)    │ (%AOUT)   │ (Timers, PID, DSP)   │
+│ (%DIN, %DOUT, %B) │ (%F)      │ (%N)      │ (%C)      │ (%AIN)    │ (%AOUT)   │ (Timers, PID, DSP)   │
 └─────────────────┴───────────┴───────────┴───────────┴───────────┴───────────┴──────────────────────┘
 0                 ▲           ▲           ▲           ▲           ▲           ▲
                   floats_off  ints_off    cmplx_off   ain_off     aout_off    state_workspace_base
@@ -1150,7 +1150,7 @@ automatically.
 ### Declaring aliases in a circuit
 
 Add a top-level `aliases` object mapping a name (1..7 characters) to a pin
-(`%IN`, `%OUT`, `%AIN`, `%AOUT`) or to the name of an element:
+(`%DIN`, `%DOUT`, `%AIN`, `%AOUT`) or to the name of an element:
 
 ```json
 {
@@ -1163,7 +1163,7 @@ Add a top-level `aliases` object mapping a name (1..7 characters) to a pin
   "aliases": {
     "START": "START_CMD",
     "SP":    "SETPOINT",
-    "TRIP":  "%OUT1"
+    "TRIP":  "%DOUT1"
   }
 }
 ```

@@ -12,8 +12,8 @@ The [element reference](../ELEMENTS.md) in the repository has more text on each 
 
 | Type | Ports | Properties |
 | --- | --- | --- |
-| `DIGITALINPUT` | `out` | `address`, such as `%IN0` |
-| `DIGITALOUTPUT` | `in` | `address`, such as `%OUT0`; `safe_state`: 0 or 1 |
+| `DIGITALINPUT` | `out` | `address`, such as `%DIN0` |
+| `DIGITALOUTPUT` | `in` | `address`, such as `%DOUT0`; `safe_state`: 0 or 1 |
 | `ANALOGINPUT` | `out` | `channel`, or `address`, such as `%AIN0`; `mode`: `raw` or `scaled`; with `scaled`: `raw_min` and `raw_max`, in the unit that the board supplies, such as 0 and 3.3 for volts (default: 0 and 4095), `scale_min`, `scale_max`, `clamp` |
 | `ANALOGOUTPUT` | `in` | `channel`, or `address`, such as `%AOUT0`; `safe_value` |
 | `BOOLREGISTER`, `INTREGISTER`, `FLOATREGISTER`, `COMPLEXREGISTER` | `in`, `out` | `value` at the start, [`alias`](04-circuits-and-elements.md#aliases), [`retentive`](14-storage-and-swaps.md#retained). The compiler chooses the place. |

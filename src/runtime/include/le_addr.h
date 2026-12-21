@@ -3,8 +3,8 @@
  * @brief Memory Address Encoding and Virtual Operand Space definitions.
  *
  * Physical I/O Space (4,096 channels each):
- *   0x0000 - 0x0FFF : Physical Digital Inputs   (%IN[i])
- *   0x1000 - 0x1FFF : Physical Digital Outputs  (%OUT[i])
+ *   0x0000 - 0x0FFF : Physical Digital Inputs   (%DIN[i])
+ *   0x1000 - 0x1FFF : Physical Digital Outputs  (%DOUT[i])
  *   0x2000 - 0x2FFF : Physical Analog Inputs    (%AIN[i], ADC)
  *   0x3000 - 0x3FFF : Physical Analog Outputs   (%AOUT[i], DAC)
  * Variable / Memory Space:

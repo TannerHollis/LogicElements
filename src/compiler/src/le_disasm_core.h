@@ -23,8 +23,8 @@ namespace LogicElements {
 /**
  * @brief Formats an encoded 16-bit process image address into symbolic assembly notation.
  *
- * Translates hardware register bits into user-friendly identifiers such as `%IN[0]`,
- * `%OUT[1]`, `%AIN[2]`, `%AOUT[0]`, `%B[3]` (or `T_B[0]` for temporary registers),
+ * Translates hardware register bits into user-friendly identifiers such as `%DIN[0]`,
+ * `%DOUT[1]`, `%AIN[2]`, `%AOUT[0]`, `%B[3]` (or `T_B[0]` for temporary registers),
  * `%N[0]` (integers), and `%F[0]` (floats).
  *
  * @param[in] addr Encoded 16-bit process image address (containing region and index fields).

@@ -23,7 +23,7 @@ The following figure shows two scans. Three things happen in each one, always in
 
 The rest of the period is free. The main loop uses it for the serial port and for storage.
 
-> **Key idea:** During a scan, the inputs stand still. If two instructions read `%IN0`, they get the same value, even if the pin changes between them. This is what makes a circuit predictable.
+> **Key idea:** During a scan, the inputs stand still. If two instructions read `%DIN0`, they get the same value, even if the pin changes between them. This is what makes a circuit predictable.
 
 <a id="missed"></a>
 
@@ -74,8 +74,8 @@ An address is a number of 16 bits. That is enough for every signal, and small en
 
 | Region | Written as | First address | One place holds |
 | --- | --- | --- | --- |
-| Digital inputs | `%IN0` | `0x0000` | One bit |
-| Digital outputs | `%OUT0` | `0x1000` | One bit |
+| Digital inputs | `%DIN0` | `0x0000` | One bit |
+| Digital outputs | `%DOUT0` | `0x1000` | One bit |
 | Analog inputs | `%AIN0` | `0x2000` | A floating-point number |
 | Analog outputs | `%AOUT0` | `0x3000` | A floating-point number |
 | Boolean registers | `%B0` | `0x4000` | One bit |

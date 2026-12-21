@@ -26,7 +26,7 @@ LogicElements provides a low-overhead binary framing protocol:
 | `0x11` | `LE_CMD_PROG_CHUNK` | Streams a 32–128 byte chunk into the phantom slot |
 | `0x12` | `LE_CMD_PROG_END` | Full CRC32-validates the phantom, then copies it to the target slot |
 | `0x15` | `LE_CMD_SELECT_SLOT` | Activate a stored config slot into the VM — payload `[slot:u8]` |
-| `0x20` | `LE_CMD_GET_IMAGE` | Requests snapshot of `%IN`, `%OUT`, `%B` for live UI watch window |
+| `0x20` | `LE_CMD_GET_IMAGE` | Requests snapshot of `%DIN`, `%DOUT`, `%B` for live UI watch window |
 | `0x30` | `LE_CMD_CONTROL` | START (1), STOP (2), RESET (3) execution |
 | `0x40` | `LE_CMD_FORCE_IO` | Set a signal once. The program can change it in the next scan |
 | `0x41` | `LE_CMD_PULSE` | Pulse a register for a duration — payload `[addr:u16][duration_ms:u32]` |
@@ -91,7 +91,7 @@ There are two ways to target a board:
    firmware version, platform name, memory limits, and enabled feature flags.
 2. **Offline `.leconfig` profiles** — import a board profile to enforce
    hardware bounds and resolve symbolic pin aliases (e.g. `USER_BUTTON` →
-   `%IN0`, `USER_LED` → `%OUT0`) without physical hardware.
+   `%DIN0`, `USER_LED` → `%DOUT0`) without physical hardware.
 
 ### Inspecting and generating board profiles (`le board` or `le_board.py`)
 
@@ -127,7 +127,7 @@ Board Validation Error: Circuit uses Protection & Control opcode 0x77, but targe
 
 ### Pre-configured reference board profiles
 
-| Profile | Platform | Flash Slots | %IN / %OUT | Workspace RAM | Features |
+| Profile | Platform | Flash Slots | %DIN / %DOUT | Workspace RAM | Features |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | `ports/stm32/stm32f401.leconfig` | STM32F401RE (Nucleo) | 3 × 2048B | 16 / 16 | 2 KB | Protection & Control, I2C, SPI, DSP |
 | `ports/rp2040/rp2040_pico.leconfig` | Raspberry Pi Pico | 4 × 4096B | 16 / 16 | 4 KB | Protection & Control, I2C, SPI, DSP |

@@ -33,8 +33,8 @@ static void print_caps_report(const le_caps_payload_t& caps)
               << " Platform Name:        " << caps.platform_name << "\n"
               << " Protocol Version:     " << (int)caps.protocol_version << "\n"
               << " Firmware Version:     " << (int)caps.firmware_major << "." << (int)caps.firmware_minor << "\n"
-              << " Digital Inputs (%IN): " << caps.max_digital_in << "\n"
-              << " Digital Outputs (%OUT): " << caps.max_digital_out << "\n"
+              << " Digital Inputs (%DIN): " << caps.max_digital_in << "\n"
+              << " Digital Outputs (%DOUT): " << caps.max_digital_out << "\n"
               << " Analog Inputs (%AIN): " << caps.max_analog_in << "\n"
               << " Boolean Regs (%B):    " << caps.max_bool_regs << "\n"
               << " Float Registers (%F): " << caps.max_floats << "\n"
@@ -124,8 +124,8 @@ int cmd_board(int argc, char* argv[])
                           "    \"event_recorder\": true\n"
                           "  },\n"
                           "  \"pin_map\": {\n"
-                          "    \"inputs\": {\"%IN0\": {\"alias\": \"USER_BUTTON\"}},\n"
-                          "    \"outputs\": {\"%OUT0\": {\"alias\": \"STATUS_LED\"}}\n"
+                          "    \"inputs\": {\"%DIN0\": {\"alias\": \"USER_BUTTON\"}},\n"
+                          "    \"outputs\": {\"%DOUT0\": {\"alias\": \"STATUS_LED\"}}\n"
                           "  }\n"
                           "}\n";
         if (!output_path.empty()) {

@@ -322,8 +322,8 @@ bool CompilerCore::parse_register_addr(const std::string& in, uint16_t* out)
     if (idx < 0 || idx > 0x3FFF) return false;
 
     uint16_t region;
-    if      (tok == "IN")   region = LE_REGION_DIN;
-    else if (tok == "OUT")  region = LE_REGION_DOUT;
+    if      (tok == "DIN")  region = LE_REGION_DIN;
+    else if (tok == "DOUT") region = LE_REGION_DOUT;
     else if (tok == "AIN")  region = LE_REGION_AIN;
     else if (tok == "AOUT") region = LE_REGION_AOUT;
     else if (tok == "B")    region = LE_REGION_BOOL_REG;
@@ -336,30 +336,6 @@ bool CompilerCore::parse_register_addr(const std::string& in, uint16_t* out)
                     ? 0x1FFFU : LE_ADDR_INDEX_MASK;
     *out = (uint16_t)((uint16_t)region | ((uint16_t)idx & mask));
     return true;
-}
-
-std::string CompilerCore::renamed_address(const std::string& address, const std::string& name_for_i)
-{
-    static const std::map<std::string, std::string> NEW_NAMES = {
-        {"DIN", "IN"}, {"DI", "IN"}, {"Q", "OUT"}, {"DOUT", "OUT"}, {"DO", "OUT"}, {"AI", "AIN"}, {"AO", "AOUT"}, {"AQ", "AOUT"},
-        {"M", "B"}, {"BOOL", "B"}, {"INT", "N"}, {"R", "F"}, {"FLOAT", "F"}, {"CMPLX", "C"}};
-    const size_t start = std::min(address.find_first_not_of("% "), address.size());
-    size_t end = start;
-    while (end < address.size() && std::isalpha(static_cast<unsigned char>(address[end]))) end++;
-    const std::string old_name = to_upper_str(address.substr(start, end - start));
-    const auto it = NEW_NAMES.find(old_name);
-    if (it == NEW_NAMES.end() && old_name != "I") return "";
-    const std::string renamed = "%" + (old_name == "I" ? name_for_i : it->second) + address.substr(end);
-    uint16_t unused = 0;
-    return parse_register_addr(renamed, &unused) ? renamed : "";
-}
-
-std::string CompilerCore::old_address_hint(const std::string& address)
-{
-    const std::string renamed = renamed_address(address);
-    if (renamed.empty()) return "";
-    const std::string integer = renamed_address(address, "N");
-    return " Write '" + renamed + "'" + (integer != renamed ? " for an input, or '" + integer + "' for an integer register." : ".");
 }
 
 std::string CompilerCore::custom_function_error(const JsonValue& node)
@@ -431,9 +407,9 @@ BoardProfile CompilerCore::parse_board_profile(
                 if (idx > max_idx) max_idx = idx;
 
                 uint16_t pin = 0;
-                const std::string hint = old_address_hint(kv.first);
-                if (!hint.empty() && !parse_register_addr(kv.first, &pin) && profile.error.empty()) {
-                    profile.error = "Board Profile Error: '" + kv.first + "' in 'pin_map' isn't the address of a pin." + hint;
+                // A key that starts with '%' is an address, so an old name such as '%I5' is a mistake
+                if (!kv.first.empty() && kv.first[0] == '%' && !parse_register_addr(kv.first, &pin) && profile.error.empty()) {
+                    profile.error = "Board Profile Error: '" + kv.first + "' in 'pin_map' isn't the address of a pin.";
                 }
 
                 if (kv.second.is_object() && kv.second.contains("alias")) {
@@ -901,7 +877,7 @@ int CompilerCore::resolve_circuit_aliases(
             }
             if (!ok) {
                 out_error = "Alias Error: alias '" + nm + "' target '" + target +
-                            "' is not a valid register or element." + old_address_hint(target);
+                            "' is not a valid register or element.";
                 return -1;
             }
             le_alias_t a;
@@ -1028,11 +1004,10 @@ bool CompilerCore::build_nvram_descriptor(
         if (out_error.empty()) {
             uint16_t addr = 0;
             const size_t end = std::min(target.find('-'), target.find(".."));
-            const std::string first = renamed_address(target.substr(0, end));
-            const bool is_register = parse_register_addr(first.empty() ? target.substr(0, end) : first, &addr) && !is_pin_address(addr);
+            const bool is_register = parse_register_addr(target.substr(0, end), &addr) && !is_pin_address(addr);
             out_error = "Retentive Register Error: '" + target + "' " +
                         (is_register ? "is a register, but the compiler chooses the places of registers. Write the name of the element instead."
-                                     : "is neither an element nor a pin." + old_address_hint(target));
+                                     : "is neither an element nor a pin.");
         }
     };
 
@@ -1252,14 +1227,14 @@ bool CompilerCore::validate_board_limits(
         if (static_cast<int>(din_count) > max_din || (max_din_idx >= max_din)) {
             board_valid = false;
             out_errors.push_back("Board Validation Error: Circuit uses " + std::to_string(din_count) +
-                " digital inputs (%IN), but target board '" + dev_name + "' only supports up to " + std::to_string(max_din) + ".");
+                " digital inputs (%DIN), but target board '" + dev_name + "' only supports up to " + std::to_string(max_din) + ".");
         }
 
         int max_dout = limits.get("digital_outputs").as_int(board.has_pinmap ? board.derived_dout : 64);
         if (static_cast<int>(dout_count) > max_dout || (max_dout_idx >= max_dout)) {
             board_valid = false;
             out_errors.push_back("Board Validation Error: Circuit uses " + std::to_string(dout_count) +
-                " digital outputs (%OUT), but target board '" + dev_name + "' only supports up to " + std::to_string(max_dout) + ".");
+                " digital outputs (%DOUT), but target board '" + dev_name + "' only supports up to " + std::to_string(max_dout) + ".");
         }
 
         int max_ain = limits.get("analog_inputs").as_int(board.has_pinmap ? board.derived_ain : 16);
@@ -1890,7 +1865,7 @@ int CompilerCore::compile_ex(const std::string& circuit_json_str,
     for (const auto& [addr, drivers] : output_drivers) {
         if (drivers.size() > 1) {
             std::ostringstream ss;
-            ss << "Duplicate Output Error: Multiple output blocks drive the same output channel %OUT"
+            ss << "Duplicate Output Error: Multiple output blocks drive the same output channel %DOUT"
                << (addr & 0x0FFF) << ".";
             std::string err = ss.str();
             out_result->success = 0;

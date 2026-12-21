@@ -45,7 +45,7 @@
   {
    "name": "Q0",
    "type": "DIGITALOUTPUT",
-   "address": "%OUT0"
+   "address": "%DOUT0"
   },
   {
    "name": "P1",
@@ -60,7 +60,7 @@
   {
    "name": "Q1",
    "type": "DIGITALOUTPUT",
-   "address": "%OUT1"
+   "address": "%DOUT1"
   },
   {
    "name": "P2",
@@ -75,7 +75,7 @@
   {
    "name": "Q2",
    "type": "DIGITALOUTPUT",
-   "address": "%OUT2"
+   "address": "%DOUT2"
   }
  ],
  "nets": [

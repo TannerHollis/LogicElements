@@ -43,13 +43,13 @@ def pump_run() -> dict[str, list[tuple[float, float]]]:
             amps = 0
         elif t < 1.5:
             amps = 80
-        elif bench["%OUT0"] and t < 4.4:
+        elif bench["%DOUT0"] and t < 4.4:
             amps = 150
         else:
             amps = 0 if t < 4.4 else 80
-        bench["%IN0"], bench["%AIN0"] = 0.4 <= t < 0.5 or 4.4 <= t < 4.5, amps / 200 * 4095
+        bench["%DIN0"], bench["%AIN0"] = 0.4 <= t < 0.5 or 4.4 <= t < 4.5, amps / 200 * 4095
         bench.step()
-        for name, value in (("START", bench["%IN0"]), ("amps", amps), ("PUMP", bench["%OUT0"]), ("LAMP", bench["%OUT1"])):
+        for name, value in (("START", bench["%DIN0"]), ("amps", amps), ("PUMP", bench["%DOUT0"]), ("LAMP", bench["%DOUT1"])):
             seen[name].append((bench.seconds, float(value)))
     return seen
 

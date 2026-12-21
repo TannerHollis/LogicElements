@@ -28,7 +28,7 @@ The circuit also has an `XOR` whose output leads nowhere, and a multiplication f
 At `-O2`, the whole program is as follows:
 
 ```output
-[0000]  AND            ~B        %IN[0]       %IN[1]       -> %OUT[0]
+[0000]  AND            ~B        %DIN[0]       %DIN[1]       -> %DOUT[0]
 [0001]  MOVE_F         0x00      %AIN[0]      -            -> %AOUT[0]
 [0002]  FMA_F          0x00      %AIN[0]      %AIN[1]      -> %AOUT[0]
 ```

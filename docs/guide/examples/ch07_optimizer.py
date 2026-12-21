@@ -1,7 +1,7 @@
 """What each optimization level does to the same circuit."""
 from bench import le_compiler
 
-IN = lambda name, i: {"name": name, "type": "DIGITALINPUT", "address": f"%IN{i}"}
+IN = lambda name, i: {"name": name, "type": "DIGITALINPUT", "address": f"%DIN{i}"}
 WIRE = lambda source, *targets: {"output": {"name": source, "port": "out"}, "inputs": [{"name": n, "port": p} for n, p in targets]}
 
 circuit = {
@@ -12,7 +12,7 @@ circuit = {
         {"name": "NOT_B", "type": "NOT"}, {"name": "G1", "type": "AND"}, {"name": "G2", "type": "AND"},
         {"name": "G3", "type": "AND"}, {"name": "G4", "type": "OR"}, {"name": "UNUSED", "type": "XOR"},
         {"name": "PRODUCT", "type": "MUL"}, {"name": "SUM", "type": "ADD"},
-        {"name": "O0", "type": "DIGITALOUTPUT", "address": "%OUT0"}, {"name": "O1", "type": "ANALOGOUTPUT", "channel": 0},
+        {"name": "O0", "type": "DIGITALOUTPUT", "address": "%DOUT0"}, {"name": "O1", "type": "ANALOGOUTPUT", "channel": 0},
     ],
     "nets": [
         WIRE("B", ("NOT_B", "in"), ("UNUSED", "b")), WIRE("A", ("G1", "a"), ("G2", "a"), ("UNUSED", "a")),

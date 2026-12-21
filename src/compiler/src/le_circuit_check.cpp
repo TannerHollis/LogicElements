@@ -594,10 +594,7 @@ bool CompilerCore::check_circuit(JsonValue& circuit_doc, const std::map<std::str
                 const uint16_t region = analog ? (input ? LE_REGION_AIN : LE_REGION_AOUT) : (input ? LE_REGION_DIN : LE_REGION_DOUT);
                 uint16_t pin = 0;
                 if (!parse_register_addr(address, &pin) || (pin & LE_ADDR_REGION_MASK) != region) {
-                    std::string example = analog ? (input ? "%AIN0" : "%AOUT0") : (input ? "%IN0" : "%OUT0");
-                    const std::string renamed = renamed_address(address);
-                    uint16_t renamed_pin = 0;
-                    if (parse_register_addr(renamed, &renamed_pin) && (renamed_pin & LE_ADDR_REGION_MASK) == region) example = renamed;
+                    const std::string example = analog ? (input ? "%AIN0" : "%AOUT0") : (input ? "%DIN0" : "%DOUT0");
                     errors.push_back(who + ": '" + address + "' isn't the address of " + (analog ? "an analog " : "a digital ") +
                                      (input ? "input" : "output") + ". Write it like '" + example + "'.");
                 } else if (analog) {

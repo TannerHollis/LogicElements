@@ -36,8 +36,8 @@ enum class ElemDataType {
  * @brief High-level classification governing dead code elimination and execution scheduling.
  */
 enum class ElemCategory {
-    Input,         /**< External input pin (%IN, %AIN). */
-    Output,        /**< External output pin (%OUT, %AOUT); always treated as an execution root. */
+    Input,         /**< External input pin (%DIN, %AIN). */
+    Output,        /**< External output pin (%DOUT, %AOUT); always treated as an execution root. */
     Combinatorial, /**< Pure stateless logic gate or math operation. */
     StatefulBlock, /**< Stateful DSP, protection, timer, or counter block with persistent RAM state. */
     Register,      /**< Explicit named memory register (%B, %N, %F, %C). */

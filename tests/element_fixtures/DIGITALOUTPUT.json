@@ -4,12 +4,12 @@
     {
       "name": "IN1",
       "type": "DIGITALINPUT",
-      "address": "%IN0"
+      "address": "%DIN0"
     },
     {
       "name": "OUT1",
       "type": "DIGITALOUTPUT",
-      "address": "%OUT0"
+      "address": "%DOUT0"
     }
   ],
   "nets": [

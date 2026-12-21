@@ -17,7 +17,7 @@ f.text(30, 141, "a signal on an input pin", 10.5, SOFT, "start")
 f.save("08-scan")
 
 f = Figure(670, 92)
-f.cells(12, 24, 38, [("IN", "bits", 52), ("OUT", "bits", 52), ("B", "bits", 72), ("F", "32-bit float", 104), ("N", "32-bit integer", 88), ("C", "two floats", 88),
+f.cells(12, 24, 38, [("DIN", "bits", 52), ("DOUT", "bits", 52), ("B", "bits", 72), ("F", "32-bit float", 104), ("N", "32-bit integer", 88), ("C", "two floats", 88),
                      ("AIN", "raw and scaled", 104), ("AOUT", "float", 84)], 12)
 f.text(12, 12, "One block of static memory, cut to the sizes that the program asks for", 10.5, SOFT, "start")
 f.save("08-memory")

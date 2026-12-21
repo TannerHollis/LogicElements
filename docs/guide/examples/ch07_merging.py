@@ -34,7 +34,7 @@ def phasors(kind: str, first: dict, second: dict, ports: tuple[str, ...]) -> dic
     targets = lambda port: (("E0", port), ("E1", port))
     return {"elements": [*analog(4), {"name": "P", "type": "RECT2COMPLEX"}, {"name": "Q", "type": "RECT2COMPLEX"},
                          {"name": "E0", "type": kind, **first}, {"name": "E1", "type": kind, **second},
-                         {"name": "T0", "type": "DIGITALOUTPUT", "address": "%OUT0"}, {"name": "T1", "type": "DIGITALOUTPUT", "address": "%OUT1"}],
+                         {"name": "T0", "type": "DIGITALOUTPUT", "address": "%DOUT0"}, {"name": "T1", "type": "DIGITALOUTPUT", "address": "%DOUT1"}],
             "nets": [wire("X0", ("P", "a")), wire("X1", ("P", "b")), wire("X2", ("Q", "a")), wire("X3", ("Q", "b")),
                      *(wire(source, *targets(port)) for source, port in zip("PQ", ports)),
                      wire("E0", ("T0", "in")), wire("E1", ("T1", "in"))]}
@@ -56,9 +56,9 @@ DIFFERENTIALS = phasors("DIFF_87", {"input_count": 2, "o87p": 50.0}, {"input_cou
 CASES = (("sqrt(4) and sqrt(9), port x", roots("x"), [4, 9], ("%AOUT0", "%AOUT1"), 0.01),
          ("sqrt(4) and sqrt(9), port in", roots("in"), [4, 9], ("%AOUT0", "%AOUT1"), 0.01),
          ("30 limited to 10 and to 20", clamps(), [30], ("%AOUT0", "%AOUT1"), 0.01),
-         ("zones of 8 and 12 ohms, at 10 ohms", ZONES, [voltage.real, voltage.imag, 5, 0], ("%OUT0", "%OUT1"), 0.01),
-         ("51 pickups of 20 and 2 A, at 10 A", PICKUPS, [10, 0, 0, 0], ("%OUT0", "%OUT1"), 5),
-         ("87 pickups of 50 and 0.3, at 10 A", DIFFERENTIALS, [10, 0, 0, 0], ("%OUT0", "%OUT1"), 0.01))
+         ("zones of 8 and 12 ohms, at 10 ohms", ZONES, [voltage.real, voltage.imag, 5, 0], ("%DOUT0", "%DOUT1"), 0.01),
+         ("51 pickups of 20 and 2 A, at 10 A", PICKUPS, [10, 0, 0, 0], ("%DOUT0", "%DOUT1"), 5),
+         ("87 pickups of 50 and 0.3, at 10 A", DIFFERENTIALS, [10, 0, 0, 0], ("%DOUT0", "%DOUT1"), 0.01))
 
 if __name__ == "__main__":
     print(f"{'two outputs':<38} -O0     -O1     -O2")

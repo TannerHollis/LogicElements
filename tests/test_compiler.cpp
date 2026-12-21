@@ -88,10 +88,10 @@ void test_basic_and_circuit()
     const char* circuit_json = R"({
         "name": "TestAndCircuit",
         "elements": [
-            { "name": "IN1", "type": "DIGITALINPUT", "address": "%IN0" },
-            { "name": "IN2", "type": "DIGITALINPUT", "address": "%IN1" },
+            { "name": "IN1", "type": "DIGITALINPUT", "address": "%DIN0" },
+            { "name": "IN2", "type": "DIGITALINPUT", "address": "%DIN1" },
             { "name": "AND1", "type": "AND" },
-            { "name": "OUT1", "type": "DIGITALOUTPUT", "address": "%OUT0" }
+            { "name": "OUT1", "type": "DIGITALOUTPUT", "address": "%DOUT0" }
         ],
         "nets": [
             { "output": { "name": "IN1", "port": "out" }, "inputs": [ { "name": "AND1", "port": "a" } ] },
@@ -179,10 +179,10 @@ void test_board_limits_validation()
     const char* circuit_json = R"({
         "name": "ExcessiveInputs",
         "elements": [
-            { "name": "IN1", "type": "DIGITALINPUT", "address": "%IN0" },
-            { "name": "IN2", "type": "DIGITALINPUT", "address": "%IN1" },
-            { "name": "IN3", "type": "DIGITALINPUT", "address": "%IN2" },
-            { "name": "OUT1", "type": "DIGITALOUTPUT", "address": "%OUT0" }
+            { "name": "IN1", "type": "DIGITALINPUT", "address": "%DIN0" },
+            { "name": "IN2", "type": "DIGITALINPUT", "address": "%DIN1" },
+            { "name": "IN3", "type": "DIGITALINPUT", "address": "%DIN2" },
+            { "name": "OUT1", "type": "DIGITALOUTPUT", "address": "%DOUT0" }
         ],
         "nets": []
     })";
@@ -218,9 +218,9 @@ void test_custom_node_ext_call()
     const char* circuit_json = R"({
         "name": "CustomNodeCircuit",
         "elements": [
-            { "name": "IN1", "type": "DIGITALINPUT", "address": "%IN0" },
+            { "name": "IN1", "type": "DIGITALINPUT", "address": "%DIN0" },
             { "name": "CUST1", "type": "CUSTOM_FILTER", "function_id": 5, "output_type": "bool" },
-            { "name": "OUT1", "type": "DIGITALOUTPUT", "address": "%OUT0" }
+            { "name": "OUT1", "type": "DIGITALOUTPUT", "address": "%DOUT0" }
         ],
         "nets": [
             { "output": { "name": "IN1", "port": "out" }, "inputs": [ { "name": "CUST1", "port": "input_0" } ] },
@@ -261,10 +261,10 @@ void test_direct_destination_coalescing()
     const char* circuit_json = R"({
         "name": "DirectDestTest",
         "elements": [
-            { "name": "IN1", "type": "DIGITALINPUT", "address": "%IN0" },
-            { "name": "IN2", "type": "DIGITALINPUT", "address": "%IN1" },
+            { "name": "IN1", "type": "DIGITALINPUT", "address": "%DIN0" },
+            { "name": "IN2", "type": "DIGITALINPUT", "address": "%DIN1" },
             { "name": "AND1", "type": "AND" },
-            { "name": "OUT1", "type": "DIGITALOUTPUT", "address": "%OUT0" }
+            { "name": "OUT1", "type": "DIGITALOUTPUT", "address": "%DOUT0" }
         ],
         "nets": [
             { "output": { "name": "IN1", "port": "out" }, "inputs": [ { "name": "AND1", "port": "a" } ] },
@@ -316,11 +316,11 @@ void test_inversion_folding()
     const char* circuit_json = R"({
         "name": "InvertFoldTest",
         "elements": [
-            { "name": "IN1", "type": "DIGITALINPUT", "address": "%IN0" },
-            { "name": "IN2", "type": "DIGITALINPUT", "address": "%IN1" },
+            { "name": "IN1", "type": "DIGITALINPUT", "address": "%DIN0" },
+            { "name": "IN2", "type": "DIGITALINPUT", "address": "%DIN1" },
             { "name": "NOT1", "type": "NOT" },
             { "name": "AND1", "type": "AND" },
-            { "name": "OUT1", "type": "DIGITALOUTPUT", "address": "%OUT0" }
+            { "name": "OUT1", "type": "DIGITALOUTPUT", "address": "%DOUT0" }
         ],
         "nets": [
             { "output": { "name": "IN1", "port": "out" }, "inputs": [ { "name": "NOT1", "port": "in" } ] },
@@ -362,11 +362,11 @@ void test_dead_code_elimination()
     const char* circuit_json = R"({
         "name": "DeadCodeTest",
         "elements": [
-            { "name": "IN1", "type": "DIGITALINPUT", "address": "%IN0" },
-            { "name": "IN2", "type": "DIGITALINPUT", "address": "%IN1" },
-            { "name": "IN3", "type": "DIGITALINPUT", "address": "%IN2" },
+            { "name": "IN1", "type": "DIGITALINPUT", "address": "%DIN0" },
+            { "name": "IN2", "type": "DIGITALINPUT", "address": "%DIN1" },
+            { "name": "IN3", "type": "DIGITALINPUT", "address": "%DIN2" },
             { "name": "AND_ACTIVE", "type": "AND" },
-            { "name": "OUT1", "type": "DIGITALOUTPUT", "address": "%OUT0" },
+            { "name": "OUT1", "type": "DIGITALOUTPUT", "address": "%DOUT0" },
             { "name": "OR_DEAD", "type": "OR" },
             { "name": "NOT_DEAD", "type": "NOT" }
         ],
@@ -402,12 +402,12 @@ void test_common_subexpression_elimination()
     const char* circuit_json = R"({
         "name": "CseTest",
         "elements": [
-            { "name": "IN1", "type": "DIGITALINPUT", "address": "%IN0" },
-            { "name": "IN2", "type": "DIGITALINPUT", "address": "%IN1" },
+            { "name": "IN1", "type": "DIGITALINPUT", "address": "%DIN0" },
+            { "name": "IN2", "type": "DIGITALINPUT", "address": "%DIN1" },
             { "name": "AND1", "type": "AND" },
             { "name": "AND2", "type": "AND" },
-            { "name": "OUT1", "type": "DIGITALOUTPUT", "address": "%OUT0" },
-            { "name": "OUT2", "type": "DIGITALOUTPUT", "address": "%OUT1" }
+            { "name": "OUT1", "type": "DIGITALOUTPUT", "address": "%DOUT0" },
+            { "name": "OUT2", "type": "DIGITALOUTPUT", "address": "%DOUT1" }
         ],
         "nets": [
             { "output": { "name": "IN1", "port": "out" }, "inputs": [ { "name": "AND1", "port": "a" }, { "name": "AND2", "port": "a" } ] },
@@ -449,7 +449,7 @@ struct CseRun {
     bool ok = false;
     size_t operations = 0;      /* instructions that aren't a MOVE */
     float f[2] = {0.0f, 0.0f};  /* %AOUT0 and %AOUT1 */
-    bool b[2] = {false, false}; /* %OUT0 and %OUT1 */
+    bool b[2] = {false, false}; /* %DOUT0 and %DOUT1 */
 };
 
 static CseRun cse_run(const std::string& elements, const std::vector<std::string>& nets, int level,
@@ -459,7 +459,7 @@ static CseRun cse_run(const std::string& elements, const std::vector<std::string
     for (int i = 0; i < 4; i++) {
         std::string n = std::to_string(i);
         json += "{\"name\":\"X" + n + "\",\"type\":\"ANALOGINPUT\",\"channel\":" + n + ",\"mode\":\"raw\"},";
-        json += "{\"name\":\"D" + n + "\",\"type\":\"DIGITALINPUT\",\"address\":\"%IN" + n + "\"},";
+        json += "{\"name\":\"D" + n + "\",\"type\":\"DIGITALINPUT\",\"address\":\"%DIN" + n + "\"},";
     }
     json += elements + "],\"nets\":[";
     for (size_t i = 0; i < nets.size(); i++) json += (i ? "," : "") + nets[i];
@@ -496,7 +496,7 @@ static CseRun cse_run(const std::string& elements, const std::vector<std::string
 static const char* const CSE_AOUTS =
     ",{\"name\":\"Y0\",\"type\":\"ANALOGOUTPUT\",\"channel\":0},{\"name\":\"Y1\",\"type\":\"ANALOGOUTPUT\",\"channel\":1}";
 static const char* const CSE_DOUTS =
-    ",{\"name\":\"Q0\",\"type\":\"DIGITALOUTPUT\",\"address\":\"%OUT0\"},{\"name\":\"Q1\",\"type\":\"DIGITALOUTPUT\",\"address\":\"%OUT1\"}";
+    ",{\"name\":\"Q0\",\"type\":\"DIGITALOUTPUT\",\"address\":\"%DOUT0\"},{\"name\":\"Q1\",\"type\":\"DIGITALOUTPUT\",\"address\":\"%DOUT1\"}";
 
 static std::string cse_pair(const std::string& type, const std::string& props0 = "", const std::string& props1 = "")
 {
@@ -824,9 +824,9 @@ void test_constant_folding()
         "name": "ConstFoldTest",
         "elements": [
             { "name": "C_FALSE", "type": "CONSTANT", "dataType": "bool", "value": false },
-            { "name": "IN1", "type": "DIGITALINPUT", "address": "%IN0" },
+            { "name": "IN1", "type": "DIGITALINPUT", "address": "%DIN0" },
             { "name": "AND1", "type": "AND" },
-            { "name": "OUT1", "type": "DIGITALOUTPUT", "address": "%OUT0" }
+            { "name": "OUT1", "type": "DIGITALOUTPUT", "address": "%DOUT0" }
         ],
         "nets": [
             { "output": { "name": "C_FALSE", "port": "out" }, "inputs": [ { "name": "AND1", "port": "a" } ] },
@@ -859,10 +859,10 @@ void test_double_negation()
     const char* circuit_json = R"({
         "name": "DoubleNegationTest",
         "elements": [
-            { "name": "IN1", "type": "DIGITALINPUT", "address": "%IN0" },
+            { "name": "IN1", "type": "DIGITALINPUT", "address": "%DIN0" },
             { "name": "NOT1", "type": "NOT" },
             { "name": "NOT2", "type": "NOT" },
-            { "name": "OUT1", "type": "DIGITALOUTPUT", "address": "%OUT0" }
+            { "name": "OUT1", "type": "DIGITALOUTPUT", "address": "%DOUT0" }
         ],
         "nets": [
             { "output": { "name": "IN1", "port": "out" }, "inputs": [ { "name": "NOT1", "port": "in" } ] },
@@ -1019,11 +1019,11 @@ void test_mux_block()
     const char* circuit_json = R"({
         "name": "MuxTest",
         "elements": [
-            { "name": "IN0", "type": "DIGITALINPUT", "address": "%IN0" },
-            { "name": "IN1", "type": "DIGITALINPUT", "address": "%IN1" },
-            { "name": "SEL", "type": "DIGITALINPUT", "address": "%IN2" },
+            { "name": "IN0", "type": "DIGITALINPUT", "address": "%DIN0" },
+            { "name": "IN1", "type": "DIGITALINPUT", "address": "%DIN1" },
+            { "name": "SEL", "type": "DIGITALINPUT", "address": "%DIN2" },
             { "name": "M1", "type": "MUX" },
-            { "name": "OUT", "type": "DIGITALOUTPUT", "address": "%OUT0" }
+            { "name": "OUT", "type": "DIGITALOUTPUT", "address": "%DOUT0" }
         ],
         "nets": [
             { "output": { "name": "IN0", "port": "out" }, "inputs": [ { "name": "M1", "port": "a" } ] },
@@ -1158,7 +1158,7 @@ void test_timer_runs_via_heap()
     const char* circuit_json = R"({
         "name": "TimerHeap",
         "elements": [
-            { "name": "IN0", "type": "DIGITALINPUT", "address": "%IN0" },
+            { "name": "IN0", "type": "DIGITALINPUT", "address": "%DIN0" },
             { "name": "T1", "type": "TON", "preset_ms": 50 }
         ],
         "nets": [
@@ -1453,10 +1453,10 @@ void test_multi_input_gate_decomposition(void)
     const char* circuit_json = R"({
         "name": "Gates",
         "elements": [
-            { "name": "IN0", "type": "DIGITALINPUT", "address": "%IN0" },
-            { "name": "IN1", "type": "DIGITALINPUT", "address": "%IN1" },
-            { "name": "IN2", "type": "DIGITALINPUT", "address": "%IN2" },
-            { "name": "IN3", "type": "DIGITALINPUT", "address": "%IN3" },
+            { "name": "IN0", "type": "DIGITALINPUT", "address": "%DIN0" },
+            { "name": "IN1", "type": "DIGITALINPUT", "address": "%DIN1" },
+            { "name": "IN2", "type": "DIGITALINPUT", "address": "%DIN2" },
+            { "name": "IN3", "type": "DIGITALINPUT", "address": "%DIN3" },
             { "name": "A4", "type": "AND" },
             { "name": "O3", "type": "OR" },
             { "name": "RA", "type": "BOOLREGISTER" },
@@ -1518,7 +1518,7 @@ static int run_gate_truth(const char* type, int n)
     std::string j = "{\"name\":\"gate\",\"elements\":[";
     for (int k = 0; k < n; k++) {
         j += "{\"name\":\"IN" + std::to_string(k) + "\",\"type\":\"DIGITALINPUT\",";
-        j += "\"address\":\"%IN" + std::to_string(k) + "\"},";
+        j += "\"address\":\"%DIN" + std::to_string(k) + "\"},";
     }
     j += "{\"name\":\"G\",\"type\":\"" + std::string(type) + "\"},";
     j += "{\"name\":\"R\",\"type\":\"BOOLREGISTER\"}";
@@ -1881,7 +1881,7 @@ void test_arena_capacity()
     const char* circuit_json = R"({
         "name": "ArenaFit",
         "elements": [
-            { "name": "IN0", "type": "DIGITALINPUT", "address": "%IN0" },
+            { "name": "IN0", "type": "DIGITALINPUT", "address": "%DIN0" },
             { "name": "T1", "type": "TON", "preset_ms": 100 }
         ],
         "nets": [
@@ -2127,13 +2127,13 @@ void test_aliases_and_pulse()
         "name": "AliasCircuit",
         "elements": [
             { "name": "B0", "type": "BOOLREGISTER" },
-            { "name": "DO1", "type": "DIGITALOUTPUT", "address": "%OUT0" },
+            { "name": "DO1", "type": "DIGITALOUTPUT", "address": "%DOUT0" },
             { "name": "F1", "type": "FLOATREGISTER" }
         ],
         "aliases": {
             "TRIP": "B0",
             "SSP":  "B0",
-            "LED":  "%OUT0",
+            "LED":  "%DOUT0",
             "FVAL": "F1"
         },
         "nets": []
@@ -2242,8 +2242,8 @@ void test_net_error_paths()
     // A net from an element that doesn't exist is rejected by name.
     const char* dangling = R"({
         "name": "Dangling",
-        "elements": [ { "name": "IN1", "type": "DIGITALINPUT", "address": "%IN0" },
-                      { "name": "O1", "type": "DIGITALOUTPUT", "address": "%OUT0" } ],
+        "elements": [ { "name": "IN1", "type": "DIGITALINPUT", "address": "%DIN0" },
+                      { "name": "O1", "type": "DIGITALOUTPUT", "address": "%DOUT0" } ],
         "nets": [ { "output": { "name": "GHOST", "port": "out" },
                      "inputs": [ { "name": "O1", "port": "in" } ] } ]
     })";
@@ -2270,7 +2270,7 @@ void test_net_error_paths()
     const char* self_loop = R"({
         "name": "SelfLoop",
         "elements": [ { "name": "NX", "type": "NOT" },
-                      { "name": "O1", "type": "DIGITALOUTPUT", "address": "%OUT0" } ],
+                      { "name": "O1", "type": "DIGITALOUTPUT", "address": "%DOUT0" } ],
         "nets": [ { "output": { "name": "NX", "port": "out" }, "inputs": [ { "name": "NX", "port": "a" } ] },
                   { "output": { "name": "NX", "port": "out" }, "inputs": [ { "name": "O1", "port": "in" } ] } ]
     })";
@@ -2334,8 +2334,8 @@ void test_binary_determinism()
     const char* circuit_json = R"({
         "name": "Determinism",
         "elements": [
-            { "name": "IN1", "type": "DIGITALINPUT", "address": "%IN0" },
-            { "name": "IN2", "type": "DIGITALINPUT", "address": "%IN1" },
+            { "name": "IN1", "type": "DIGITALINPUT", "address": "%DIN0" },
+            { "name": "IN2", "type": "DIGITALINPUT", "address": "%DIN1" },
             { "name": "A1", "type": "AND" },
             { "name": "R1", "type": "BOOLREGISTER" }
         ],
@@ -2367,8 +2367,8 @@ void test_binary_header_fields()
     const char* circuit_json = R"({
         "name": "HeaderFields",
         "elements": [
-            { "name": "IN1", "type": "DIGITALINPUT", "address": "%IN0" },
-            { "name": "O1", "type": "DIGITALOUTPUT", "address": "%OUT1" },
+            { "name": "IN1", "type": "DIGITALINPUT", "address": "%DIN0" },
+            { "name": "O1", "type": "DIGITALOUTPUT", "address": "%DOUT1" },
             { "name": "B1", "type": "BOOLREGISTER" },
             { "name": "F1", "type": "FLOATREGISTER" },
             { "name": "I1", "type": "INTREGISTER" }
@@ -2404,8 +2404,8 @@ void test_timing_descriptor(void)
     const char* light_json = R"({
         "name": "TimingLight",
         "elements": [
-            { "name": "IN1", "type": "DIGITALINPUT", "address": "%IN0" },
-            { "name": "O1", "type": "DIGITALOUTPUT", "address": "%OUT0" }
+            { "name": "IN1", "type": "DIGITALINPUT", "address": "%DIN0" },
+            { "name": "O1", "type": "DIGITALOUTPUT", "address": "%DOUT0" }
         ],
         "nets": [ { "output": { "name": "IN1", "port": "out" }, "inputs": [ { "name": "O1", "port": "in" } ] } ]
     })";
@@ -2432,11 +2432,11 @@ void test_timing_descriptor(void)
     const char* heavy_json = R"({
         "name": "TimingHeavy",
         "elements": [
-            { "name": "IN1", "type": "DIGITALINPUT", "address": "%IN0" },
-            { "name": "I2", "type": "DIGITALINPUT", "address": "%IN1" },
+            { "name": "IN1", "type": "DIGITALINPUT", "address": "%DIN0" },
+            { "name": "I2", "type": "DIGITALINPUT", "address": "%DIN1" },
             { "name": "G1", "type": "OR" },
             { "name": "G2", "type": "AND" },
-            { "name": "O1", "type": "DIGITALOUTPUT", "address": "%OUT0" }
+            { "name": "O1", "type": "DIGITALOUTPUT", "address": "%DOUT0" }
         ],
         "nets": [
             { "output": { "name": "IN1", "port": "out" }, "inputs": [ { "name": "G1", "port": "a" } ] },
@@ -2464,8 +2464,8 @@ void test_circuit_owns_scan_rate(void)
         "name": "Rated",
         "scan_rate_hz": 960,
         "elements": [
-            { "name": "IN1", "type": "DIGITALINPUT", "address": "%IN0" },
-            { "name": "O1", "type": "DIGITALOUTPUT", "address": "%OUT0" }
+            { "name": "IN1", "type": "DIGITALINPUT", "address": "%DIN0" },
+            { "name": "O1", "type": "DIGITALOUTPUT", "address": "%DOUT0" }
         ],
         "nets": [ { "output": { "name": "IN1", "port": "out" }, "inputs": [ { "name": "O1", "port": "in" } ] } ]
     })";
@@ -2496,8 +2496,8 @@ void test_circuit_owns_scan_rate(void)
         "name": "TooFast",
         "scan_rate_hz": 960,
         "elements": [
-            { "name": "IN1", "type": "DIGITALINPUT", "address": "%IN0" },
-            { "name": "O1", "type": "DIGITALOUTPUT", "address": "%OUT0" }
+            { "name": "IN1", "type": "DIGITALINPUT", "address": "%DIN0" },
+            { "name": "O1", "type": "DIGITALOUTPUT", "address": "%DOUT0" }
         ],
         "nets": [ { "output": { "name": "IN1", "port": "out" }, "inputs": [ { "name": "O1", "port": "in" } ] } ]
     })";
@@ -2546,8 +2546,8 @@ void test_disasm_content()
     const char* circuit_json = R"({
         "name": "Disasm",
         "elements": [
-            { "name": "IN1", "type": "DIGITALINPUT", "address": "%IN0" },
-            { "name": "O1", "type": "DIGITALOUTPUT", "address": "%OUT0" },
+            { "name": "IN1", "type": "DIGITALINPUT", "address": "%DIN0" },
+            { "name": "O1", "type": "DIGITALOUTPUT", "address": "%DOUT0" },
             { "name": "F1", "type": "FLOATREGISTER" }
         ],
         "nets": [ { "output": { "name": "IN1", "port": "out" }, "inputs": [ { "name": "O1", "port": "in" } ] } ],
@@ -2557,8 +2557,8 @@ void test_disasm_content()
     int rc = le_compile_json(circuit_json, nullptr, &res);
     TEST_ASSERT(rc == 0 && res.success, "disasm circuit compiles");
     const char* d = res.disassembly_text ? res.disassembly_text : "";
-    TEST_ASSERT(std::strstr(d, "%IN[0]") != NULL, "disasm shows %IN mnemonic");
-    TEST_ASSERT(std::strstr(d, "%OUT[0]") != NULL, "disasm shows %OUT mnemonic");
+    TEST_ASSERT(std::strstr(d, "%DIN[0]") != NULL, "disasm shows %DIN mnemonic");
+    TEST_ASSERT(std::strstr(d, "%DOUT[0]") != NULL, "disasm shows %DOUT mnemonic");
     TEST_ASSERT(std::strstr(d, "%F[") != NULL, "disasm shows %F mnemonic");
     TEST_ASSERT(std::strstr(d, "Register Aliases (2):") != NULL, "disasm renders the alias table");
     le_compile_result_free(&res);
@@ -2592,12 +2592,12 @@ void test_inversion_combinations()
     const char* circuit_json = R"({
         "name": "InvCombos",
         "elements": [
-            { "name": "IA", "type": "DIGITALINPUT", "address": "%IN0" },
-            { "name": "IB", "type": "DIGITALINPUT", "address": "%IN1" },
+            { "name": "IA", "type": "DIGITALINPUT", "address": "%DIN0" },
+            { "name": "IB", "type": "DIGITALINPUT", "address": "%DIN1" },
             { "name": "N1", "type": "NOT" },
             { "name": "N2", "type": "NOT" },
             { "name": "G", "type": "AND" },
-            { "name": "O1", "type": "DIGITALOUTPUT", "address": "%OUT0" }
+            { "name": "O1", "type": "DIGITALOUTPUT", "address": "%DOUT0" }
         ],
         "nets": [
             { "output": { "name": "IA", "port": "out" }, "inputs": [ { "name": "N1", "port": "a" } ] },
@@ -2637,17 +2637,17 @@ void test_integrated_pipeline_step()
     const char* circuit_json = R"({
         "name": "Integrated",
         "elements": [
-            { "name": "IN0", "type": "DIGITALINPUT", "address": "%IN0" },
-            { "name": "IN1", "type": "DIGITALINPUT", "address": "%IN1" },
+            { "name": "IN0", "type": "DIGITALINPUT", "address": "%DIN0" },
+            { "name": "IN1", "type": "DIGITALINPUT", "address": "%DIN1" },
             { "name": "T1", "type": "TON", "preset_ms": 100 },
             { "name": "G1", "type": "AND" },
-            { "name": "O0", "type": "DIGITALOUTPUT", "address": "%OUT0" },
+            { "name": "O0", "type": "DIGITALOUTPUT", "address": "%DOUT0" },
             { "name": "C1", "type": "CONSTANT", "dataType": "float", "value": 1.0 },
             { "name": "C2", "type": "CONSTANT", "dataType": "float", "value": 1.0 },
             { "name": "A1", "type": "ADD" },
             { "name": "F1", "type": "FLOATREGISTER" },
             { "name": "CP", "type": "CMP_GT" },
-            { "name": "O1", "type": "DIGITALOUTPUT", "address": "%OUT1" }
+            { "name": "O1", "type": "DIGITALOUTPUT", "address": "%DOUT1" }
         ],
         "nets": [
             { "output": { "name": "IN0", "port": "out" }, "inputs": [ { "name": "T1", "port": "in" } ] },
@@ -2730,10 +2730,10 @@ void test_comms_upload_endtoend()
     const char* circuit_json = R"({
         "name": "WireProg",
         "elements": [
-            { "name": "IN0", "type": "DIGITALINPUT", "address": "%IN0" },
-            { "name": "IN1", "type": "DIGITALINPUT", "address": "%IN1" },
+            { "name": "IN0", "type": "DIGITALINPUT", "address": "%DIN0" },
+            { "name": "IN1", "type": "DIGITALINPUT", "address": "%DIN1" },
             { "name": "X1", "type": "XOR" },
-            { "name": "O0", "type": "DIGITALOUTPUT", "address": "%OUT0" }
+            { "name": "O0", "type": "DIGITALOUTPUT", "address": "%DOUT0" }
         ],
         "nets": [
             { "output": { "name": "IN0", "port": "out" }, "inputs": [ { "name": "X1", "port": "a" } ] },
@@ -2840,12 +2840,12 @@ void test_analog_output_pipeline()
 
 void test_sparse_io_addressing_accommodated()
 {
-    // Circuit uses only %IN4 and %OUT5 (no lower inputs/outputs declared)
+    // Circuit uses only %DIN4 and %DOUT5 (no lower inputs/outputs declared)
     const char* circuit_json = R"({
         "name": "SparseIOCircuit",
         "elements": [
-            { "name": "BTN4", "type": "DIGITALINPUT", "address": "%IN4" },
-            { "name": "OUT5", "type": "DIGITALOUTPUT", "address": "%OUT5" }
+            { "name": "BTN4", "type": "DIGITALINPUT", "address": "%DIN4" },
+            { "name": "OUT5", "type": "DIGITALOUTPUT", "address": "%DOUT5" }
         ],
         "nets": [
             { "output": { "name": "BTN4", "port": "out" }, "inputs": [ { "name": "OUT5", "port": "in" } ] }
@@ -2858,19 +2858,19 @@ void test_sparse_io_addressing_accommodated()
 
     le_header_t h;
     TEST_ASSERT(le_loader_validate(res.binary_data, res.binary_size, &h) == LE_OK, "sparse binary validates");
-    TEST_ASSERT(h.digital_in_count >= 5, "header allocates at least 5 DIN for %IN4");
-    TEST_ASSERT(h.digital_out_count >= 6, "header allocates at least 6 DOUT for %OUT5");
+    TEST_ASSERT(h.digital_in_count >= 5, "header allocates at least 5 DIN for %DIN4");
+    TEST_ASSERT(h.digital_out_count >= 6, "header allocates at least 6 DOUT for %DOUT5");
 
     le_vm_t vm;
     le_vm_init(&vm);
     TEST_ASSERT(le_loader_load(&vm, res.binary_data, res.binary_size) == LE_OK, "sparse binary loads into VM");
 
-    // %IN4 can be written and read through process image
+    // %DIN4 can be written and read through process image
     le_process_image_set_bool(&vm.image, LE_ADDR_MAKE_DIN(4), true);
-    TEST_ASSERT(le_process_image_get_bool(&vm.image, LE_ADDR_MAKE_DIN(4)) == true, "%IN4 readback is true");
+    TEST_ASSERT(le_process_image_get_bool(&vm.image, LE_ADDR_MAKE_DIN(4)) == true, "%DIN4 readback is true");
 
     TEST_ASSERT(le_vm_step(&vm, 0) == LE_OK, "vm step succeeds");
-    TEST_ASSERT(le_process_image_get_bool(&vm.image, LE_ADDR_MAKE_DOUT(5)) == true, "%OUT5 is set by %IN4");
+    TEST_ASSERT(le_process_image_get_bool(&vm.image, LE_ADDR_MAKE_DOUT(5)) == true, "%DOUT5 is set by %DIN4");
 
     le_compile_result_free(&res);
 
@@ -2986,15 +2986,15 @@ void test_dedicated_latch_node_state_retention()
     const char* circuit_json = R"({
         "name": "Dedicated_Latch_Circuit",
         "elements": [
-            { "name": "IN0", "type": "DIGITALINPUT", "address": "%IN0" },
-            { "name": "IN4", "type": "DIGITALINPUT", "address": "%IN4" },
-            { "name": "IN1", "type": "DIGITALINPUT", "address": "%IN1" },
-            { "name": "IN2", "type": "DIGITALINPUT", "address": "%IN2" },
+            { "name": "IN0", "type": "DIGITALINPUT", "address": "%DIN0" },
+            { "name": "IN4", "type": "DIGITALINPUT", "address": "%DIN4" },
+            { "name": "IN1", "type": "DIGITALINPUT", "address": "%DIN1" },
+            { "name": "IN2", "type": "DIGITALINPUT", "address": "%DIN2" },
             { "name": "L1", "type": "LATCH" },
-            { "name": "OUT0", "type": "DIGITALOUTPUT", "address": "%OUT0" },
+            { "name": "OUT0", "type": "DIGITALOUTPUT", "address": "%DOUT0" },
             { "name": "AND1", "type": "AND" },
             { "name": "OR1", "type": "OR" },
-            { "name": "OUT1", "type": "DIGITALOUTPUT", "address": "%OUT1" }
+            { "name": "OUT1", "type": "DIGITALOUTPUT", "address": "%DOUT1" }
         ],
         "nets": [
             { "output": { "name": "IN0", "port": "out" }, "inputs": [ { "name": "L1", "port": "s" } ] },
@@ -3111,10 +3111,10 @@ void test_boolean_simplification_annihilation()
     const char* circuit_and = R"({
         "name": "AnnihilationAnd",
         "elements": [
-            { "name": "IN1", "type": "DIGITALINPUT", "address": "%IN0" },
+            { "name": "IN1", "type": "DIGITALINPUT", "address": "%DIN0" },
             { "name": "NOT1", "type": "NOT" },
             { "name": "AND1", "type": "AND" },
-            { "name": "OUT1", "type": "DIGITALOUTPUT", "address": "%OUT0" }
+            { "name": "OUT1", "type": "DIGITALOUTPUT", "address": "%DOUT0" }
         ],
         "nets": [
             { "output": { "name": "IN1", "port": "out" }, "inputs": [ { "name": "NOT1", "port": "in" }, { "name": "AND1", "port": "b" } ] },
@@ -3127,7 +3127,7 @@ void test_boolean_simplification_annihilation()
     le_compile_result_t res_and;
     int rc = le_compile_json_ex(circuit_and, nullptr, &opt_full, &res_and);
     TEST_ASSERT(rc == 0 && res_and.success == 1, "Annihilation AND compile failed");
-    // AND1 and NOT1 should both be eliminated, collapsing to a single MOVE FALSE -> %OUT[0]
+    // AND1 and NOT1 should both be eliminated, collapsing to a single MOVE FALSE -> %DOUT[0]
     TEST_ASSERT(res_and.instruction_count == 1, "Expected 1 instruction (constant FALSE write)");
 
     le_vm_t vm;
@@ -3149,10 +3149,10 @@ void test_boolean_simplification_annihilation()
     const char* circuit_or = R"({
         "name": "AnnihilationOr",
         "elements": [
-            { "name": "IN1", "type": "DIGITALINPUT", "address": "%IN0" },
+            { "name": "IN1", "type": "DIGITALINPUT", "address": "%DIN0" },
             { "name": "NOT1", "type": "NOT" },
             { "name": "OR1", "type": "OR" },
-            { "name": "OUT1", "type": "DIGITALOUTPUT", "address": "%OUT0" }
+            { "name": "OUT1", "type": "DIGITALOUTPUT", "address": "%DOUT0" }
         ],
         "nets": [
             { "output": { "name": "IN1", "port": "out" }, "inputs": [ { "name": "NOT1", "port": "in" }, { "name": "OR1", "port": "b" } ] },
@@ -3182,9 +3182,9 @@ void test_boolean_simplification_idempotence()
     const char* circuit_and = R"({
         "name": "IdempotenceAnd",
         "elements": [
-            { "name": "IN1", "type": "DIGITALINPUT", "address": "%IN0" },
+            { "name": "IN1", "type": "DIGITALINPUT", "address": "%DIN0" },
             { "name": "AND1", "type": "AND" },
-            { "name": "OUT1", "type": "DIGITALOUTPUT", "address": "%OUT0" }
+            { "name": "OUT1", "type": "DIGITALOUTPUT", "address": "%DOUT0" }
         ],
         "nets": [
             { "output": { "name": "IN1", "port": "out" }, "inputs": [ { "name": "AND1", "port": "a" }, { "name": "AND1", "port": "b" } ] },
@@ -3216,9 +3216,9 @@ void test_boolean_simplification_idempotence()
     const char* circuit_xor = R"({
         "name": "IdempotenceXor",
         "elements": [
-            { "name": "IN1", "type": "DIGITALINPUT", "address": "%IN0" },
+            { "name": "IN1", "type": "DIGITALINPUT", "address": "%DIN0" },
             { "name": "XOR1", "type": "XOR" },
-            { "name": "OUT1", "type": "DIGITALOUTPUT", "address": "%OUT0" }
+            { "name": "OUT1", "type": "DIGITALOUTPUT", "address": "%DOUT0" }
         ],
         "nets": [
             { "output": { "name": "IN1", "port": "out" }, "inputs": [ { "name": "XOR1", "port": "a" }, { "name": "XOR1", "port": "b" } ] },
@@ -3239,11 +3239,11 @@ void test_boolean_simplification_absorption()
     const char* circuit_abs = R"({
         "name": "AbsorptionTest",
         "elements": [
-            { "name": "IN1", "type": "DIGITALINPUT", "address": "%IN0" },
-            { "name": "IN2", "type": "DIGITALINPUT", "address": "%IN1" },
+            { "name": "IN1", "type": "DIGITALINPUT", "address": "%DIN0" },
+            { "name": "IN2", "type": "DIGITALINPUT", "address": "%DIN1" },
             { "name": "AND1", "type": "AND" },
             { "name": "OR1", "type": "OR" },
-            { "name": "OUT1", "type": "DIGITALOUTPUT", "address": "%OUT0" }
+            { "name": "OUT1", "type": "DIGITALOUTPUT", "address": "%DOUT0" }
         ],
         "nets": [
             { "output": { "name": "IN1", "port": "out" }, "inputs": [ { "name": "AND1", "port": "a" }, { "name": "OR1", "port": "a" } ] },
@@ -3281,12 +3281,12 @@ void test_boolean_simplification_absorption()
     const char* circuit_red = R"({
         "name": "RedundancyTest",
         "elements": [
-            { "name": "IN1", "type": "DIGITALINPUT", "address": "%IN0" },
-            { "name": "IN2", "type": "DIGITALINPUT", "address": "%IN1" },
+            { "name": "IN1", "type": "DIGITALINPUT", "address": "%DIN0" },
+            { "name": "IN2", "type": "DIGITALINPUT", "address": "%DIN1" },
             { "name": "NOT1", "type": "NOT" },
             { "name": "AND1", "type": "AND" },
             { "name": "OR1", "type": "OR" },
-            { "name": "OUT1", "type": "DIGITALOUTPUT", "address": "%OUT0" }
+            { "name": "OUT1", "type": "DIGITALOUTPUT", "address": "%DOUT0" }
         ],
         "nets": [
             { "output": { "name": "IN1", "port": "out" }, "inputs": [ { "name": "NOT1", "port": "in" }, { "name": "OR1", "port": "a" } ] },
@@ -3323,13 +3323,13 @@ void test_boolean_simplification_complementary_merging()
     const char* circuit_cm = R"({
         "name": "ComplementaryMergingTest",
         "elements": [
-            { "name": "IN1", "type": "DIGITALINPUT", "address": "%IN0" },
-            { "name": "IN2", "type": "DIGITALINPUT", "address": "%IN1" },
+            { "name": "IN1", "type": "DIGITALINPUT", "address": "%DIN0" },
+            { "name": "IN2", "type": "DIGITALINPUT", "address": "%DIN1" },
             { "name": "NOT1", "type": "NOT" },
             { "name": "AND1", "type": "AND" },
             { "name": "AND2", "type": "AND" },
             { "name": "OR1", "type": "OR" },
-            { "name": "OUT1", "type": "DIGITALOUTPUT", "address": "%OUT0" }
+            { "name": "OUT1", "type": "DIGITALOUTPUT", "address": "%DOUT0" }
         ],
         "nets": [
             { "output": { "name": "IN1", "port": "out" }, "inputs": [ { "name": "AND1", "port": "a" }, { "name": "AND2", "port": "a" } ] },
@@ -3374,7 +3374,7 @@ void test_ring_oscillator_hazard_warning()
             { "name": "N1", "type": "NOT" },
             { "name": "N2", "type": "NOT" },
             { "name": "N3", "type": "NOT" },
-            { "name": "OUT0", "type": "DIGITALOUTPUT", "address": "%OUT0" }
+            { "name": "OUT0", "type": "DIGITALOUTPUT", "address": "%DOUT0" }
         ],
         "nets": [
             { "output": { "name": "N1", "port": "out" }, "inputs": [ { "name": "N2", "port": "in" } ] },
@@ -3509,10 +3509,10 @@ void test_chunked_container_emission()
     const char* circuit_json = R"({
         "name": "TestChunkedEmit",
         "elements": [
-            { "name": "IN1", "type": "DIGITALINPUT", "address": "%IN0" },
-            { "name": "IN2", "type": "DIGITALINPUT", "address": "%IN1" },
+            { "name": "IN1", "type": "DIGITALINPUT", "address": "%DIN0" },
+            { "name": "IN2", "type": "DIGITALINPUT", "address": "%DIN1" },
             { "name": "OR1", "type": "OR" },
-            { "name": "OUT1", "type": "DIGITALOUTPUT", "address": "%OUT0" }
+            { "name": "OUT1", "type": "DIGITALOUTPUT", "address": "%DOUT0" }
         ],
         "nets": [
             { "output": { "name": "IN1", "port": "out" }, "inputs": [ { "name": "OR1", "port": "a" } ] },
@@ -3559,10 +3559,10 @@ void test_multi_rate_compilation_and_execution()
     const char* circuit_json = R"({
         "name": "TestMultiRateCircuit",
         "elements": [
-            { "name": "IN1", "type": "DIGITALINPUT", "address": "%IN0" },
-            { "name": "IN2", "type": "DIGITALINPUT", "address": "%IN1" },
+            { "name": "IN1", "type": "DIGITALINPUT", "address": "%DIN0" },
+            { "name": "IN2", "type": "DIGITALINPUT", "address": "%DIN1" },
             { "name": "AND1", "type": "AND" },
-            { "name": "OUT1", "type": "DIGITALOUTPUT", "address": "%OUT0" },
+            { "name": "OUT1", "type": "DIGITALOUTPUT", "address": "%DOUT0" },
             { "name": "AIN1", "type": "ANALOGINPUT", "address": "%AIN0" },
             { "name": "LPF1", "type": "LPF", "alpha": 0.1 },
             { "name": "OUT_F0", "type": "FLOATREGISTER" },
@@ -3622,9 +3622,9 @@ void test_cryptographic_signing_api()
     const char* circuit_json = R"({
         "name": "TestSignedCircuit",
         "elements": [
-            { "name": "IN1", "type": "DIGITALINPUT", "address": "%IN0" },
+            { "name": "IN1", "type": "DIGITALINPUT", "address": "%DIN0" },
             { "name": "NOT1", "type": "NOT" },
-            { "name": "OUT1", "type": "DIGITALOUTPUT", "address": "%OUT0" }
+            { "name": "OUT1", "type": "DIGITALOUTPUT", "address": "%DOUT0" }
         ],
         "nets": [
             { "output": { "name": "IN1", "port": "out" }, "inputs": [ { "name": "NOT1", "port": "in" } ] },
@@ -3774,7 +3774,7 @@ void test_code_block_heterogeneous_io()
     le_vm_init(&vm);
     TEST_ASSERT(le_loader_load(&vm, res.binary_data, res.binary_size) == LE_OK, "Heterogeneous binary loads");
 
-    // EN = true (%B0), COUNT = 10 (%IN0), VAL = 14.0f (%F0)
+    // EN = true (%B0), COUNT = 10 (%DIN0), VAL = 14.0f (%F0)
     le_process_image_set_bool(&vm.image, LE_ADDR_MAKE_BOOL_REG(0), true);
     le_process_image_set_int(&vm.image, LE_ADDR_MAKE_INT_REG(0), 10);
     le_process_image_set_float(&vm.image, LE_ADDR_MAKE_FLOAT(0), 14.0f);
@@ -4260,13 +4260,13 @@ void test_code_block_static_array_order_independence()
     std::cout << "DISASM 1 (out after loop):\n" << disasm1 << "\n";
     std::cout << "DISASM 2 (out before loop):\n" << disasm2 << "\n";
 
-    // Both should end by moving %B[22] -> %OUT[0]
-    TEST_ASSERT(disasm1.find("%OUT[0]") != std::string::npos, "Disassembly 1 outputs to %OUT[0]");
-    TEST_ASSERT(disasm2.find("%OUT[0]") != std::string::npos, "Disassembly 2 outputs to %OUT[0]");
+    // Both should end by moving %B[22] -> %DOUT[0]
+    TEST_ASSERT(disasm1.find("%DOUT[0]") != std::string::npos, "Disassembly 1 outputs to %DOUT[0]");
+    TEST_ASSERT(disasm2.find("%DOUT[0]") != std::string::npos, "Disassembly 2 outputs to %DOUT[0]");
 
-    // Verify both disassemblies have the identical last move operand into %OUT[0]
+    // Verify both disassemblies have the identical last move operand into %DOUT[0]
     auto extract_out_source = [](const std::string& dis) -> std::string {
-        size_t pos = dis.find("-> %OUT[0]");
+        size_t pos = dis.find("-> %DOUT[0]");
         if (pos == std::string::npos) return "";
         size_t line_start = dis.rfind('\n', pos);
         if (line_start == std::string::npos) line_start = 0;
@@ -4638,7 +4638,7 @@ static void test_counter_cv_output()
     const char* circuit_json = R"({
         "name": "CounterCVTest",
         "elements": [
-            { "name": "IN0", "type": "DigitalInput", "address": "%IN0" },
+            { "name": "IN0", "type": "DigitalInput", "address": "%DIN0" },
             { "name": "C1", "type": "CTU", "preset": 4 },
             {
                 "name": "CB",
@@ -4652,10 +4652,10 @@ static void test_counter_cv_output()
                     { "name": "d", "type": "bool" }
                 ]
             },
-            { "name": "OUT0", "type": "DigitalOutput", "address": "%OUT0" },
-            { "name": "OUT1", "type": "DigitalOutput", "address": "%OUT1" },
-            { "name": "OUT2", "type": "DigitalOutput", "address": "%OUT2" },
-            { "name": "OUT3", "type": "DigitalOutput", "address": "%OUT3" }
+            { "name": "OUT0", "type": "DigitalOutput", "address": "%DOUT0" },
+            { "name": "OUT1", "type": "DigitalOutput", "address": "%DOUT1" },
+            { "name": "OUT2", "type": "DigitalOutput", "address": "%DOUT2" },
+            { "name": "OUT3", "type": "DigitalOutput", "address": "%DOUT3" }
         ],
         "nets": [
             { "output": { "name": "IN0", "port": "out" }, "inputs": [ { "name": "C1", "port": "cu" } ] },
@@ -4733,8 +4733,8 @@ static void test_ctd_counter_cv_output()
     const char* circuit_json = R"({
         "name": "CTDCounterCVTest",
         "elements": [
-            { "name": "IN0", "type": "DigitalInput", "address": "%IN0" },
-            { "name": "IN1", "type": "DigitalInput", "address": "%IN1" },
+            { "name": "IN0", "type": "DigitalInput", "address": "%DIN0" },
+            { "name": "IN1", "type": "DigitalInput", "address": "%DIN1" },
             { "name": "C1", "type": "CTD", "preset": 4 },
             {
                 "name": "CB",
@@ -4748,10 +4748,10 @@ static void test_ctd_counter_cv_output()
                     { "name": "d", "type": "bool" }
                 ]
             },
-            { "name": "OUT0", "type": "DigitalOutput", "address": "%OUT0" },
-            { "name": "OUT1", "type": "DigitalOutput", "address": "%OUT1" },
-            { "name": "OUT2", "type": "DigitalOutput", "address": "%OUT2" },
-            { "name": "OUT3", "type": "DigitalOutput", "address": "%OUT3" }
+            { "name": "OUT0", "type": "DigitalOutput", "address": "%DOUT0" },
+            { "name": "OUT1", "type": "DigitalOutput", "address": "%DOUT1" },
+            { "name": "OUT2", "type": "DigitalOutput", "address": "%DOUT2" },
+            { "name": "OUT3", "type": "DigitalOutput", "address": "%DOUT3" }
         ],
         "nets": [
             { "output": { "name": "IN0", "port": "out" }, "inputs": [ { "name": "C1", "port": "cd" } ] },
@@ -4843,9 +4843,9 @@ void test_timer_inputs_and_outputs()
     const char* ton_json = R"({
         "name": "TimerTestTON",
         "elements": [
-            { "name": "IN0", "type": "DIGITALINPUT", "address": "%IN0" },
+            { "name": "IN0", "type": "DIGITALINPUT", "address": "%DIN0" },
             { "name": "T1", "type": "TON", "preset_ms": 100 },
-            { "name": "OUT0", "type": "DIGITALOUTPUT", "address": "%OUT0" },
+            { "name": "OUT0", "type": "DIGITALOUTPUT", "address": "%DOUT0" },
             { "name": "ET0", "type": "INTREGISTER" }
         ],
         "nets": [
@@ -4898,10 +4898,10 @@ void test_timer_inputs_and_outputs()
     const char* ton_pt_json = R"({
         "name": "TimerTestPT",
         "elements": [
-            { "name": "IN0", "type": "DIGITALINPUT", "address": "%IN0" },
+            { "name": "IN0", "type": "DIGITALINPUT", "address": "%DIN0" },
             { "name": "PT_REG", "type": "INTREGISTER" },
             { "name": "T1", "type": "TON", "preset_ms": 1000 },
-            { "name": "OUT0", "type": "DIGITALOUTPUT", "address": "%OUT0" },
+            { "name": "OUT0", "type": "DIGITALOUTPUT", "address": "%DOUT0" },
             { "name": "ET0", "type": "INTREGISTER" }
         ],
         "nets": [
@@ -4942,9 +4942,9 @@ void test_timer_inputs_and_outputs()
     const char* tof_json = R"({
         "name": "TimerTestTOF",
         "elements": [
-            { "name": "IN0", "type": "DIGITALINPUT", "address": "%IN0" },
+            { "name": "IN0", "type": "DIGITALINPUT", "address": "%DIN0" },
             { "name": "T1", "type": "TOF", "preset_ms": 100 },
-            { "name": "OUT0", "type": "DIGITALOUTPUT", "address": "%OUT0" },
+            { "name": "OUT0", "type": "DIGITALOUTPUT", "address": "%DOUT0" },
             { "name": "ET0", "type": "INTREGISTER" }
         ],
         "nets": [
@@ -4986,9 +4986,9 @@ void test_timer_inputs_and_outputs()
     const char* tp_json = R"({
         "name": "TimerTestTP",
         "elements": [
-            { "name": "IN0", "type": "DIGITALINPUT", "address": "%IN0" },
+            { "name": "IN0", "type": "DIGITALINPUT", "address": "%DIN0" },
             { "name": "T1", "type": "TP", "preset_ms": 50 },
-            { "name": "OUT0", "type": "DIGITALOUTPUT", "address": "%OUT0" },
+            { "name": "OUT0", "type": "DIGITALOUTPUT", "address": "%DOUT0" },
             { "name": "ET0", "type": "INTREGISTER" }
         ],
         "nets": [
@@ -5031,7 +5031,7 @@ void test_timer_inputs_and_outputs()
     const char* cb_timer_json = R"({
         "name": "TimerTestCB",
         "elements": [
-            { "name": "IN0", "type": "DIGITALINPUT", "address": "%IN0" },
+            { "name": "IN0", "type": "DIGITALINPUT", "address": "%DIN0" },
             { "name": "T1", "type": "TON", "preset": 10000 },
             {
                 "name": "CB",
@@ -5045,10 +5045,10 @@ void test_timer_inputs_and_outputs()
                     { "name": "d", "type": "bool" }
                 ]
             },
-            { "name": "OUT0", "type": "DIGITALOUTPUT", "address": "%OUT0" },
-            { "name": "OUT1", "type": "DIGITALOUTPUT", "address": "%OUT1" },
-            { "name": "OUT2", "type": "DIGITALOUTPUT", "address": "%OUT2" },
-            { "name": "OUT3", "type": "DIGITALOUTPUT", "address": "%OUT3" }
+            { "name": "OUT0", "type": "DIGITALOUTPUT", "address": "%DOUT0" },
+            { "name": "OUT1", "type": "DIGITALOUTPUT", "address": "%DOUT1" },
+            { "name": "OUT2", "type": "DIGITALOUTPUT", "address": "%DOUT2" },
+            { "name": "OUT3", "type": "DIGITALOUTPUT", "address": "%DOUT3" }
         ],
         "nets": [
             { "output": { "name": "IN0", "port": "out" }, "inputs": [ { "name": "T1", "port": "in" } ] },
@@ -5088,15 +5088,15 @@ void test_circuit_driven_nvram_compilation()
     const char* circuit_json = R"({
         "name": "CircuitDrivenNVRAM",
         "nvram": {
-            "retentive_registers": ["RUN", "TOTAL", "%IN0", "%OUT0-%OUT1"],
+            "retentive_registers": ["RUN", "TOTAL", "%DIN0", "%DOUT0-%DOUT1"],
             "ser_records": 100,
             "event_records": 20
         },
         "elements": [
-            { "name": "IN1", "type": "DIGITALINPUT", "address": "%IN0" },
+            { "name": "IN1", "type": "DIGITALINPUT", "address": "%DIN0" },
             { "name": "RUN", "type": "BOOLREGISTER" },
             { "name": "TOTAL", "type": "FLOATREGISTER" },
-            { "name": "OUT1", "type": "DIGITALOUTPUT", "address": "%OUT0" }
+            { "name": "OUT1", "type": "DIGITALOUTPUT", "address": "%DOUT0" }
         ],
         "nets": [
             { "output": { "name": "IN1", "port": "out" }, "inputs": [ { "name": "OUT1", "port": "in" } ] }
@@ -5135,8 +5135,8 @@ void test_circuit_driven_nvram_board_overflow()
             "ser_records": 5000
         },
         "elements": [
-            { "name": "IN1", "type": "DIGITALINPUT", "address": "%IN0" },
-            { "name": "OUT1", "type": "DIGITALOUTPUT", "address": "%OUT0" }
+            { "name": "IN1", "type": "DIGITALINPUT", "address": "%DIN0" },
+            { "name": "OUT1", "type": "DIGITALOUTPUT", "address": "%DOUT0" }
         ],
         "nets": [
             { "output": { "name": "IN1", "port": "out" }, "inputs": [ { "name": "OUT1", "port": "in" } ] }
@@ -5170,7 +5170,7 @@ void test_circuit_inline_element_retentive()
         "name": "InlineRetentiveElement",
         "elements": [
             { "id": "reg1", "name": "reg1", "type": "BOOLREGISTER", "retentive": true },
-            { "name": "OUT1", "type": "DIGITALOUTPUT", "address": "%OUT0" }
+            { "name": "OUT1", "type": "DIGITALOUTPUT", "address": "%DOUT0" }
         ],
         "nets": [
             { "output": { "name": "reg1", "port": "out" }, "inputs": [ { "name": "OUT1", "port": "in" } ] }
@@ -6119,10 +6119,10 @@ void test_compiler_adversarial_stress_and_edge_cases()
                         {"name": "out_b", "type": "int"}
                     ]
                 },
-                {"name": "OUT_D0", "type": "DIGITALOUTPUT", "address": "%OUT0"},
-                {"name": "OUT_OV", "type": "DIGITALOUTPUT", "address": "%OUT1"},
-                {"name": "OUT_H",  "type": "DIGITALOUTPUT", "address": "%OUT2"},
-                {"name": "OUT_B",  "type": "DIGITALOUTPUT", "address": "%OUT3"}
+                {"name": "OUT_D0", "type": "DIGITALOUTPUT", "address": "%DOUT0"},
+                {"name": "OUT_OV", "type": "DIGITALOUTPUT", "address": "%DOUT1"},
+                {"name": "OUT_H",  "type": "DIGITALOUTPUT", "address": "%DOUT2"},
+                {"name": "OUT_B",  "type": "DIGITALOUTPUT", "address": "%DOUT3"}
             ],
             "nets": [
                 {"output": {"name": "CB", "port": "out_d0"}, "inputs": [{"name": "OUT_D0", "port": "in"}]},
@@ -6195,7 +6195,7 @@ void test_compiler_adversarial_stress_and_edge_cases()
                     "code": ";;; int x = 10; ;;; { ; ; } int y = 20; ;;; out = x + y;",
                     "outputs": [{"name": "out", "type": "int"}]
                 },
-                {"name": "OUT", "type": "DIGITALOUTPUT", "address": "%OUT0"}
+                {"name": "OUT", "type": "DIGITALOUTPUT", "address": "%DOUT0"}
             ],
             "nets": [
                 {"output": {"name": "CB", "port": "out"}, "inputs": [{"name": "OUT", "port": "in"}]}
@@ -6218,7 +6218,7 @@ void test_compiler_adversarial_stress_and_edge_cases()
                     "code": "float a = +5.0; complex c1 = complex(1.0, 2.0); complex c2 = -c1; complex c3 = c1 + complex(3.0, 4.0); bool eq = (c1 == complex(1.0, 2.0)); bool ne = (c1 != c2); out_eq = eq && ne;",
                     "outputs": [{"name": "out_eq", "type": "bool"}]
                 },
-                {"name": "OUT", "type": "DIGITALOUTPUT", "address": "%OUT0"}
+                {"name": "OUT", "type": "DIGITALOUTPUT", "address": "%DOUT0"}
             ],
             "nets": [
                 {"output": {"name": "CB", "port": "out_eq"}, "inputs": [{"name": "OUT", "port": "in"}]}
@@ -6269,11 +6269,11 @@ void test_compiler_adversarial_stress_and_edge_cases()
                     "inputs": [{"name": "in_sig", "type": "bool"}],
                     "outputs": [{"name": "out_bus", "type": "bool[4]"}]
                 },
-                {"name": "IN0", "type": "DIGITALINPUT", "address": "%IN0"},
-                {"name": "OUT0", "type": "DIGITALOUTPUT", "address": "%OUT0"},
-                {"name": "OUT1", "type": "DIGITALOUTPUT", "address": "%OUT1"},
-                {"name": "OUT2", "type": "DIGITALOUTPUT", "address": "%OUT2"},
-                {"name": "OUT3", "type": "DIGITALOUTPUT", "address": "%OUT3"}
+                {"name": "IN0", "type": "DIGITALINPUT", "address": "%DIN0"},
+                {"name": "OUT0", "type": "DIGITALOUTPUT", "address": "%DOUT0"},
+                {"name": "OUT1", "type": "DIGITALOUTPUT", "address": "%DOUT1"},
+                {"name": "OUT2", "type": "DIGITALOUTPUT", "address": "%DOUT2"},
+                {"name": "OUT3", "type": "DIGITALOUTPUT", "address": "%DOUT3"}
             ],
             "nets": [
                 {"output": {"name": "IN0", "port": "out"}, "inputs": [{"name": "CB", "port": "in_sig"}]},
@@ -6479,9 +6479,9 @@ static std::string wire(const std::string& src, const std::string& sport, const 
 static bool near_to(float a, float b) { return fabsf(a - b) < 1e-3f * (1.0f + fabsf(b)); }
 
 static const char* const RUN_PINS =
-    "{\"name\":\"D0\",\"type\":\"DIGITALINPUT\",\"address\":\"%IN0\"},{\"name\":\"D1\",\"type\":\"DIGITALINPUT\",\"address\":\"%IN1\"},"
+    "{\"name\":\"D0\",\"type\":\"DIGITALINPUT\",\"address\":\"%DIN0\"},{\"name\":\"D1\",\"type\":\"DIGITALINPUT\",\"address\":\"%DIN1\"},"
     "{\"name\":\"X0\",\"type\":\"ANALOGINPUT\",\"channel\":0,\"mode\":\"raw\"},{\"name\":\"X1\",\"type\":\"ANALOGINPUT\",\"channel\":1,\"mode\":\"raw\"},"
-    "{\"name\":\"Q0\",\"type\":\"DIGITALOUTPUT\",\"address\":\"%OUT0\"},{\"name\":\"Q1\",\"type\":\"DIGITALOUTPUT\",\"address\":\"%OUT1\"},"
+    "{\"name\":\"Q0\",\"type\":\"DIGITALOUTPUT\",\"address\":\"%DOUT0\"},{\"name\":\"Q1\",\"type\":\"DIGITALOUTPUT\",\"address\":\"%DOUT1\"},"
     "{\"name\":\"Y0\",\"type\":\"ANALOGOUTPUT\",\"address\":\"%AOUT0\",\"channel\":0},{\"name\":\"Y1\",\"type\":\"ANALOGOUTPUT\",\"address\":\"%AOUT1\",\"channel\":1},";
 
 static void set_ain(le_vm_t& vm, int ch, float v) { le_process_image_set_float(&vm.image, (uint16_t)(LE_REGION_AIN | ch), v); }
@@ -6501,7 +6501,7 @@ static le_status_t run_scans(le_vm_t& vm, uint32_t& t, int n)
 
 static std::vector<uint8_t> build_tunable(double limit, double extra, int preset_ms, int count, double kp)
 {
-    /* %OUT0: X0 above the limit for longer than the preset. %OUT1: count reached. %AOUT0: PID. */
+    /* %DOUT0: X0 above the limit for longer than the preset. %DOUT1: count reached. %AOUT0: PID. */
     std::string el = std::string(RUN_PINS) +
         "{\"name\":\"LIM\",\"type\":\"CONSTANT\",\"dataType\":\"Float\",\"value\":" + std::to_string(limit) + "},"
         "{\"name\":\"EXT\",\"type\":\"CONSTANT\",\"dataType\":\"Float\",\"value\":" + std::to_string(extra) + "},"
@@ -6594,7 +6594,7 @@ void test_swap_constant_takes_place_of_working_register()
 
 static std::vector<uint8_t> build_filters(bool second)
 {
-    /* %AOUT0: low-pass of 2nd order with a gain of 1. %AOUT1: average, plus an overcurrent relay on %OUT0. */
+    /* %AOUT0: low-pass of 2nd order with a gain of 1. %AOUT1: average, plus an overcurrent relay on %DOUT0. */
     std::string el = std::string(RUN_PINS) +
         "{\"name\":\"BQ\",\"type\":\"BIQUAD\"," + (second ? "\"b0\":0.01,\"b1\":0.0,\"b2\":0.0,\"a1\":-1.8,\"a2\":0.81}," : "\"b0\":0.25,\"b1\":0.0,\"b2\":0.0,\"a1\":-1.0,\"a2\":0.25},") +
         "{\"name\":\"AV\",\"type\":\"MOVING_AVG\",\"window_size\":" + (second ? "4" : "8") + "},"
@@ -6900,11 +6900,11 @@ void test_old_names_are_errors()
     auto pin = [&](const std::string& type, const std::string& address) {
         return compile_error("{\"name\":\"A\",\"type\":\"" + type + "\",\"address\":\"" + address + "\"}", none);
     };
-    for (const char* a : {"%I3", "%DIN3", "%DI3", "I3", "%i3"}) expect_error(pin("DIGITALINPUT", a), {"'A'", a, "'%IN3'"}, a);
-    for (const char* a : {"%Q3", "%DOUT3", "%DO3", "Q3"}) expect_error(pin("DIGITALOUTPUT", a), {"'A'", a, "'%OUT3'"}, a);
-    expect_error(pin("DIGITALOUTPUT", "%Q[2]"), {"'%OUT[2]'"}, "old address with brackets");
-    expect_error(pin("ANALOGINPUT", "%AI1"), {"'%AIN1'"}, "%AI");
-    for (const char* a : {"%AO1", "%AQ1"}) expect_error(pin("ANALOGOUTPUT", a), {"'%AOUT1'"}, a);
+    /* Pins have one name, and an old one is just unknown */
+    for (const char* a : {"%I3", "%IN3", "IN3", "%DI3", "I3", "%i3"}) expect_error(pin("DIGITALINPUT", a), {"'A'", a, "'%DIN0'"}, a);
+    for (const char* a : {"%Q3", "%OUT3", "OUT3", "%DO3", "Q3", "%Q[2]"}) expect_error(pin("DIGITALOUTPUT", a), {"'A'", a, "'%DOUT0'"}, a);
+    expect_error(pin("ANALOGINPUT", "%AI1"), {"'%AIN0'"}, "%AI");
+    for (const char* a : {"%AO1", "%AQ1"}) expect_error(pin("ANALOGOUTPUT", a), {"'%AOUT0'"}, a);
 
     /* Types: the message leads to the only name */
     auto type = [&](const std::string& t) { return compile_error("{\"name\":\"A\",\"type\":\"" + t + "\"}", none); };
@@ -6926,11 +6926,12 @@ void test_old_names_are_errors()
         return msg;
     };
     TEST_ASSERT(document("", nullptr).empty(), "the plain circuit compiles");
-    expect_error(document(",\"aliases\":{\"GO\":\"%Q1\"}", nullptr), {"'GO'", "'%OUT1'"}, "alias");
-    expect_error(document(",\"nvram\":{\"retentive_registers\":[\"%M1\"]}", nullptr), {"'%M1'", "name of the element"}, "retentive register");
-    expect_error(document(",\"nvram\":{\"retentive_registers\":[{\"start\":\"%R1\",\"count\":2}]}", nullptr), {"'%R1'", "name of the element"}, "retentive range");
+    expect_error(document(",\"aliases\":{\"GO\":\"%Q1\"}", nullptr), {"'GO'", "'%Q1'", "not a valid register"}, "alias");
+    expect_error(document(",\"nvram\":{\"retentive_registers\":[\"%B1\"]}", nullptr), {"'%B1'", "name of the element"}, "retentive register");
+    expect_error(document(",\"nvram\":{\"retentive_registers\":[\"%M1\"]}", nullptr), {"'%M1'", "neither an element nor a pin"}, "old register name");
+    expect_error(document(",\"nvram\":{\"retentive_registers\":[{\"start\":\"%F1\",\"count\":2}]}", nullptr), {"'%F1'", "name of the element"}, "retentive range");
     expect_error(document(",\"nvram\":{\"retentive_registers\":[\"NOPE\"]}", nullptr), {"'NOPE'"}, "unknown retentive register");
-    expect_error(document("", R"({"name":"B","pin_map":{"digital":{"inputs":{"%I5":{"alias":"ESTOP"}}}}})"), {"'%I5'", "'%IN5'"}, "board profile");
+    expect_error(document("", R"({"name":"B","pin_map":{"digital":{"inputs":{"%I5":{"alias":"ESTOP"}}}}})"), {"'%I5'", "isn't the address of a pin"}, "board profile");
 }
 
 /* The address that a name leads to in the compiled circuit, or -1. */
@@ -6970,10 +6971,10 @@ void test_the_compiler_places_registers()
         le_compile_result_free(&r);
         return msg;
     };
-    TEST_ASSERT(document("\"aliases\":{\"GO\":\"A\",\"LL\":\"L\",\"PIN\":\"%OUT0\"}").empty(), "names and pins are fine in aliases");
+    TEST_ASSERT(document("\"aliases\":{\"GO\":\"A\",\"LL\":\"L\",\"PIN\":\"%DOUT0\"}").empty(), "names and pins are fine in aliases");
     expect_error(document("\"aliases\":{\"GO\":\"%B0\"}"), {"'GO'", "'%B0'", "name of the element"}, "alias of a register number");
     expect_error(document("\"aliases\":{\"GO\":\"G\"}"), {"'GO'", "'G'", "no fixed place"}, "alias of a gate");
-    TEST_ASSERT(document("\"nvram\":{\"retentive_registers\":[\"A\",\"L\",\"%OUT0\"]}").empty(), "names and pins are fine in retentive_registers");
+    TEST_ASSERT(document("\"nvram\":{\"retentive_registers\":[\"A\",\"L\",\"%DOUT0\"]}").empty(), "names and pins are fine in retentive_registers");
     for (const char* r : {"\"%B0\"", "\"%B0-%B7\"", "{\"start\":\"%B0\",\"count\":2}"}) {
         expect_error(document(std::string("\"nvram\":{\"retentive_registers\":[") + r + "]}"), {"%B0", "name of the element"}, r);
     }
@@ -7109,7 +7110,7 @@ void test_no_setting_is_ignored()
 {
     struct Case { const char* type; const char* property; const char* a; const char* b; };
     const Case cases[] = {
-        {"DIGITALINPUT", "address", "\"%IN1\"", "\"%IN5\""}, {"DIGITALOUTPUT", "address", "\"%OUT1\"", "\"%OUT5\""},
+        {"DIGITALINPUT", "address", "\"%DIN1\"", "\"%DIN5\""}, {"DIGITALOUTPUT", "address", "\"%DOUT1\"", "\"%DOUT5\""},
         {"ANALOGINPUT", "address", "\"%AIN1\"", "\"%AIN5\""}, {"ANALOGOUTPUT", "address", "\"%AOUT1\"", "\"%AOUT5\""},
         {"BOOLREGISTER", "alias", "\"AA\"", "\"BB\""}, {"BOOLREGISTER", "retentive", "true", "false"},
         {"FLOATREGISTER", "value", "1", "7"}, {"INTREGISTER", "value", "1", "7"},
@@ -8310,7 +8311,7 @@ void test_names_do_not_decide_the_type()
 
 void test_pin_addresses()
 {
-    /* Each spelling leads to its own pin. Before, '%IN3' was the next free one. */
+    /* Each spelling leads to its own pin. Before, '%DIN3' was the next free one. */
     auto pin_of = [](const std::string& type, const std::string& address, const std::string& out_address) {
         std::vector<uint8_t> b = build_circuit("{\"name\":\"A\",\"type\":\"" + type + "\",\"address\":\"" + address + "\"},{\"name\":\"B\",\"type\":\"DIGITALOUTPUT\",\"address\":\"" + out_address + "\"}",
                                                {wire("A", "out", "B", "in")});
@@ -8326,17 +8327,17 @@ void test_pin_addresses()
         }
         return -2;
     };
-    for (const char* in : {"%IN3", "IN3", "%IN[3]", "%in3"})
-        for (const char* out : {"%OUT4", "OUT[4]"}) TEST_ASSERT(pin_of("DIGITALINPUT", in, out) == 34, in << " to " << out << " gives " << pin_of("DIGITALINPUT", in, out));
+    for (const char* in : {"%DIN3", "DIN3", "%DIN[3]", "%din3"})
+        for (const char* out : {"%DOUT4", "DOUT[4]"}) TEST_ASSERT(pin_of("DIGITALINPUT", in, out) == 34, in << " to " << out << " gives " << pin_of("DIGITALINPUT", in, out));
 
-    expect_error(compile_error("{\"name\":\"A\",\"type\":\"DIGITALINPUT\",\"address\":\"%OUT3\"}", {}), {"'A'", "'%OUT3'", "%IN0"}, "output address for an input");
+    expect_error(compile_error("{\"name\":\"A\",\"type\":\"DIGITALINPUT\",\"address\":\"%DOUT3\"}", {}), {"'A'", "'%DOUT3'", "%DIN0"}, "output address for an input");
     expect_error(compile_error("{\"name\":\"A\",\"type\":\"DIGITALINPUT\",\"address\":\"PIN3\"}", {}), {"'A'", "'PIN3'"}, "unknown address");
     expect_error(compile_error("{\"name\":\"A\",\"type\":\"ANALOGINPUT\",\"address\":\"%AIN3\",\"channel\":2}", {}), {"'A'", "contradict"}, "address and channel that differ");
 
     /* A name from the board profile */
-    const char* board = R"({"name":"B","pin_map":{"inputs":{"%IN5":{"alias":"ESTOP"}}}})";
+    const char* board = R"({"name":"B","pin_map":{"inputs":{"%DIN5":{"alias":"ESTOP"}}}})";
     const char* named = R"({"name":"N","elements":[{"name":"A","type":"DIGITALINPUT","address":"ESTOP"}],"nets":[],"aliases":{"X":"A"}})";
-    const char* plain = R"({"name":"N","elements":[{"name":"A","type":"DIGITALINPUT","address":"%IN5"}],"nets":[],"aliases":{"X":"A"}})";
+    const char* plain = R"({"name":"N","elements":[{"name":"A","type":"DIGITALINPUT","address":"%DIN5"}],"nets":[],"aliases":{"X":"A"}})";
     le_compile_result_t r1, r2;
     TEST_ASSERT(le_compile_json(named, board, &r1) == 0 && le_compile_json(plain, board, &r2) == 0, "both compile: " << r1.error_message);
     TEST_ASSERT(r1.binary_size == r2.binary_size && std::memcmp(r1.binary_data, r2.binary_data, r1.binary_size) == 0, "the name leads to the pin of the profile");

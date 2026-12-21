@@ -79,8 +79,8 @@ typedef struct {
     uint16_t version;           /**< Binary format version number (currently 13). */
     uint16_t flags;             /**< Program execution flags (for example, LE_FLAG_AUTOSTART). */
     uint16_t instruction_count; /**< Total number of instructions in the bytecode payload. */
-    uint16_t digital_in_count;  /**< Number of digital input channels (%IN) required. */
-    uint16_t digital_out_count; /**< Number of digital output channels (%OUT) required. */
+    uint16_t digital_in_count;  /**< Number of digital input channels (%DIN) required. */
+    uint16_t digital_out_count; /**< Number of digital output channels (%DOUT) required. */
     uint16_t bool_reg_count;    /**< Number of internal boolean registers (%B) required. */
     uint16_t float_reg_count;   /**< Number of float registers (%F) required. */
     uint16_t complex_reg_count; /**< Number of complex registers (%C, real+imag pairs) required. */

@@ -25,7 +25,7 @@
   {
    "name": "Q0",
    "type": "DIGITALOUTPUT",
-   "address": "%OUT0"
+   "address": "%DOUT0"
   },
   {
    "name": "P0",
@@ -40,7 +40,7 @@
   {
    "name": "Q1",
    "type": "DIGITALOUTPUT",
-   "address": "%OUT1"
+   "address": "%DOUT1"
   },
   {
    "name": "P1",
@@ -55,7 +55,7 @@
   {
    "name": "Q2",
    "type": "DIGITALOUTPUT",
-   "address": "%OUT2"
+   "address": "%DOUT2"
   },
   {
    "name": "P2",
@@ -70,7 +70,7 @@
   {
    "name": "Q3",
    "type": "DIGITALOUTPUT",
-   "address": "%OUT3"
+   "address": "%DOUT3"
   },
   {
    "name": "P3",
@@ -85,7 +85,7 @@
   {
    "name": "Q4",
    "type": "DIGITALOUTPUT",
-   "address": "%OUT4"
+   "address": "%DOUT4"
   },
   {
    "name": "P4",
@@ -100,7 +100,7 @@
   {
    "name": "Q5",
    "type": "DIGITALOUTPUT",
-   "address": "%OUT5"
+   "address": "%DOUT5"
   },
   {
    "name": "P5",
@@ -115,7 +115,7 @@
   {
    "name": "Q6",
    "type": "DIGITALOUTPUT",
-   "address": "%OUT6"
+   "address": "%DOUT6"
   },
   {
    "name": "P6",
@@ -130,7 +130,7 @@
   {
    "name": "Q7",
    "type": "DIGITALOUTPUT",
-   "address": "%OUT7"
+   "address": "%DOUT7"
   },
   {
    "name": "P7",
@@ -145,7 +145,7 @@
   {
    "name": "Q8",
    "type": "DIGITALOUTPUT",
-   "address": "%OUT8"
+   "address": "%DOUT8"
   },
   {
    "name": "P8",
@@ -160,7 +160,7 @@
   {
    "name": "Q9",
    "type": "DIGITALOUTPUT",
-   "address": "%OUT9"
+   "address": "%DOUT9"
   },
   {
    "name": "P9",
@@ -175,7 +175,7 @@
   {
    "name": "Q10",
    "type": "DIGITALOUTPUT",
-   "address": "%OUT10"
+   "address": "%DOUT10"
   },
   {
    "name": "P10",
@@ -190,7 +190,7 @@
   {
    "name": "Q11",
    "type": "DIGITALOUTPUT",
-   "address": "%OUT11"
+   "address": "%DOUT11"
   },
   {
    "name": "P11",
@@ -205,7 +205,7 @@
   {
    "name": "Q12",
    "type": "DIGITALOUTPUT",
-   "address": "%OUT12"
+   "address": "%DOUT12"
   },
   {
    "name": "P12",
@@ -220,7 +220,7 @@
   {
    "name": "Q13",
    "type": "DIGITALOUTPUT",
-   "address": "%OUT13"
+   "address": "%DOUT13"
   },
   {
    "name": "P13",
@@ -235,7 +235,7 @@
   {
    "name": "Q14",
    "type": "DIGITALOUTPUT",
-   "address": "%OUT14"
+   "address": "%DOUT14"
   },
   {
    "name": "P14",
@@ -250,7 +250,7 @@
   {
    "name": "Q15",
    "type": "DIGITALOUTPUT",
-   "address": "%OUT15"
+   "address": "%DOUT15"
   }
  ],
  "nets": [

@@ -95,8 +95,8 @@ A fixed memory table of registers and per-region status bits:
 
 | Region | Address Range | Contents |
 | :--- | :--- | :--- |
-| `0x0000` | `0x0000 - 0x0FFF` | Digital inputs `%IN` (bit-packed, up to 4,096) |
-| `0x1000` | `0x1000 - 0x1FFF` | Digital outputs `%OUT` (bit-packed, up to 4,096) |
+| `0x0000` | `0x0000 - 0x0FFF` | Digital inputs `%DIN` (bit-packed, up to 4,096) |
+| `0x1000` | `0x1000 - 0x1FFF` | Digital outputs `%DOUT` (bit-packed, up to 4,096) |
 | `0x2000` | `0x2000 - 0x2FFF` | Analog inputs `%AIN` (32-bit floats, up to 4,096) |
 | `0x3000` | `0x3000 - 0x3FFF` | Analog outputs `%AOUT` (32-bit floats, up to 4,096) |
 | `0x4000`–`0x5000` | `0x4000 - 0x5FFF` | Boolean registers `%B` / `T_B` (bit-packed, up to 8,192) |
@@ -107,7 +107,7 @@ A fixed memory table of registers and per-region status bits:
 | `0xFFFF` | `0xFFFF` | Sentinel / Unused (`LE_ADDR_UNUSED`) |
 
 > [!NOTE]
-> **Timers and Counters**: Starting in binary version 12, timers and counters do not have dedicated virtual address regions. Their internal states reside in the unified state image (allocated in the RAM workspace), indexed by the instruction's `modifier` field. Their boolean output flags write directly to normal boolean destinations (`%B` or `%OUT`).
+> **Timers and Counters**: Starting in binary version 12, timers and counters do not have dedicated virtual address regions. Their internal states reside in the unified state image (allocated in the RAM workspace), indexed by the instruction's `modifier` field. Their boolean output flags write directly to normal boolean destinations (`%B` or `%DOUT`).
 
 Accessors (`le_process_image_get_bool/float`, `set_bool/float`, and the
 kind resolvers) are the single funnel through which handlers and
@@ -125,7 +125,7 @@ The following table provides the typical Flash (ROM) and static RAM footprint fo
 
 | Subsystem / Feature | Compile-Time Gate (`le_config.h`) | Flash Footprint | RAM Footprint | Key Functionality & Included Elements |
 | :--- | :--- | :--- | :--- | :--- |
-| **Core VM & Interpreter** | *(Mandatory core)* | ~3.8 KB | ~128 B | VM scan loop, instruction fetch, digital I/O (`%IN`, `%OUT`), boolean registers (`%B`), logic gates (`AND`, `OR`, `XOR`, `NAND`, `NOR`, `NOT`, `MUX`), latches (`RS`, `SR`, `LATCH`), edge detectors (`RTRIG`, `FTRIG`), constants. |
+| **Core VM & Interpreter** | *(Mandatory core)* | ~3.8 KB | ~128 B | VM scan loop, instruction fetch, digital I/O (`%DIN`, `%DOUT`), boolean registers (`%B`), logic gates (`AND`, `OR`, `XOR`, `NAND`, `NOR`, `NOT`, `MUX`), latches (`RS`, `SR`, `LATCH`), edge detectors (`RTRIG`, `FTRIG`), constants. |
 | **Timers & Counters** | *(Standard core)* | ~1.2 KB | 0 B *(workspace)* | IEC 61131-3 timers (`TON`, `TOF`, `TP`) and counters (`CTU`, `CTD`, `CTUD`). State is allocated directly in the preconfigured state image. |
 | **Basic Math & Arithmetic** | `LE_ENABLE_FLOAT` | ~1.8 KB | 0 B | 32-bit floating-point and integer arithmetic (`ADD`, `SUB`, `MUL`, `DIV`, `ABS`, `NEG`, `MIN`, `MAX`, `CLAMP`, comparators `CMP_*`). |
 | **Analog I/O & Scaling** | `LE_ENABLE_ANALOG` | ~0.9 KB | 0 B | Physical analog input channels (`%AIN`), analog outputs (`%AOUT`), calibration scaling, and clamping. |
@@ -180,7 +180,7 @@ typedef struct {
 The disassembler renders a block call with its operand list, e.g. a MUX:
 
 ```
-[0000]  MUX          BLK[0]     fn:0x01   -> 3->1 [%IN[2] %IN[0] %IN[1] | %OUT[0]]
+[0000]  MUX          BLK[0]     fn:0x01   -> 3->1 [%DIN[2] %DIN[0] %DIN[1] | %DOUT[0]]
 ```
 
 Built-in block functions live below `LE_FUNC_CUSTOM_BASE (0x80)`. The functions of a
@@ -308,7 +308,7 @@ The loaded `.lebin` circuit designates required retentive registers, SER depth, 
 
 ```
 circuit.json + board.json
-  1. Parse JSON, look up every name & evaluate formulas (le_circuit_check.cpp, le_formula.cpp), map %IN/%OUT/%AIN/%AOUT/%B/%N/%F/%C pins & aliases
+  1. Parse JSON, look up every name & evaluate formulas (le_circuit_check.cpp, le_formula.cpp), map %DIN/%DOUT/%AIN/%AOUT/%B/%N/%F/%C pins & aliases
   2. Structured HDL block expansion (HDLBlockExpander: lowers HDL_BLOCK into MUX/clamp/logic/regs)
   3. Build Intermediate Representation (IR graph & tags)
   4. Multi-pass optimizer (fixed-point passes: constant folding, boolean simplification,

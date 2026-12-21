@@ -260,7 +260,7 @@ static void handle_packet(le_comms_t* comms)
         }
 
         case LE_CMD_GET_IMAGE: {
-            /* Send snapshot of the process-image bit regions (%IN, %OUT, %B).
+            /* Send snapshot of the process-image bit regions (%DIN, %DOUT, %B).
              * The bit bucket occupies the FRONT of the register arena (DIN bits,
              * then DOUT, then BOOL), so a single truncating copy suffices. */
             if (comms->vm) {

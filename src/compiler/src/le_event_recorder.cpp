@@ -191,7 +191,7 @@ bool EventRecorderPlan::match(JsonValue& circuit, const std::map<std::string, st
         return fail("can't tell which register '" + out.label + "' is, because the compiler chooses the places of registers. "
                     "Use the name of the element instead.");
     }
-    return fail("there is no signal named '" + out.label + "' in the circuit." + CompilerCore::old_address_hint(out.label));
+    return fail("there is no signal named '" + out.label + "' in the circuit.");
 }
 
 bool EventRecorderPlan::prepare(JsonValue& circuit, const std::map<std::string, std::string>& board_aliases)

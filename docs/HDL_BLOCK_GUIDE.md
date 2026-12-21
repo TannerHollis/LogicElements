@@ -438,7 +438,7 @@ Because `prev_in` is a `reg`, reading `!prev_in` evaluates using the state held 
 
 #### Emitted Disassembly
 
-When targeting a hardware rising edge detector connected to `%IN[0]` and `%OUT[0]`:
+When targeting a hardware rising edge detector connected to `%DIN[0]` and `%DOUT[0]`:
 
 ```text
 ============================================================
@@ -449,14 +449,14 @@ I/O Allocation:      DIN:1  DOUT:1  BOOL:1 (%B[0] = prev_in)
 -----------------------------------------------------------------------
 INDEX   OPCODE         MOD       IN_A         IN_B         OUT         
 -----------------------------------------------------------------------
-[0000]  AND            ~B        %IN[0]       %B[0]        -> %OUT[0]     ; pulse = in_sig & ~prev_in
-[0001]  MOVE           0x00      %IN[0]       -            -> %B[0]       ; prev_in <= in_sig
+[0000]  AND            ~B        %DIN[0]       %B[0]        -> %DOUT[0]     ; pulse = in_sig & ~prev_in
+[0001]  MOVE           0x00      %DIN[0]       -            -> %B[0]       ; prev_in <= in_sig
 ============================================================
 ```
 
 Notice that:
 - The boolean NOT (`!prev_in`) is **folded directly into the `AND` gate** using the hardware input inverter modifier `~B`, consuming 0 instructions and 0 temporary registers.
-- Direct destination coalescing links the result of the `AND` gate straight to the physical digital output `%OUT[0]`.
+- Direct destination coalescing links the result of the `AND` gate straight to the physical digital output `%DOUT[0]`.
 - The register latch `MOVE` instruction updates `%B[0]` strictly after `%B[0]` was read by instruction `[0000]`.
 
 ---
@@ -512,7 +512,7 @@ On boot, `accumulator` is populated with `100.0f` before cycle 0. On every cycle
 
 #### Emitted Disassembly
 
-When compiling this accumulator with `reset` tied to digital input `%IN[0]`, `delta_in` connected to analog input `%AIN[0]`, and `accum_out` driving analog output `%AOUT[0]`:
+When compiling this accumulator with `reset` tied to digital input `%DIN[0]`, `delta_in` connected to analog input `%AIN[0]`, and `accum_out` driving analog output `%AOUT[0]`:
 
 ```text
 ============================================================
@@ -527,7 +527,7 @@ INDEX   OPCODE         MOD       IN_A         IN_B         OUT
 -----------------------------------------------------------------------
 [0000]  MOVE_F         0x00      %F[0]        -            -> %AOUT[0]    ; accum_out = accumulator ($t=0$ read)
 [0001]  ADD_F          0x00      %F[0]        %AIN[0]      -> T_F[0]      ; next_sum = accumulator + delta_in
-[0002]  MUX_F          fn:0x12   BLK[0]       -            -> 3->1 [%IN[0] T_F[0] 0.0f | T_F[0]] ; reset ? 0.0 : next_sum
+[0002]  MUX_F          fn:0x12   BLK[0]       -            -> 3->1 [%DIN[0] T_F[0] 0.0f | T_F[0]] ; reset ? 0.0 : next_sum
 [0003]  MOVE_F         0x00      T_F[0]       -            -> %F[0]       ; accumulator <= MUX output (commit D)
 ============================================================
 ```

@@ -20,11 +20,11 @@ def e(name, etype, **props):
     return d
 
 
-def din(name, addr="%IN0"):
+def din(name, addr="%DIN0"):
     return e(name, "DIGITALINPUT", address=addr)
 
 
-def dout(name, addr="%OUT0"):
+def dout(name, addr="%DOUT0"):
     return e(name, "DIGITALOUTPUT", address=addr)
 
 
@@ -66,8 +66,8 @@ for _t in ["AND", "OR", "XOR", "NAND", "NOR"]:
 for _t in ["AND", "OR", "XOR", "NAND", "NOR"]:
     def build_multi(t=_t):
         # Create a 3-input gate with inputs IN1, IN2, IN3
-        ins = [din("IN1", "%IN0"), din("IN2", "%IN1"), din("IN3", "%IN2")]
-        outs = [dout("OUT", "%OUT0")]
+        ins = [din("IN1", "%DIN0"), din("IN2", "%DIN1"), din("IN3", "%DIN2")]
+        outs = [dout("OUT", "%DOUT0")]
         # Use a single gate with multiple inputs (will be decomposed)
         gate = e(f"{t}3", t)
         # Wire inputs using standard port names

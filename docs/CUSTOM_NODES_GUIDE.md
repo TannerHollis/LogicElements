@@ -218,8 +218,8 @@ Use the following helper functions declared in `src/runtime/include/le_process_i
 | :--- | :--- | :--- |
 | **Boolean / Bit** | `bool le_process_image_get_bool(const le_process_image_t* img, uint16_t addr)` | `void le_process_image_set_bool(le_process_image_t* img, uint16_t addr, bool val)` |
 | **Float (32-bit)** | `float le_process_image_get_float(const le_process_image_t* img, uint16_t addr)` | `void le_process_image_set_float(le_process_image_t* img, uint16_t addr, float val)` |
-| **Digital Input (%IN)** | `le_process_image_get_bool(img, LE_ADDR_MAKE_DIN(i))` | N/A (read from physical GPIO) |
-| **Digital Output (%OUT)**| `le_process_image_get_bool(img, LE_ADDR_MAKE_DOUT(i))`| `le_process_image_set_bool(img, LE_ADDR_MAKE_DOUT(i), val)` |
+| **Digital Input (%DIN)** | `le_process_image_get_bool(img, LE_ADDR_MAKE_DIN(i))` | N/A (read from physical GPIO) |
+| **Digital Output (%DOUT)**| `le_process_image_get_bool(img, LE_ADDR_MAKE_DOUT(i))`| `le_process_image_set_bool(img, LE_ADDR_MAKE_DOUT(i), val)` |
 
 ---
 
@@ -245,7 +245,7 @@ static le_status_t hal_ext_call(uint8_t func_id, const uint16_t* args, int in_co
     switch (func_id) {
     case 0: { /* BOARD_PWM */
         if (in_count < 2 || out_count < 1) return LE_ERR_OUT_OF_BOUNDS;
-        /* args[0]: float duty cycle address (%F or %AIN), args[1]: boolean enable (%B or %IN) */
+        /* args[0]: float duty cycle address (%F or %AIN), args[1]: boolean enable (%B or %DIN) */
         float duty = le_process_image_get_float(img, args[0]);
         bool enable = le_process_image_get_bool(img, args[1]);
 
@@ -464,7 +464,7 @@ In circuit JSON files, custom nodes are declared with their corresponding `type`
     {
       "name": "START_SWITCH",
       "type": "DIGITALINPUT",
-      "address": "%IN0"
+      "address": "%DIN0"
     },
     {
       "name": "PWM_DRIVER",
@@ -473,7 +473,7 @@ In circuit JSON files, custom nodes are declared with their corresponding `type`
     {
       "name": "RUN_INDICATOR",
       "type": "DIGITALOUTPUT",
-      "address": "%OUT0"
+      "address": "%DOUT0"
     }
   ],
   "nets": [
@@ -538,7 +538,7 @@ Instruction Count:   1
 ------------------------------------------------------------
 INDEX   OPCODE         IN_A         IN_B         OUT         
 ------------------------------------------------------------
-[0000]  BLOCK          BLK[0]       custom 0     -> 2->1 [%F[0] %IN[0] | %OUT[0]]     
+[0000]  BLOCK          BLK[0]       custom 0     -> 2->1 [%F[0] %DIN[0] | %DOUT[0]]     
 ============================================================
 ```
 

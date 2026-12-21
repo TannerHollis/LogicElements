@@ -16,10 +16,10 @@
 #include "le_ringbuf.h"
 #include "le_port_flash.h"
 
-/* %IN[0..n] -> Pico GPIO numbers */
+/* %DIN[0..n] -> Pico GPIO numbers */
 static const uint8_t INPUT_PINS[] = { 14, 15, 16, 17 };
 #define NUM_INPUTS (sizeof(INPUT_PINS) / sizeof(INPUT_PINS[0]))
-/* %OUT[0..n] -> Pico GPIO numbers */
+/* %DOUT[0..n] -> Pico GPIO numbers */
 static const uint8_t OUTPUT_PINS[] = { 25, 18, 19, 20 };
 #define NUM_OUTPUTS (sizeof(OUTPUT_PINS) / sizeof(OUTPUT_PINS[0]))
 
