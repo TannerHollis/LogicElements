@@ -28,6 +28,9 @@ struct WireRef {
     float c_imag{0.0f};
     std::string node_name;
     std::string port_name{"out"};
+    /** Comes from a project variable. Those have no type, only a value, so 60 / 240 must not depend on
+     *  both being whole numbers. */
+    bool of_variable{false};
 
     bool operator==(const WireRef& o) const {
         if (kind != o.kind || is_const != o.is_const) return false;
@@ -219,6 +222,17 @@ public:
             if (op == TokenType::Plus || op == TokenType::Minus || op == TokenType::Star || op == TokenType::Slash) {
                 return synthesize_binary_op(op, to_complex(a), to_complex(b));
             }
+        }
+
+        const auto is_number = [](const WireRef& w) { return w.is_const && (w.kind == TypeKind::Int || w.kind == TypeKind::Float); };
+        if (is_number(a) && is_number(b) && (a.of_variable || b.of_variable) &&
+            (op == TokenType::Plus || op == TokenType::Minus || op == TokenType::Star || op == TokenType::Slash)) {
+            const double x = a.kind == TypeKind::Int ? a.i_val : (double)a.f_val, y = b.kind == TypeKind::Int ? b.i_val : (double)b.f_val;
+            const double r = op == TokenType::Plus ? x + y : op == TokenType::Minus ? x - y : op == TokenType::Star ? x * y : y != 0.0 ? x / y : 0.0;
+            const bool whole = a.kind == TypeKind::Int && b.kind == TypeKind::Int && std::floor(r) == r && std::abs(r) <= 2147483647.0;
+            WireRef w = whole ? make_const_int(static_cast<int>(r)) : make_const_float(static_cast<float>(r));
+            w.of_variable = true;
+            return w;
         }
 
         // Constant folding
@@ -425,12 +439,16 @@ public:
             if (a.kind == TypeKind::Int) {
                 if (op == TokenType::Minus) {
                     if (a.i_val == INT32_MIN) return make_const_int(INT32_MIN);
-                    return make_const_int(-a.i_val);
+                    WireRef w = make_const_int(-a.i_val);
+                    w.of_variable = a.of_variable;
+                    return w;
                 }
                 if (op == TokenType::Tilde) return make_const_int(~a.i_val);
             }
             if (a.kind == TypeKind::Float && op == TokenType::Minus) {
-                return make_const_float(-a.f_val);
+                WireRef w = make_const_float(-a.f_val);
+                w.of_variable = a.of_variable;
+                return w;
             }
             if (a.kind == TypeKind::Complex && op == TokenType::Minus) {
                 return make_const_complex(-a.c_real, -a.c_imag);
@@ -561,11 +579,24 @@ public:
     std::vector<std::set<std::string>> m_loop_assigned_scalars_stack;
     std::vector<std::set<std::string>> m_loop_warned_scalars_stack;
 
-    /** Variables and outputs declared as complex. What they get is converted. */
-    std::set<std::string> m_complex_names;
+    /** Variables and outputs declared as complex or int. What they get is converted. */
+    std::set<std::string> m_complex_names, m_int_names;
+
+    void declare(const std::string& key, TypeKind kind) {
+        if (kind == TypeKind::Complex) m_complex_names.insert(key); else m_complex_names.erase(key);
+        if (kind == TypeKind::Int) m_int_names.insert(key); else m_int_names.erase(key);
+    }
+
+    WireRef as_type(TypeKind kind, const WireRef& w) {
+        if (kind == TypeKind::Complex) return m_ctx.to_complex(w);
+        if (kind != TypeKind::Int || !w.is_const || !w.of_variable) return w;
+        /* A project variable becomes an integer here, and divides like one from now on. */
+        if (w.kind == TypeKind::Int) return m_ctx.make_const_int(w.i_val);
+        return std::abs(w.f_val) < 2147483648.0f ? m_ctx.make_const_int(static_cast<int>(w.f_val)) : w;
+    }
 
     WireRef as_declared(const std::string& key, const WireRef& w) {
-        return m_complex_names.count(key) ? m_ctx.to_complex(w) : w;
+        return as_type(m_complex_names.count(key) ? TypeKind::Complex : m_int_names.count(key) ? TypeKind::Int : TypeKind::Float, w);
     }
 
     void record_assignment(const std::string& key) {
@@ -944,15 +975,11 @@ public:
         }
 
         if (auto ds = std::dynamic_pointer_cast<VarDeclStmt>(stmt)) {
-            auto declare = [&](const std::string& key) {
-                if (ds->type.kind == TypeKind::Complex) m_complex_names.insert(key);
-                else m_complex_names.erase(key);
-            };
             if (ds->type.array_size > 0) {
                 set_array_length(ds->name, ds->type.array_size);
                 for (int i = 0; i < ds->type.array_size; i++) {
                     std::string key = ds->name + "_" + std::to_string(i);
-                    declare(key);
+                    declare(key, ds->type.kind);
                     if (ds->is_reg) {
                         declared_reg.insert(key);
                         declared_reg.insert(ds->name);
@@ -972,7 +999,7 @@ public:
                     }
                 }
             } else {
-                declare(ds->name);
+                declare(ds->name, ds->type.kind);
                 if (ds->is_reg) {
                     declared_reg.insert(ds->name);
                     WireRef init_w;
@@ -1277,9 +1304,8 @@ private:
         sub_eval.m_array_lengths = m_array_lengths;
         for (size_t i = 0; i < fn.params.size(); i++) {
             WireRef arg = eval_expr(args[i]);
-            bool wants_complex = fn.params[i].type.kind == TypeKind::Complex;
-            if (wants_complex) sub_eval.m_complex_names.insert(fn.params[i].name);
-            sub_eval.env[fn.params[i].name] = wants_complex ? m_ctx.to_complex(arg) : arg;
+            sub_eval.declare(fn.params[i].name, fn.params[i].type.kind);
+            sub_eval.env[fn.params[i].name] = sub_eval.as_declared(fn.params[i].name, arg);
             sub_eval.defined_in_scan.insert(fn.params[i].name);
         }
         sub_eval.env["__return_val"] = sub_eval.default_value_for(fn.return_type.kind);
@@ -1290,7 +1316,7 @@ private:
         sub_eval.execute_stmt(fn.body);
         m_ctx.call_stack.erase(fn.name);
         WireRef ret = sub_eval.env["__return_val"];
-        return fn.return_type.kind == TypeKind::Complex ? m_ctx.to_complex(ret) : ret;
+        return as_type(fn.return_type.kind, ret);
     }
 
     LoweringContext& m_ctx;
@@ -1429,6 +1455,7 @@ bool CodeBlockExpander::expand_code_blocks(JsonValue& circuit_doc, std::string& 
                         double d = v_val.as_double();
                         if (std::floor(d) == d && std::abs(d) <= 2147483647.0) {
                             evaluator.env[v_name] = ctx.make_const_int(static_cast<int>(d));
+                            evaluator.env[v_name].of_variable = true;
                         } else {
                             evaluator.env[v_name] = ctx.make_const_float(static_cast<float>(d));
                         }
@@ -1443,6 +1470,7 @@ bool CodeBlockExpander::expand_code_blocks(JsonValue& circuit_doc, std::string& 
                                                v_val.str_val.find('E') == std::string::npos);
                                 if (is_int) {
                                     evaluator.env[v_name] = ctx.make_const_int(std::stoi(v_val.str_val));
+                                    evaluator.env[v_name].of_variable = true;
                                 } else {
                                     evaluator.env[v_name] = ctx.make_const_float(std::stof(v_val.str_val));
                                 }
