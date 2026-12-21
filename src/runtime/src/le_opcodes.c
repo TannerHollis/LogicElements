@@ -602,16 +602,8 @@ le_status_t le_exec_program(const le_instruction_t* instructions, uint16_t count
             return LE_ERR_UNKNOWN_OPCODE;
         LE_OP_LBL(LE_OP_SCALE_F) case LE_OP_SCALE_F: {
             uint8_t s_idx = inst->modifier & 0xFF;
-            float a = le_pi_get_float_fast(img, inst->in_a);
-            float in_val;
-            uint16_t in_reg = inst->in_a & LE_ADDR_REGION_MASK;
-            if (in_reg == LE_REGION_AIN) {
-                in_val = (float)le_process_image_get_int(img, inst->in_a);
-            } else if (in_reg == LE_REGION_INT_REG) {
-                in_val = (float)le_process_image_get_int(img, inst->in_a);
-            } else {
-                in_val = a;
-            }
+            /* The exact value: a board that supplies volts has fractions on %AIN */
+            float in_val = le_pi_get_float_fast(img, inst->in_a);
             {
                 le_scale_state_t* s = (le_scale_state_t*)le_process_image_kind_state(img, LE_BLK_SCALER, s_idx);
                 if (!s) return LE_ERR_OUT_OF_BOUNDS;
