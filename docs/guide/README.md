@@ -2,7 +2,7 @@
 
 This folder holds the guide to how LogicElements works. Read it as Markdown, starting with
 [About this guide](01-about-this-guide.md), or download [`LogicElements-Guide.pdf`](LogicElements-Guide.pdf), which has the same content with
-bookmarks and page numbers. The same files also make a website with a search.
+bookmarks and page numbers. The same files also make the [website of the guide](https://tannerhollis.github.io/LogicElements/), which has a search.
 
 ## Contents
 
