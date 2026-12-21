@@ -7477,7 +7477,7 @@ void test_reclosing_cycle()
 
 void test_reclosing_inputs()
 {
-    /* pause holds the open time and the reset time */
+    /* pause holds the open time, and lets the reset time start over */
     RecloseBench b(THREE_SHOTS);
     b.get_ready();
     b.trip_once();
@@ -7489,9 +7489,18 @@ void test_reclosing_inputs()
     TEST_ASSERT(b.until_moved(40) > 0, "and goes on");
     b.set("pause", true);
     b.scan(1000);
-    TEST_ASSERT(b.number("state") == LE_RECLOSE_RECLAIM, "so does the reset time");
+    TEST_ASSERT(b.number("state") == LE_RECLOSE_RECLAIM, "the reset time doesn't pass");
+    for (int k = 0; k < 10; k++) {
+        b.set("pause", false);
+        b.scan(400);
+        b.set("pause", true);
+        b.scan();
+    }
+    TEST_ASSERT(b.number("state") == LE_RECLOSE_RECLAIM, "ten parts of it don't add up");
     b.set("pause", false);
-    b.scan(505);
+    b.scan(495);
+    TEST_ASSERT(!b.on("ready"), "it starts over");
+    b.scan(10);
     TEST_ASSERT(b.on("ready"), "ready");
 
     /* permit: waits, or gives up after 1 s */

@@ -914,9 +914,12 @@ static inline le_status_t le_eval_relay_reclose_79(const le_block_desc_t* desc, 
     const uint32_t passed = s->running ? now_ms - s->last_ms : 0;
     s->last_ms = now_ms;
     s->running = true;
-    /* A pause holds the times that lead to closing, or to new shots. It doesn't hold the limits for the breaker. */
+    /* A pause holds the times that lead to closing. The times that lead to new shots start over, because the breaker
+     * has to stay closed without one for all of that time. The limits for the breaker go on. */
     const bool holds = pause && s->step != LE_RECLOSE_TRIPPING && s->step != LE_RECLOSE_CLOSING;
     if (!holds) s->elapsed_ms = (s->elapsed_ms + passed < s->elapsed_ms) ? UINT32_MAX : s->elapsed_ms + passed;
+
+    if (pause && (s->step == LE_RECLOSE_RECLAIM || s->step == LE_RECLOSE_LOCKOUT)) s->elapsed_ms = 0;
 
     bool success = false;
     if (!enable) {

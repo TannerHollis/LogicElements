@@ -647,7 +647,7 @@ connected. All times are in seconds.
 | `closed` | off | The breaker is closed |
 | `enable` | on | Off: no function, and all outputs are off |
 | `block` | off | Goes to lockout, and stays there |
-| `pause` | off | Holds the open time, the closing, and the times until the shots start over |
+| `pause` | off | Holds the open time and the closing. The times until the shots start over begin again, so connect a pickup to prevent that during a fault |
 | `permit` | on | Allows the closing when the open time is over, such as after a synchronism check |
 | `advance` | off | Counts one shot for each rising edge. While the breaker is closed, this follows another recloser. While it's open, it skips a shot |
 | `reset` | off | A rising edge ends a lockout, or the wait after a reclosing, if the breaker is closed |
