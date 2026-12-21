@@ -1,0 +1,13 @@
+{
+ "device": {
+  "name": "32 analog inputs"
+ },
+ "limits": {
+  "digital_inputs": 16,
+  "digital_outputs": 16,
+  "analog_inputs": 32,
+  "workspace_bytes": 262144,
+  "slot_size_bytes": 65536,
+  "config_slots": 2
+ }
+}

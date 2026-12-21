@@ -74,11 +74,11 @@ if(UNIX AND NOT APPLE)
     target_link_libraries(LogicElements PRIVATE m)
 endif()
 
-# The same runtime for the simulator, with the memory of a large board, so that it runs the programs of all boards.
-# PUBLIC, because the size is part of le_vm_t.
+# The same runtime for the simulator, with the memory and the analog inputs of a large board, so that it runs the
+# programs of all boards. PUBLIC, because the size of the memory is part of le_vm_t.
 add_library(LogicElementsSim STATIC ${LOGIC_ELEMENTS_SOURCES})
 target_include_directories(LogicElementsSim PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src/runtime/include)
-target_compile_definitions(LogicElementsSim PUBLIC LE_RAM_WORKSPACE_BYTES=262144)
+target_compile_definitions(LogicElementsSim PUBLIC LE_RAM_WORKSPACE_BYTES=262144 LE_MAX_ANALOG_IN=32)
 
 # Simulator CLI Tool
 add_executable(le_sim tools/sim/main.c)
@@ -286,6 +286,15 @@ foreach(LE_SIM_TOOL le le_sim)
     set_tests_properties(Simulator_${LE_SIM_TOOL} PROPERTIES FIXTURES_REQUIRED SimProgram
         PASS_REGULAR_EXPRESSION "Cycle   49 \\|    51\\.1 ms.*completed successfully")
 endforeach()
+
+# A board with 32 analog inputs. Input 31 is above its limit from the first scan on.
+set(LE_SIM_ANALOG ${CMAKE_CURRENT_BINARY_DIR}/sim_analog32.lebin)
+add_test(NAME SimulatorCompileAnalog32 COMMAND le compile ${CMAKE_CURRENT_SOURCE_DIR}/tests/sim_analog32.json
+         -b ${CMAKE_CURRENT_SOURCE_DIR}/tests/sim_analog32.leconfig -o ${LE_SIM_ANALOG})
+set_tests_properties(SimulatorCompileAnalog32 PROPERTIES FIXTURES_SETUP SimAnalog32)
+add_test(NAME Simulator_Analog32 COMMAND le sim ${LE_SIM_ANALOG} 5)
+set_tests_properties(Simulator_Analog32 PROPERTIES FIXTURES_REQUIRED SimAnalog32
+    PASS_REGULAR_EXPRESSION "Cycle    4 [^\n]*OUT\\[0\\]=1.*completed successfully")
 
 # Per-element assembly verification: compiles one circuit fixture per element
 # type and inspects the emitted disassembly for the expected opcode(s).
