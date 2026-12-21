@@ -50,8 +50,10 @@ The form is `le disasm <program.lebin> [options]`. With `-o <file>`, the listing
 
 There are two forms:
 
-- `le sim <program.lebin> [scans]` runs a number of scans with some changes of the inputs, and prints the outputs.
+- `le sim <program.lebin> [scans]` runs a number of scans with some changes of the inputs, and prints the outputs. The simulated clock follows the scan rate of the program. If a scan fails, the command stops with an error.
 - `le sim -i` opens the [terminal](#terminal) of a simulated board.
+
+The simulated board has 256 KB of memory for a program, so a program can run here and still be too large for your board. The compiler checks that when you give it the [profile](06-compiler.md) of the board.
 
 For your own tests, the [bench in Python](17-build-test-extend.md#python) is more useful, because you decide what the inputs do.
 

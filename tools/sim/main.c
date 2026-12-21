@@ -32,7 +32,7 @@ static int run_interactive_cli(void)
     le_storage_t storage;
     le_storage_init(&storage, sim);
 
-    le_vm_t vm;
+    static le_vm_t vm; /* too large for the stack */
     le_vm_init(&vm);
 
     le_cli_t cli;
@@ -127,7 +127,7 @@ int main(int argc, char* argv[])
 
     /* Initialize HAL and VM */
     le_hal_set(le_hal_get_sim());
-    le_vm_t vm;
+    static le_vm_t vm; /* too large for the stack */
     le_vm_init(&vm);
 
     le_status_t status = le_loader_load(&vm, buffer, size);
@@ -146,7 +146,9 @@ int main(int argc, char* argv[])
     printf("------------------------------------------------------------\n");
 
     /* Simulated run */
-    uint32_t sim_time_ms = 0;
+    /* The clock follows the scan rate of the program, because its filters and timers depend on it */
+    const uint32_t period_us = vm.scan_period_us > 0 ? vm.scan_period_us : 10000u;
+    uint32_t sim_time_us = 0;
     for (long cycle = 0; cycle < max_cycles; cycle++)
     {
         /* Inject sample inputs: toggle IN0 every 10 cycles, IN1 every 20 cycles */
@@ -155,17 +157,22 @@ int main(int argc, char* argv[])
         le_process_image_set_bool(&vm.image, LE_ADDR_MAKE_DIN(0), in0);
         le_process_image_set_bool(&vm.image, LE_ADDR_MAKE_DIN(1), in1);
 
-        le_vm_step(&vm, sim_time_ms);
+        status = le_vm_step_us(&vm, sim_time_us);
+        if (status != LE_OK) {
+            printf("Error: Scan %ld failed (status code: %d)\n", cycle, status);
+            free(buffer);
+            return 1;
+        }
 
         bool out0 = le_process_image_get_bool(&vm.image, LE_ADDR_MAKE_DOUT(0));
         bool out1 = le_process_image_get_bool(&vm.image, LE_ADDR_MAKE_DOUT(1));
 
         if (cycle % 5 == 0 || cycle == max_cycles - 1) {
-            printf("[Cycle %4ld | %5u ms] %%IN[0]=%d, %%IN[1]=%d  ==>  %%OUT[0]=%d, %%OUT[1]=%d\n",
-                   cycle, sim_time_ms, in0, in1, out0, out1);
+            printf("[Cycle %4ld | %7.1f ms] %%IN[0]=%d, %%IN[1]=%d  ==>  %%OUT[0]=%d, %%OUT[1]=%d\n",
+                   cycle, sim_time_us / 1000.0, in0, in1, out0, out1);
         }
 
-        sim_time_ms += 10; /* 10ms per cycle = 100Hz scan rate */
+        sim_time_us += period_us;
     }
 
     printf("============================================================\n");

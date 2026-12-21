@@ -34,15 +34,15 @@ The following table counts all lines, with comments and blank lines. Documents a
 
 | Folder | What it is | Files | Lines |
 | --- | --- | ---: | ---: |
-| `src/runtime` | The runtime, in C | 43 | 16,507 |
+| `src/runtime` | The runtime, in C | 43 | 16,499 |
 | `src/compiler` | The compiler, in C++ | 26 | 14,025 |
-| `src/cli` | The command-line tool | 15 | 2,580 |
-| `src/hal`, `tools/sim` | The simulated board, and a small simulator | 2 | 560 |
+| `src/cli` | The command-line tool | 15 | 2,587 |
+| `src/hal`, `tools/sim` | The simulated board, and a small simulator | 2 | 567 |
 | `tools/compiler`, `tools/regen`, `tools/firmware` | The Python interface, and helpers | 6 | 1,153 |
 | `ports` | Ports, and board profiles | 19 | 2,072 |
 | `examples` | An example with custom nodes | 5 | 494 |
-| `tests` | Tests and their circuits | 105 | 15,362 |
-| **All** | | **221** | **52,753** |
+| `tests` | Tests and their circuits | 106 | 15,644 |
+| **All** | | **222** | **53,041** |
 
 <a id="runtime"></a>
 
@@ -93,7 +93,7 @@ The following files are in `src/runtime/src`.
 | `le_event_rec.c` | 462 | Records signals around a trigger |
 | `le_loader.c` | 1,310 | Checks a program, and loads it |
 | `le_nvram.c` | 936 | Retained values, with a journal for flash |
-| `le_opcodes.c` | 1,400 | Runs the instructions of one scan |
+| `le_opcodes.c` | 1,392 | Runs the instructions of one scan |
 | `le_process_image.c` | 648 | Cuts the workspace into regions |
 | `le_ringbuf.c` | 157 | The ring buffer |
 | `le_rt.c` | 110 | The shared workspace for states |
