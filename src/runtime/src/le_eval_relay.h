@@ -265,6 +265,17 @@ static inline le_status_t le_eval_spi(const le_instruction_t* inst, le_process_i
 #endif /* LE_ENABLE_SERIAL_BUS */
 
 #if LE_ENABLE_PROTECTION
+/** @brief A phasor of size 1 at @p times the angle of @p c. A harmonic turns that much faster than the reference. */
+static inline le_complex_t le_c_turned(le_complex_t c, uint16_t times)
+{
+    const float size = le_c_mag(c);
+    if (!(size > 1e-6f)) return le_c_make(0.0f, 0.0f);
+    const le_complex_t one = le_c_scale(c, 1.0f / size);
+    le_complex_t out = one;
+    for (uint16_t k = 1; k < times; k++) out = le_c_mul(out, one);
+    return out;
+}
+
 static inline le_status_t le_eval_relay_phasor_1p(const le_block_desc_t* desc, const uint16_t* args,
                                                   le_process_image_t* img, float scan_srate)
 {
@@ -294,7 +305,7 @@ static inline le_status_t le_eval_relay_phasor_1p(const le_block_desc_t* desc, c
     uint16_t N = (uint16_t)(samples_per_cycle + 0.5f);
     if (N < 4) N = 4;
     if (N > LE_MAX_RAW_SAMPLES) N = LE_MAX_RAW_SAMPLES;
-    p->samples_per_cycle = N;
+    p->samples_per_cycle = (uint8_t)N;
 
     if (p->raw_write_idx >= N) p->raw_write_idx = 0;
     p->raw_samples[p->raw_write_idx] = sample;
@@ -302,7 +313,8 @@ static inline le_status_t le_eval_relay_phasor_1p(const le_block_desc_t* desc, c
     if (p->raw_write_idx >= N) p->raw_write_idx = 0;
 
     float sum_cos = 0.0f, sum_sin = 0.0f;
-    float angle_step = 2.0f * (float)M_PI / (float)N;
+    const uint16_t harmonic = (p->harmonic > 1) ? p->harmonic : 1;
+    float angle_step = 2.0f * (float)M_PI * (float)harmonic / (float)N;
     float sin_step, cos_step;
     le_sincos(angle_step, &sin_step, &cos_step);
     float c = 1.0f, s = 0.0f;
@@ -320,9 +332,8 @@ static inline le_status_t le_eval_relay_phasor_1p(const le_block_desc_t* desc, c
         s = s_next;
     }
 
-    float real = (2.0f / (float)N) * sum_cos;
-    float imag = (2.0f / (float)N) * sum_sin;
-    le_complex_t ph = le_c_make(real, imag);
+    const float scale = (2u * harmonic < N) ? 2.0f / (float)N : 0.0f; /* too few samples for this harmonic */
+    le_complex_t ph = le_c_make(scale * sum_cos, scale * sum_sin);
 
     le_complex_t out;
     float mag, ang;
@@ -331,6 +342,7 @@ static inline le_status_t le_eval_relay_phasor_1p(const le_block_desc_t* desc, c
         ang = 0.0f;
         out = le_c_make(mag, 0.0f);
     } else {
+        if (harmonic > 1) sync = le_c_turned(sync, harmonic);
         float sync_sq = sync.r * sync.r + sync.i * sync.i;
         if (sync_sq > 1e-12f) {
             float inv = 1.0f / le_fast_sqrt(sync_sq); /* only the angle of sync counts, not its size */
@@ -376,7 +388,7 @@ static inline le_status_t le_eval_relay_phasor_3p(const le_block_desc_t* desc, c
     uint16_t N = (uint16_t)(samples_per_cycle + 0.5f);
     if (N < 4) N = 4;
     if (N > LE_MAX_RAW_SAMPLES) N = LE_MAX_RAW_SAMPLES;
-    p->samples_per_cycle = N;
+    p->samples_per_cycle = (uint8_t)N;
 
     float sample_a = le_pi_get_float_fast(img, args[0]);
     float sample_b = le_pi_get_float_fast(img, args[1]);
@@ -397,7 +409,8 @@ static inline le_status_t le_eval_relay_phasor_3p(const le_block_desc_t* desc, c
     p->raw_write_idx_c++;
     if (p->raw_write_idx_c >= N) p->raw_write_idx_c = 0;
 
-    float angle_step = 2.0f * (float)M_PI / (float)N;
+    const uint16_t harmonic = (p->harmonic > 1) ? p->harmonic : 1;
+    float angle_step = 2.0f * (float)M_PI * (float)harmonic / (float)N;
     float sin_step, cos_step;
     le_sincos(angle_step, &sin_step, &cos_step);
 
@@ -429,7 +442,7 @@ static inline le_status_t le_eval_relay_phasor_3p(const le_block_desc_t* desc, c
         s = s_next;
     }
 
-    float scale = 2.0f / (float)N;
+    const float scale = (2u * harmonic < N) ? 2.0f / (float)N : 0.0f; /* too few samples for this harmonic */
     le_complex_t ph_a = le_c_make(scale * sum_cos_a, scale * sum_sin_a);
     le_complex_t ph_b = le_c_make(scale * sum_cos_b, scale * sum_sin_b);
     le_complex_t ph_c = le_c_make(scale * sum_cos_c, scale * sum_sin_c);
@@ -443,6 +456,7 @@ static inline le_status_t le_eval_relay_phasor_3p(const le_block_desc_t* desc, c
         mag_b = le_c_mag(ph_b); ang_b = 0.0f; out_b = le_c_make(mag_b, 0.0f);
         mag_c = le_c_mag(ph_c); ang_c = 0.0f; out_c = le_c_make(mag_c, 0.0f);
     } else {
+        if (harmonic > 1) sync = le_c_turned(sync, harmonic);
         float sync_sq = sync.r * sync.r + sync.i * sync.i;
         if (sync_sq > 1e-12f) {
             float inv = 1.0f / le_fast_sqrt(sync_sq); /* only the angle of sync counts, not its size */
@@ -624,6 +638,58 @@ static inline le_status_t le_eval_relay_diff_87(const le_block_desc_t* desc, con
     return LE_OK;
 }
 
+/** @brief Differential protection with harmonics, an unrestrained trip, and measured values. */
+static inline le_status_t le_eval_relay_diff_87_harmonic(const le_block_desc_t* desc, const uint16_t* args, le_process_image_t* img)
+{
+    if (desc->in_count < 7 || desc->out_count < 6) return LE_ERR_OUT_OF_BOUNDS;
+    le_diff87h_state_t* s = (le_diff87h_state_t*)le_process_image_kind_state(img, LE_BLK_DIFF_87H, desc->reserved);
+    if (!s) return LE_ERR_OUT_OF_BOUNDS;
+    const int currents = desc->in_count - 5;
+    const uint16_t* more = args + currents;
+    const uint16_t* out = args + desc->in_count;
+
+    le_complex_t sum = le_c_make(0.0f, 0.0f);
+    float sizes = 0.0f, largest = 0.0f;
+    for (int k = 0; k < currents; k++) {
+        const le_complex_t c = le_pi_get_complex_fast(img, args[k]);
+        const float size = le_c_mag(c);
+        sum = le_c_add(sum, c);
+        sizes += size;
+        if (size > largest) largest = size;
+    }
+    const float operate = le_c_mag(sum);
+    const float restraint = (s->restraint_mode == LE_RESTRAINT_HALF) ? 0.5f * sizes
+                          : (s->restraint_mode == LE_RESTRAINT_AVERAGE) ? sizes / (float)currents
+                          : (s->restraint_mode == LE_RESTRAINT_LARGEST) ? largest : sizes;
+
+    float limit = (restraint <= s->irs1) ? s->slp1 * restraint : s->slp1 * s->irs1 + s->slp2 * (restraint - s->irs1);
+    if (!s->from_zero) limit += s->o87p;
+
+    const float second = (s->ratio_2 > 0.0f) ? le_c_mag(le_pi_get_complex_fast(img, more[0])) / s->ratio_2 : 0.0f;
+    const float fourth = (s->ratio_4 > 0.0f) ? le_c_mag(le_pi_get_complex_fast(img, more[1])) / s->ratio_4 : 0.0f;
+    const float fifth  = (s->ratio_5 > 0.0f) ? le_c_mag(le_pi_get_complex_fast(img, more[2])) / s->ratio_5 : 0.0f;
+    bool blocked = fifth > operate;
+    if (s->harmonic_restraint) limit += second + fourth;
+    else blocked = blocked || second > operate || fourth > operate;
+    blocked = blocked && operate > s->o87p; /* the parts of a tiny current mean nothing */
+
+    const bool enable = le_pi_get_bool_fast(img, more[3]);
+    const bool block = le_pi_get_bool_fast(img, more[4]);
+    const bool restrained = enable && !block && !blocked && operate > limit && operate > s->o87p;
+    const bool unrestrained = enable && s->u87p > 0.0f && operate > s->u87p;
+
+    s->operate = operate;
+    s->restraint = restraint;
+    s->tripped = restrained || unrestrained;
+    le_pi_set_bool_fast(img, out[0], s->tripped);
+    le_pi_set_bool_fast(img, out[1], restrained);
+    le_pi_set_bool_fast(img, out[2], unrestrained);
+    le_pi_set_bool_fast(img, out[3], blocked);
+    le_pi_set_float_fast(img, out[4], operate);
+    le_pi_set_float_fast(img, out[5], restraint);
+    return LE_OK;
+}
+
 static inline le_status_t le_eval_relay_dist_21(const le_block_desc_t* desc, const uint16_t* args,
                                                 le_process_image_t* img, uint32_t now_ms)
 {
@@ -721,6 +787,7 @@ static inline le_status_t le_eval_relay_overcurrent_51(const le_block_desc_t* de
         else if (oc->accumulator < 16777216.0f) oc->accumulator += 1.0f;
         oc->tripped = above && (oc->tripped || (oc->accumulator + 0.5f) * period >= oc->time_dial);
         le_pi_set_bool_fast(img, args[2], oc->tripped);
+        if (desc->out_count > 1) le_pi_set_bool_fast(img, args[3], above);
         return LE_OK;
     }
     if (oc->time_dial <= 0.0f) oc->time_dial = 1.0f;
@@ -780,6 +847,7 @@ static inline le_status_t le_eval_relay_overcurrent_51(const le_block_desc_t* de
 
     oc->tripped = (oc->accumulator >= 1.0f);
     le_pi_set_bool_fast(img, args[2], oc->tripped);
+    if (desc->out_count > 1) le_pi_set_bool_fast(img, args[3], enable && M > 1.0f);
     return LE_OK;
 }
 
@@ -867,6 +935,65 @@ static inline le_status_t le_eval_relay_directional_67(const le_block_desc_t* de
     le_pi_set_bool_fast(img, args[4], on && s->direction > 0 && amps >= s->min_current);
     le_pi_set_bool_fast(img, args[5], on && s->direction < 0 && amps >= s->min_current_reverse);
     le_pi_set_float_fast(img, args[6], s->value);
+    return LE_OK;
+}
+
+/** @brief Trips the breakers around if this one doesn't open. */
+static inline le_status_t le_eval_relay_breaker_failure_50bf(const le_block_desc_t* desc, const uint16_t* args,
+                                                             le_process_image_t* img, uint32_t now_ms)
+{
+    if (desc->in_count < 7 || desc->out_count < 5) return LE_ERR_OUT_OF_BOUNDS;
+    le_breaker_failure_state_t* s = (le_breaker_failure_state_t*)le_process_image_kind_state(img, LE_BLK_BREAKER_FAILURE, desc->reserved);
+    if (!s) return LE_ERR_OUT_OF_BOUNDS;
+
+    const bool start = le_pi_get_bool_fast(img, args[0]);
+    const bool contact = le_pi_get_bool_fast(img, args[4]);
+    const bool enable = le_pi_get_bool_fast(img, args[5]);
+    const bool reset = le_pi_get_bool_fast(img, args[6]);
+
+    le_complex_t sum = le_c_make(0.0f, 0.0f);
+    bool flowing = false;
+    for (int k = 1; k <= 3; k++) {
+        const le_complex_t c = le_pi_get_complex_fast(img, args[k]);
+        sum = le_c_add(sum, c);
+        flowing = flowing || le_c_mag(c) > s->pickup;
+    }
+    if (s->ground_pickup > 0.0f && le_c_mag(sum) > s->ground_pickup) flowing = true;
+    const bool closed = (s->check == LE_BF_NONE) || (s->check != LE_BF_CONTACT && flowing) ||
+                        (s->check != LE_BF_CURRENT && contact);
+
+    const uint32_t passed = s->running ? now_ms - s->last_ms : 0;
+    s->last_ms = now_ms;
+    s->running = true;
+
+    if (!enable) {
+        s->started = false;
+        s->tripped = false;
+    } else {
+        /* A start that was sealed in ends with the open breaker. Without a check, it ends with the trip. */
+        const bool over = !closed || (s->check == LE_BF_NONE && s->tripped);
+        s->started = start || (s->seal_in && s->started && !over);
+    }
+
+    const bool timing = s->started && closed;
+    if (!timing || !s->timing) s->elapsed_ms = 0;
+    else s->elapsed_ms = (s->elapsed_ms + passed < s->elapsed_ms) ? UINT32_MAX : s->elapsed_ms + passed;
+    s->timing = timing;
+
+    const bool failing = timing && s->elapsed_ms >= s->trip_ms;
+    if (failing && !s->tripped) {
+        s->tripped = true;
+        s->held_ms = 0;
+    } else if (s->tripped) {
+        s->held_ms = (s->held_ms + passed < s->held_ms) ? UINT32_MAX : s->held_ms + passed;
+        if (!failing && s->held_ms >= s->hold_ms && (!s->latched || reset)) s->tripped = false;
+    }
+
+    le_pi_set_bool_fast(img, args[7], s->tripped);
+    le_pi_set_bool_fast(img, args[8], timing && s->elapsed_ms >= s->retrip_ms);
+    le_pi_set_bool_fast(img, args[9], timing);
+    le_pi_set_bool_fast(img, args[10], flowing);
+    le_pi_set_float_fast(img, args[11], (timing && s->trip_ms > s->elapsed_ms) ? (float)(s->trip_ms - s->elapsed_ms) * 0.001f : 0.0f);
     return LE_OK;
 }
 

@@ -92,17 +92,18 @@ const ElementNames NAMES[] = {
     {"TOTALIZER", "in,a,in_a,input,input_0,x,rate reset,rst,b,in_b,input_1", "total", "time_base_sec scale_factor max_limit"},
     {"MIN_MAX_HOLD", "in,a,in_a,input,input_0,x,rate reset,rst,b,in_b,input_1", "", "mode"},
 
-    {"PHASOR_1P", "sample,in,a,x,pv sync,sync_complex,ref,b,sync_phasor freq_hz,freq,freq_measured", "phasor", "samples_per_cycle self_sync"},
+    {"PHASOR_1P", "sample,in,a,x,pv sync,sync_complex,ref,b,sync_phasor freq_hz,freq,freq_measured", "phasor", "samples_per_cycle self_sync harmonic"},
     {"PHASOR_3P", "sample_a,a,in_a,sa,x sample_b,b,in_b,sb sample_c,c,in_c,sc sync,sync_complex,ref,sync_phasor freq_hz,freq,freq_measured",
-     "phasor_a phasor_b phasor_c a b c pa pb pc phase_a phase_b phase_c out_a out_b out_c", "samples_per_cycle self_sync", "", false},
+     "phasor_a phasor_b phasor_c a b c pa pb pc phase_a phase_b phase_c out_a out_b out_c", "samples_per_cycle self_sync harmonic", "", false},
     {"FREQ_EST", "sample,in,x,a,pv", "freq_hz freq valid lock tracking", "nominal_freq_hz hysteresis min_freq_hz max_freq_hz filter_alpha", "", false},
     {"SYM_COMP", "a,phase_a,ia,in_a,ca,input_0 b,phase_b,ib,in_b,cb,input_1 c,phase_c,ic,in_c,cc,input_2",
      "seq_0 seq_1 seq_2 i0 i1 i2 s0 s1 s2 zero positive negative", "", "", false},
     {"PHASE_COMP", LE_IN_ABC, "a b c pa pb pc phase_a phase_b phase_c ia ib ic out_a out_b out_c", "compensation comp tcomp", "", false},
-    {"DIFF_87", "", "trip", "input_count o87p pickup slp1 irs1 ips1 slp2", "", true, Inputs::Differential},
+    {"DIFF_87", "second,harmonic_2 fourth,harmonic_4 fifth,harmonic_5 enable,en,on block", "trip restrained unrestrained blocked operate restraint",
+     "input_count o87p pickup slp1 irs1 ips1 slp2 u87p second_ratio fourth_ratio fifth_ratio", "restraint_mode slope_from harmonics", true, Inputs::Differential},
     {"DIST_21", "v,voltage,v_c,cplx_v,a,in_a i,current,i_c,cplx_i,b,in_b offset_on,offset_en,offset,oe", "trip",
      "reach reach_ohms line_angle line_angle_deg offset offset_ohms offset_angle offset_angle_deg prefault_v_threshold prefault_v_duration prefault_duration_ms"},
-    {"OVERCURRENT_51", "a,current,i_c,cplx_i,in,in_a enable,en,on,in_b,b", "trip",
+    {"OVERCURRENT_51", "a,current,i_c,cplx_i,in,in_a enable,en,on,in_b,b", "trip pickup picked_up",
      "pickup time_dial curve_a curve_b curve_p a_coeff b_coeff p_coeff", "curve_type"},
     {"DIRECTIONAL_67", "v,voltage,v_c,polarizing,a,in_a i,current,i_c,b,in_b enable,en,on restraint,restraint_current,i_restraint", "forward fwd reverse rev measured",
      "angle z_forward z_reverse margin sector min_current min_current_reverse min_voltage restraint_ratio memory_time", "method without_voltage"},
@@ -110,6 +111,8 @@ const ElementNames NAMES[] = {
      "advance,skip,count_shot reset,rst,r dead_time,open_time", "close ready cycle lockout success shot state reason time_left",
      "shots open_time_1 open_time_2 open_time_3 open_time_4 open_time_5 open_time_6 open_time_7 open_time_8 reset_time lockout_reset_time close_time permit_timeout trip_timeout",
      "close_mode open_time_from opened_without_start power_up"},
+    {"BREAKER_FAILURE_50BF", "start,initiate,trip,in a,ia,current,i b,ib c,ic closed,breaker,breaker_closed enable,en,on reset,rst,r", "trip retrip timing flowing time_left",
+     "pickup ground_pickup trip_time retrip_time hold_time seal_in", "check reset_mode"},
 
     {"COMPLEX2POLAR", "in,a,c,complex,in_a", "mag magnitude angle ang", "", "", false},
     {"COMPLEX2RECT", "in,a,c,complex,in_a", "real re r imag im i", "", "", false},
@@ -134,7 +137,11 @@ const Range RANGES[] = {
     {"LUT_1D", "num_points", 2, LE_MAX_LUT_POINTS, true},
     {"MIN_MAX_HOLD", "mode", 0, 2, true},
     {"", "samples_per_cycle", 1, LE_MAX_RAW_SAMPLES, true},
+    {"PHASOR_1P PHASOR_3P", "harmonic", 1, LE_MAX_RAW_SAMPLES / 2 - 1, true},
     {"DIFF_87", "input_count", 2, 30, true},
+    {"DIFF_87", "u87p second_ratio fourth_ratio fifth_ratio", 0, 1e9, false},
+    {"BREAKER_FAILURE_50BF", "pickup ground_pickup", 0, 1e9, false},
+    {"BREAKER_FAILURE_50BF", "trip_time retrip_time hold_time", 0, 4000000, false},
     {"DIRECTIONAL_67", "min_current min_current_reverse min_voltage restraint_ratio memory_time", 0, 1e9, false},
     {"DIRECTIONAL_67", "margin", 0, 1, false},
     {"DIRECTIONAL_67", "sector", 1, 90, false},
@@ -163,10 +170,22 @@ const Words WORDS[] = {
     {"RECLOSE_79", "open_time_from", {"Breaker open", "Start"}, {}},
     {"RECLOSE_79", "opened_without_start", {"Lockout", "Ignore", "Reclose"}, {}},
     {"RECLOSE_79", "power_up", {"Lockout", "Ready"}, {}},
+    {"DIFF_87", "restraint_mode", {"Sum", "Half sum", "Average", "Largest"}, {"half"}},
+    {"DIFF_87", "slope_from", {"Pickup", "Zero"}, {}},
+    {"DIFF_87", "harmonics", {"Block", "Restrain"}, {}},
+    {"BREAKER_FAILURE_50BF", "check", {"Current", "Contact", "Either", "None"}, {}},
+    {"BREAKER_FAILURE_50BF", "reset_mode", {"Breaker open", "Reset input"}, {}},
 };
 
-const char* const CURVES[] = {"IEC_NORMAL", "IEC_VERY", "IEC_EXTREME", "IEEE_MODERATELY", "IEEE_VERY", "IEEE_EXTREME", "IEEE_SHORT", "IEEE_LONG"};
-const char* const DEFINITE_TIME = "DEFINITE_TIME";
+struct Curve { const char* name; const char* short_name; int number; };
+const Curve CURVES[] = {
+    {"IEC_NORMAL", "C1", LE_CURVE_IEC_NORMAL}, {"IEC_VERY", "C2", LE_CURVE_IEC_VERY}, {"IEC_EXTREME", "C3", LE_CURVE_IEC_EXTREME},
+    {"IEC_LONG", "C4", LE_CURVE_IEC_LONG}, {"IEC_SHORT", "C5", LE_CURVE_IEC_SHORT},
+    {"IEEE_MODERATELY", nullptr, LE_CURVE_IEEE_MODERATELY}, {"IEEE_VERY", nullptr, LE_CURVE_IEEE_VERY}, {"IEEE_EXTREME", nullptr, LE_CURVE_IEEE_EXTREME},
+    {"IEEE_SHORT", nullptr, LE_CURVE_IEEE_SHORT}, {"IEEE_LONG", nullptr, LE_CURVE_IEEE_LONG},
+    {"US_MODERATELY", "U1", LE_CURVE_US_MODERATELY}, {"US_INVERSE", "U2", LE_CURVE_US_INVERSE}, {"US_VERY", "U3", LE_CURVE_US_VERY},
+    {"US_EXTREME", "U4", LE_CURVE_US_EXTREME}, {"US_SHORT", "U5", LE_CURVE_US_SHORT},
+    {"DEFINITE_TIME", nullptr, LE_CURVE_DEFINITE}};
 
 /* Elements whose value the board can keep when the power goes off */
 const char* const CAN_BE_RETENTIVE = "BOOLREGISTER INTREGISTER FLOATREGISTER COMPLEXREGISTER LATCH SR RS";
@@ -259,7 +278,7 @@ std::string renamed_type(const std::string& type)
         {"C_ADD", "CADD"}, {"C_SUB", "CSUB"}, {"C_MUL", "CMUL"}, {"C_DIV", "CDIV"}, {"LPF_1P", "LPF"}, {"BIQUAD_IIR", "BIQUAD"},
         {"WINDOW_AVG", "MOVING_AVG"}, {"SLEW_LIMITER", "RATE_LIMITER"}, {"ENVELOPE", "PEAK_DETECTOR"}, {"MEDIAN_FILTER", "MEDIAN"},
         {"LUT", "LUT_1D"}, {"OVERCURRENT", "OVERCURRENT_51"}, {"1P_WINDING", "PHASOR_1P"}, {"FREQ_TRACKER", "FREQ_EST"}, {"DIRECTIONAL", "DIRECTIONAL_67"},
-        {"RECLOSE", "RECLOSE_79"}, {"RECLOSER", "RECLOSE_79"},
+        {"BREAKER_FAILURE", "BREAKER_FAILURE_50BF"}, {"RECLOSE", "RECLOSE_79"}, {"RECLOSER", "RECLOSE_79"},
         {"ANSI_81", "FREQ_EST"}, {"DIFF", "DIFF_87"}, {"TRANSFORM_33", "PHASE_COMP"}, {"TCOMP", "PHASE_COMP"},
         {"CODE_BLOCK", "HDL_BLOCK"}, {"CODEBLOCK", "HDL_BLOCK"}, {"HDLBLOCK", "HDL_BLOCK"}, {"CUSTOMNODE", "CUSTOM"},
         {"NODE_CUSTOM", "CUSTOM"}, {"OP_EXT_CALL", "CUSTOM"}, {"EXT_CALL", "CUSTOM"}};
@@ -298,10 +317,11 @@ int curve_of(const std::string& text)
     std::string letters;
     for (char c : upper(text)) if (std::isalpha((unsigned char)c)) letters += c;
     if (letters.rfind("DEFINITE", 0) == 0) return LE_CURVE_DEFINITE;
-    for (int i = 0; i < 8; i++) {
-        const std::vector<std::string> parts = split(CURVES[i], '_');
+    for (const Curve& curve : CURVES) {
+        if (curve.short_name && upper(trim(text)) == curve.short_name) return curve.number;
+        const std::vector<std::string> parts = split(curve.name, '_');
         const std::string word = parts[1].substr(0, 6); /* "EXTREMELY" is as good as "EXTREME" */
-        if (letters.rfind(parts[0], 0) == 0 && letters.compare(parts[0].size(), word.size(), word) == 0) return i;
+        if (letters.rfind(parts[0], 0) == 0 && letters.compare(parts[0].size(), word.size(), word) == 0) return curve.number;
     }
     return -1;
 }
@@ -346,12 +366,12 @@ void check_values(JsonValue& el, const std::string& type, const std::string& who
         } else if (el.contains("curve_type")) {
             const JsonValue& value = el.get("curve_type");
             const double n = value.is_number() ? value.as_double() : curve_of(value.as_string());
-            if ((n >= 0 && n <= 7 && n == std::floor(n)) || n == LE_CURVE_DEFINITE) {
+            const bool known = std::any_of(std::begin(CURVES), std::end(CURVES), [&](const Curve& curve) { return n == curve.number; });
+            if (known) {
                 el["curve_type"] = JsonValue(n);
             } else {
                 std::string list;
-                for (const char* name : CURVES) list += (list.empty() ? "" : ", ") + std::string(name);
-                list += std::string(", ") + DEFINITE_TIME;
+                for (const Curve& curve : CURVES) list += (list.empty() ? "" : ", ") + std::string(curve.name);
                 errors.push_back(who + ", property 'curve_type': unknown curve '" + (value.is_number() ? shown_number(n) : value.as_string()) + "'; use one of " + list + ".");
             }
         }
@@ -616,12 +636,15 @@ bool CompilerCore::check_circuit(JsonValue& circuit_doc, const std::map<std::str
         if (!e.exact_case) port = lower(port);
         std::string input = e.same_input.count(port) ? e.same_input[port] : port;
         const std::string start = "Element '" + name + "' (" + e.type + ") has no input '" + written + "'";
-        if (e.input_kind == Inputs::Gate || e.input_kind == Inputs::Differential) {
+        const bool listed = e.input_kind == Inputs::Differential && contains(e.inputs, port);
+        if (!listed && (e.input_kind == Inputs::Gate || e.input_kind == Inputs::Differential)) {
             const bool differential = e.input_kind == Inputs::Differential;
             const int k = numbered_input(port, differential);
             input = std::to_string(k);
             if (k < 0) {
-                errors.push_back(start + "; its inputs are: a, b, c, ... or input_0, input_1, ...");
+                std::string others;
+                for (const std::string& other : e.shown_inputs) others += ", " + other;
+                errors.push_back(start + "; its inputs are: a, b, c, ... or input_0, input_1, ..." + others);
                 return;
             }
             if (k >= e.input_count) {

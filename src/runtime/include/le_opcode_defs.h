@@ -336,12 +336,18 @@ typedef enum {
 #define LE_FUNC_RECLOSE_79       0x17   /* [start, closed, enable, block, pause, permit, advance, reset, dead_time] ->
                                          * [close, ready, cycle, lockout, success, shot, state, reason, time_left]: reclosing (ANSI 79) */
 
-/* Reserved block func handles (0x18 - 0x7F) */
-#define LE_FUNC_RESERVED_18      0x18
-#define LE_FUNC_RESERVED_19      0x19
-#define LE_FUNC_RESERVED_1A      0x1A
-#define LE_FUNC_RESERVED_1B      0x1B
-#define LE_FUNC_RESERVED_1C      0x1C
+/* Forms of the elements above with more settings or outputs. They have numbers of their own, so that firmware
+ * without them refuses the program instead of running it without the new part. */
+#define LE_FUNC_PHASOR_1P_HARMONIC 0x18 /* as LE_FUNC_PHASOR_1P, for a multiple of the frequency */
+#define LE_FUNC_PHASOR_3P_HARMONIC 0x19 /* as LE_FUNC_PHASOR_3P, for a multiple of the frequency */
+#define LE_FUNC_OVERCURRENT_51_PICKUP 0x1A /* [i_c, enable] -> [trip, pickup] */
+#define LE_FUNC_DIFF_87_HARMONIC 0x1B   /* [cph0..cphN-1, second, fourth, fifth, enable, block] ->
+                                         * [trip, restrained, unrestrained, blocked, operate, restraint] */
+
+#define LE_FUNC_BREAKER_FAILURE_50BF 0x1C /* [start, c_a, c_b, c_c, closed, enable, reset] ->
+                                         * [trip, retrip, timing, flowing, time_left]: breaker failure (ANSI 50BF) */
+
+/* Reserved block func handles (0x1D - 0x7F) */
 #define LE_FUNC_RESERVED_1D      0x1D
 #define LE_FUNC_RESERVED_1E      0x1E
 #define LE_FUNC_RESERVED_1F      0x1F

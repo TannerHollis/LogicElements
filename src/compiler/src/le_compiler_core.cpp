@@ -1983,6 +1983,15 @@ int CompilerCore::compile_ex(const std::string& circuit_json_str,
     std::vector<std::string> warning_list;
     warning_list.insert(warning_list.end(), cb_result.warnings.begin(), cb_result.warnings.end());
     warning_list.insert(warning_list.end(), oscillator_warnings.begin(), oscillator_warnings.end());
+
+    /* A harmonic needs more than two samples in each of its cycles. Its phasor is 0 otherwise, which looks like "none". */
+    auto warn_if_too_slow = [&](const std::string& name, int harmonic, uint16_t frequency) {
+        const double hz = frequency == LE_CONST_60_F ? 60.0 : 50.0;
+        if (harmonic < 2 || design_scan_hz <= 0.0 || std::floor(design_scan_hz / hz + 0.5) > 2.0 * harmonic) return;
+        warning_list.push_back("Warning: '" + name + "' can't measure harmonic " + std::to_string(harmonic) + " with " + std::to_string((int)design_scan_hz) +
+                               " scans per second, so its output stays 0. At " + std::to_string((int)hz) + " Hz it needs at least " +
+                               std::to_string((int)hz * (2 * harmonic + 1)) + ".");
+    };
     warning_list.insert(warning_list.end(), recorder.warnings().begin(), recorder.warnings().end());
     const size_t early_warnings = recorder.warnings().size();
 
@@ -2526,7 +2535,7 @@ int CompilerCore::compile_ex(const std::string& circuit_json_str,
             if (state_descs.find(LE_BLK_PID) == state_descs.end()) state_descs[LE_BLK_PID] = 1; }
         else if (type == "OVERCURRENT_51") { opcode = LE_OP_BLOCK; uses_protection = true;
             if (state_descs.find(LE_BLK_OVERCURRENT) == state_descs.end()) state_descs[LE_BLK_OVERCURRENT] = 1; }
-        else if (type == "DIRECTIONAL_67" || type == "RECLOSE_79") { opcode = LE_OP_BLOCK; uses_protection = true; }
+        else if (type == "DIRECTIONAL_67" || type == "RECLOSE_79" || type == "BREAKER_FAILURE_50BF") { opcode = LE_OP_BLOCK; uses_protection = true; }
         else if (type == "RECT2POLAR") { opcode = LE_OP_BLOCK; is_float_op = true; }
         else if (type == "POLAR2RECT") { opcode = LE_OP_BLOCK; is_float_op = true; }
         else if (type == "PHASOR_SHIFT") { opcode = LE_OP_BLOCK; is_float_op = true; }
@@ -2819,6 +2828,61 @@ if (type == "DIFF_87") {
                 n_added++;
             }
 
+            /* The plain form runs on every firmware. The other one is only used for what the plain one can't do. */
+            const std::set<std::string>& used = used_output_ports[name];
+            auto uses = [&](const std::vector<std::string>& ports) {
+                return std::any_of(ports.begin(), ports.end(), [&](const std::string& port) { return used.count(port) > 0 || conn.count(port) > 0; });
+            };
+            bool more = uses({"second", "harmonic_2", "fourth", "harmonic_4", "fifth", "harmonic_5", "enable", "en", "on", "block",
+                              "restrained", "unrestrained", "blocked", "operate", "restraint"});
+            for (const char* key : {"u87p", "second_ratio", "fourth_ratio", "fifth_ratio", "restraint_mode", "slope_from", "harmonics"}) more = more || el.contains(key);
+            /* The plain form takes a 0 as "use the default". */
+            for (const char* key : {"o87p", "pickup", "slp1", "slp2"}) more = more || (el.contains(key) && !(prop(el, key, 1.0) > 0.0));
+            if (more) {
+                auto word = [&](const char* property) { return to_lower_str(el.get(property).as_string("")); };
+                le_diff87h_state_t st{};
+                st.o87p = (float)prop(el, "o87p", prop(el, "pickup", 0.3));
+                st.slp1 = (float)prop(el, "slp1", 0.25);
+                st.irs1 = (float)prop(el, "irs1", prop(el, "ips1", 1.5));
+                st.slp2 = (float)prop(el, "slp2", 0.60);
+                st.u87p = (float)prop(el, "u87p", 0.0);
+                st.ratio_2 = (float)prop(el, "second_ratio", 0.15);
+                st.ratio_4 = (float)prop(el, "fourth_ratio", 0.15);
+                st.ratio_5 = (float)prop(el, "fifth_ratio", 0.35);
+                const std::string mode = word("restraint_mode");
+                st.restraint_mode = mode.rfind("half", 0) == 0 ? LE_RESTRAINT_HALF : mode == "average" ? LE_RESTRAINT_AVERAGE : mode == "largest" ? LE_RESTRAINT_LARGEST : LE_RESTRAINT_SUM;
+                st.from_zero = word("slope_from") == "zero";
+                st.harmonic_restraint = word("harmonics") == "restrain";
+                append_state(LE_BLK_DIFF_87H, &st, sizeof(st));
+
+                auto add_in = [&](const std::vector<std::string>& ports, uint16_t def_addr) {
+                    const std::string src = find_port(ports);
+                    args.push_back(block_src_addr(src, def_addr));
+                    consume_input(src);
+                };
+                add_in({"second", "harmonic_2"}, LE_CONST_ZERO_C);
+                add_in({"fourth", "harmonic_4"}, LE_CONST_ZERO_C);
+                add_in({"fifth", "harmonic_5"}, LE_CONST_ZERO_C);
+                add_in({"enable", "en", "on"}, LE_CONST_TRUE);
+                add_in({"block"}, LE_CONST_FALSE);
+
+                for (const std::string port : {"trip", "restrained", "unrestrained", "blocked", "operate", "restraint"}) {
+                    int t = -1;
+                    const uint16_t o = port == "operate" || port == "restraint" ? acquire_temp_float(t) : acquire_temp_bool(t);
+                    element_outputs_port[name][port] = o;
+                    if (port == "trip") {
+                        node_temp_idx[name] = t;
+                        node_temp_type[name] = TempType::Bool;
+                        element_outputs[name] = o;
+                        element_outputs_port[name]["out"] = o;
+                    }
+                    args.push_back(o);
+                }
+                push_block(LE_FUNC_DIFF_87_HARMONIC, args, static_cast<uint8_t>(n_added + 5), 6,
+                           static_cast<uint8_t>(state_instances[LE_BLK_DIFF_87H].size() - 1));
+                continue;
+            }
+
             le_diff87_state_t d87{};
             d87.o87p = (float)prop(el, "o87p", prop(el, "pickup", 0.3));
             d87.slp1 = (float)prop(el, "slp1", 0.25);
@@ -2937,7 +3001,7 @@ if (type == "DIST_21") {
                        static_cast<uint8_t>(state_instances[LE_BLK_21].size() - 1));
             continue;
         }
-        if (type == "DIRECTIONAL_67" || type == "RECLOSE_79") {
+        if (type == "DIRECTIONAL_67" || type == "RECLOSE_79" || type == "BREAKER_FAILURE_50BF") {
             std::vector<uint16_t> args;
             auto add_in = [&](const std::vector<std::string>& ports, uint16_t def_addr) {
                 const std::string src = find_port(ports);
@@ -2959,7 +3023,37 @@ if (type == "DIST_21") {
             auto word = [&](const char* property, const char* wanted) {
                 return to_lower_str(el.get(property).as_string("")) == wanted;
             };
+            auto ms = [&](const std::string& property, double seconds) {
+                return (uint32_t)(prop(el, property, seconds) * 1000.0 + 0.5);
+            };
             element_outputs.erase(name);
+
+            if (type == "BREAKER_FAILURE_50BF") {
+                add_in({"start", "initiate", "trip", "in"}, LE_CONST_FALSE);
+                add_in({"a", "ia", "current", "i"}, LE_CONST_ZERO_C);
+                add_in({"b", "ib"}, LE_CONST_ZERO_C);
+                add_in({"c", "ic"}, LE_CONST_ZERO_C);
+                add_in({"closed", "breaker", "breaker_closed"}, LE_CONST_FALSE);
+                add_in({"enable", "en", "on"}, LE_CONST_TRUE);
+                add_in({"reset", "rst", "r"}, LE_CONST_FALSE);
+
+                le_breaker_failure_state_t st{};
+                st.pickup = (float)prop(el, "pickup", 0.5);
+                st.ground_pickup = (float)prop(el, "ground_pickup", 0.0);
+                st.trip_ms = ms("trip_time", 0.2);
+                st.retrip_ms = ms("retrip_time", 0.0);
+                st.hold_ms = ms("hold_time", 0.1);
+                st.check = word("check", "contact") ? LE_BF_CONTACT : word("check", "either") ? LE_BF_EITHER : word("check", "none") ? LE_BF_NONE : LE_BF_CURRENT;
+                st.seal_in = prop(el, "seal_in", 0.0) != 0.0;
+                st.latched = word("reset_mode", "reset input");
+                append_state(LE_BLK_BREAKER_FAILURE, &st, sizeof(st));
+
+                add_out(TempType::Bool, {"trip", "out"});
+                for (const char* port : {"retrip", "timing", "flowing"}) add_out(TempType::Bool, {port});
+                add_out(TempType::Float, {"time_left"});
+                push_block(LE_FUNC_BREAKER_FAILURE_50BF, args, 7, 5, static_cast<uint8_t>(state_instances[LE_BLK_BREAKER_FAILURE].size() - 1));
+                continue;
+            }
 
             if (type == "DIRECTIONAL_67") {
                 /* A voltage and a current -> forward, reverse. The angles are baked as numbers, so that
@@ -3004,9 +3098,6 @@ if (type == "DIST_21") {
             add_in({"reset", "rst", "r"}, LE_CONST_FALSE);
             add_in({"dead_time", "open_time"}, LE_CONST_ZERO_F);
 
-            auto ms = [&](const std::string& property, double seconds) {
-                return (uint32_t)(prop(el, property, seconds) * 1000.0 + 0.5);
-            };
             le_reclose_state_t st{};
             st.shots = (uint8_t)prop(el, "shots", 2.0);
             /* A shot without a time of its own uses the time of the one before. */
@@ -3075,6 +3166,13 @@ if (type == "DIST_21") {
                     case LE_CURVE_IEEE_EXTREME:    *A=28.2f;    *B=0.1217f; *p=2.0f;  break;
                     case LE_CURVE_IEEE_SHORT:      *A=0.00342f; *B=0.00262f;*p=0.02f; break;
                     case LE_CURVE_IEEE_LONG:       *A=26.13f;   *B=0.349f;  *p=2.0f;  break;
+                    case LE_CURVE_IEC_LONG:        *A=120.0f;   *B=0.0f;    *p=1.0f;  break;
+                    case LE_CURVE_IEC_SHORT:       *A=0.05f;    *B=0.0f;    *p=0.04f; break;
+                    case LE_CURVE_US_MODERATELY:   *A=0.0104f;  *B=0.0226f; *p=0.02f; break;
+                    case LE_CURVE_US_INVERSE:      *A=5.95f;    *B=0.18f;   *p=2.0f;  break;
+                    case LE_CURVE_US_VERY:         *A=3.88f;    *B=0.0963f; *p=2.0f;  break;
+                    case LE_CURVE_US_EXTREME:      *A=5.67f;    *B=0.0352f; *p=2.0f;  break;
+                    case LE_CURVE_US_SHORT:        *A=0.00342f; *B=0.00262f;*p=0.02f; break;
                     /* The runtime doesn't use these, but firmware without this curve does: time_dial * 1 */
                     case LE_CURVE_DEFINITE:        *A=1e-30f;   *B=1.0f;    *p=1.0f;  break;
                     default:                       *A=13.5f;    *B=0.0f;    *p=1.0f;  break; /* IEC Very Inverse */
@@ -3134,7 +3232,16 @@ if (type == "DIST_21") {
             node_temp_type[name] = TempType::Bool;
             element_outputs[name] = out0;
             args.push_back(out0);
-            push_block(LE_FUNC_OVERCURRENT_51, args, static_cast<uint8_t>(n_in), 1,
+            element_outputs_port[name]["trip"] = out0;
+            const std::set<std::string>& used = used_output_ports[name];
+            const bool with_pickup = used.count("pickup") > 0 || used.count("picked_up") > 0;
+            if (with_pickup) {
+                int t1 = -1;
+                const uint16_t out1 = acquire_temp_bool(t1);
+                for (const char* port : {"pickup", "picked_up"}) element_outputs_port[name][port] = out1;
+                args.push_back(out1);
+            }
+            push_block(with_pickup ? LE_FUNC_OVERCURRENT_51_PICKUP : LE_FUNC_OVERCURRENT_51, args, static_cast<uint8_t>(n_in), with_pickup ? 2 : 1,
                        static_cast<uint8_t>(state_instances[LE_BLK_OVERCURRENT].size() - 1));
             continue;
         }
@@ -3284,13 +3391,16 @@ if (type == "PHASOR_1P") {
             add_in(find_port({"freq", "freq_hz", "freq_measured"}), LE_CONST_60_F);  // freq_hz input
             state_descs[LE_BLK_PHASOR]++;
             le_phasor_state_t ph{};
-            ph.samples_per_cycle = (uint16_t)prop(el, "samples_per_cycle", 16.0);
+            ph.samples_per_cycle = (uint8_t)prop(el, "samples_per_cycle", 16.0);
             if (ph.samples_per_cycle == 0 || ph.samples_per_cycle > LE_MAX_RAW_SAMPLES)
                 ph.samples_per_cycle = 16;
             phasor_samples_est = ph.samples_per_cycle;
 
             // Initialize self_sync property (default: false = sync-referenced)
             ph.self_sync = prop(el, "self_sync", false);
+            ph.harmonic = (uint8_t)prop(el, "harmonic", 1.0);
+            if (ph.harmonic == 1) ph.harmonic = 0; /* as in programs from before there were harmonics */
+            warn_if_too_slow(name, ph.harmonic, args.back());
 
             // Transient runtime fields (raw_write_idx, raw_samples, phasor, mag, angle) are zero-initialized
             append_state(LE_BLK_PHASOR, &ph, sizeof(ph));
@@ -3303,7 +3413,7 @@ if (type == "PHASOR_1P") {
             element_outputs_port[name]["phasor"] = out0;
             element_outputs_port[name]["out"] = out0;
             args.push_back(out0);
-            push_block(LE_FUNC_PHASOR_1P, args, static_cast<uint8_t>(n_in), 1,
+            push_block(ph.harmonic > 1 ? LE_FUNC_PHASOR_1P_HARMONIC : LE_FUNC_PHASOR_1P, args, static_cast<uint8_t>(n_in), 1,
                        static_cast<uint8_t>(state_instances[LE_BLK_PHASOR].size() - 1));
             continue;
         }
@@ -3328,13 +3438,16 @@ if (type == "PHASOR_3P") {
             add_in(find_port({"freq", "freq_hz", "freq_measured"}), LE_CONST_60_F);  // freq_hz input
             state_descs[LE_BLK_PHASOR3]++;
             le_phasor3_state_t ph3{};
-            ph3.samples_per_cycle = (uint16_t)prop(el, "samples_per_cycle", 16.0);
+            ph3.samples_per_cycle = (uint8_t)prop(el, "samples_per_cycle", 16.0);
             if (ph3.samples_per_cycle == 0 || ph3.samples_per_cycle > LE_MAX_RAW_SAMPLES)
                 ph3.samples_per_cycle = 16;
             phasor_samples_est = ph3.samples_per_cycle;
 
             // Initialize self_sync property (default: false = sync-referenced)
             ph3.self_sync = prop(el, "self_sync", false);
+            ph3.harmonic = (uint8_t)prop(el, "harmonic", 1.0);
+            if (ph3.harmonic == 1) ph3.harmonic = 0; /* as in programs from before there were harmonics */
+            warn_if_too_slow(name, ph3.harmonic, args.back());
 
             // Transient runtime fields (per-phase buffers, phasors, mag, angle) are zero-initialized
             append_state(LE_BLK_PHASOR3, &ph3, sizeof(ph3));
@@ -3358,7 +3471,7 @@ if (type == "PHASOR_3P") {
                 element_outputs_port[name]["out"] = o;
                 args.push_back(o);
             }
-            push_block(LE_FUNC_PHASOR_3P, args, static_cast<uint8_t>(n_in), 3,
+            push_block(ph3.harmonic > 1 ? LE_FUNC_PHASOR_3P_HARMONIC : LE_FUNC_PHASOR_3P, args, static_cast<uint8_t>(n_in), 3,
                        static_cast<uint8_t>(state_instances[LE_BLK_PHASOR3].size() - 1));
             continue;
         }
@@ -3981,6 +4094,7 @@ if (type == "FREQ_EST") {
     std::vector<uint8_t> state_bytes;   /* the state-desc (kind/count/size) table */
     std::vector<uint8_t> state_image;   /* the preconfigured state struct bytes */
     int state_records = 0;
+    state_descs.clear(); /* from here on, what is really in the program */
     for (int k = 1; k < LE_BLK_LAST; k++) {
         uint8_t kind = (uint8_t)k;
         auto sit = state_instances.find(kind);
@@ -3991,6 +4105,7 @@ if (type == "FREQ_EST") {
         if (cnt > 255) cnt = 255;
         le_state_desc_t sd;
         sd.kind = kind; sd.count = (uint8_t)cnt; sd.size = sz;
+        state_descs[kind] = cnt;
         const uint8_t* sh = (const uint8_t*)&sd;
         for (int bi = 0; bi < (int)sizeof(sd); bi++) state_bytes.push_back(sh[bi]);
         state_records++;
@@ -4068,16 +4183,17 @@ if (type == "FREQ_EST") {
                     case LE_FUNC_RECT2COMPLEX: case LE_FUNC_POLAR2COMPLEX:
                     case LE_FUNC_PHASOR_SHIFT: return 4;
                     case LE_FUNC_CLAMP_F:   return 2;
-                    case LE_FUNC_PHASOR_1P: return 6u + 2u * (uint32_t)phasor_samples_est; /* DFT window */
-                    case LE_FUNC_PHASOR_3P: return 3u * (6u + 2u * (uint32_t)phasor_samples_est); /* 3x DFT window */
+                    case LE_FUNC_PHASOR_1P: case LE_FUNC_PHASOR_1P_HARMONIC: return 6u + 2u * (uint32_t)phasor_samples_est; /* DFT window */
+                    case LE_FUNC_PHASOR_3P: case LE_FUNC_PHASOR_3P_HARMONIC: return 3u * (6u + 2u * (uint32_t)phasor_samples_est); /* 3x DFT window */
                     case LE_FUNC_FREQ_EST: return 8;                                  /* hysteresis + crossing interpolation */
-                    case LE_FUNC_DIFF_87:   return 2u + 4u * (uint32_t)bc.in_count;         /* N phasor sum */
+                    case LE_FUNC_DIFF_87: case LE_FUNC_DIFF_87_HARMONIC: return 2u + 4u * (uint32_t)bc.in_count;         /* N phasor sum */
                     case LE_FUNC_DIST_21:   return 10;
                     case LE_FUNC_PHASE_COMP: return 18;
                     case LE_FUNC_SYM_COMP:  return 18;
-                    case LE_FUNC_OVERCURRENT_51: return 8;                 /* phasor mag + integrate */
+                    case LE_FUNC_OVERCURRENT_51: case LE_FUNC_OVERCURRENT_51_PICKUP: return 8;                 /* phasor mag + integrate */
                     case LE_FUNC_DIRECTIONAL_67: return 14;
                     case LE_FUNC_RECLOSE_79: return 14;
+                    case LE_FUNC_BREAKER_FAILURE_50BF: return 12;
                     default: return 4;      /* custom node / future builtin */
                 }
             }

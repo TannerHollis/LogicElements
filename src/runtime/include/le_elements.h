@@ -83,6 +83,13 @@ typedef enum {
     LE_CURVE_IEEE_LONG       = 7,  /**< IEEE Long Time Inverse: A=26.13, B=0.349, p=2.0 */
     LE_CURVE_CUSTOM          = 8,  /**< User-supplied curve (a_coeff/b_coeff/p_coeff baked by compiler) */
     LE_CURVE_DEFINITE        = 9,  /**< Definite time: trips after time_dial seconds, at any current above the pickup */
+    LE_CURVE_US_MODERATELY   = 10, /**< U1, U.S. Moderately Inverse: A=0.0104, B=0.0226, p=0.02 */
+    LE_CURVE_US_INVERSE      = 11, /**< U2, U.S. Inverse: A=5.95, B=0.18, p=2.0 */
+    LE_CURVE_US_VERY         = 12, /**< U3, U.S. Very Inverse: A=3.88, B=0.0963, p=2.0 */
+    LE_CURVE_US_EXTREME      = 13, /**< U4, U.S. Extremely Inverse: A=5.67, B=0.0352, p=2.0 */
+    LE_CURVE_US_SHORT        = 14, /**< U5, U.S. Short Time Inverse: A=0.00342, B=0.00262, p=0.02 */
+    LE_CURVE_IEC_LONG        = 15, /**< C4, IEC Long Time Inverse: A=120.0, B=0.0, p=1.0 */
+    LE_CURVE_IEC_SHORT       = 16, /**< C5, IEC Short Time Inverse: A=0.05, B=0.0, p=0.04 */
 } le_overcurrent_curve_t;
 
 /**
@@ -193,11 +200,48 @@ typedef struct {
     uint32_t elapsed_ms;         /**< Time in this state, without the pauses */
 } le_reclose_state_t;
 
+/** @brief What tells BREAKER_FAILURE_50BF that the breaker hasn't opened. */
+typedef enum {
+    LE_BF_CURRENT = 0,  /**< Current above the pickup */
+    LE_BF_CONTACT = 1,  /**< Input "closed" */
+    LE_BF_EITHER  = 2,  /**< One of both */
+    LE_BF_NONE    = 3,  /**< Nothing: only the time counts */
+} le_breaker_check_t;
+
 /**
- * @brief Single-phase fundamental phasor extraction filter state.
+ * @brief Breaker failure (ANSI 50BF). All times are in milliseconds.
  */
 typedef struct {
-    uint16_t     samples_per_cycle;                  /**< Default samples per cycle (config) */
+    float    pickup;         /**< A phase current above this flows */
+    float    ground_pickup;  /**< The same for the sum of the phases. 0 = off */
+    uint32_t trip_ms;        /**< Time from the start to the trip of the breakers around */
+    uint32_t retrip_ms;      /**< Time from the start to a second trip of the same breaker */
+    uint32_t hold_ms;        /**< Shortest trip */
+    uint8_t  check;          /**< le_breaker_check_t */
+    bool     seal_in;        /**< A short start is enough */
+    bool     latched;        /**< The trip stays until the input "reset" */
+    /* From here on, what it remembers */
+    bool     started;
+    bool     timing;         /**< The time ran in the last scan */
+    bool     tripped;
+    bool     running;        /**< last_ms is set */
+    uint32_t last_ms;        /**< Time of the scan before */
+    uint32_t elapsed_ms;     /**< Time since the start, with the breaker closed */
+    uint32_t held_ms;        /**< Time since the trip */
+} le_breaker_failure_state_t;
+
+#if LE_MAX_RAW_SAMPLES > 255
+#error "LE_MAX_RAW_SAMPLES has to fit in 8 bits"
+#endif
+
+/**
+ * @brief Single-phase fundamental phasor extraction filter state.
+ *
+ * samples_per_cycle once had 16 bits. The upper ones were always 0, which now means the fundamental.
+ */
+typedef struct {
+    uint8_t      samples_per_cycle;                  /**< Default samples per cycle (config) */
+    uint8_t      harmonic;                           /**< Multiple of the frequency. 0 and 1 are the fundamental */
     bool         self_sync;                          /**< true=0-degree reference, false=sync-referenced */
     le_complex_t phasor;                             /**< Filtered fundamental complex phasor */
     float        magnitude;                          /**< RMS magnitude of extracted phasor */
@@ -210,7 +254,8 @@ typedef struct {
  * @brief Three-phase fundamental phasor extraction filter state (PHASOR_3P).
  */
 typedef struct {
-    uint16_t     samples_per_cycle;    /**< Default samples per cycle (config) */
+    uint8_t      samples_per_cycle;    /**< Default samples per cycle (config) */
+    uint8_t      harmonic;             /**< Multiple of the frequency. 0 and 1 are the fundamental */
     bool         self_sync;            /**< true=0-degree reference, false=sync-referenced */
 
     /* Phase A extractor state */
@@ -303,6 +348,37 @@ typedef struct {
     float  restraint;  /**< Measured restraint current (sum of phasor magnitudes), pu. */
     bool   tripped;    /**< Differential (87) trip flag. */
 } le_diff87_state_t;
+
+/** @brief How the restraint current of DIFF_87 follows from the currents. */
+typedef enum {
+    LE_RESTRAINT_SUM     = 0,  /**< Sum of the sizes */
+    LE_RESTRAINT_HALF    = 1,  /**< Half of that */
+    LE_RESTRAINT_AVERAGE = 2,  /**< Sum divided by the number of inputs */
+    LE_RESTRAINT_LARGEST = 3,  /**< The largest one */
+} le_restraint_t;
+
+/**
+ * @brief Differential protection with harmonics and an unrestrained trip (ANSI 87).
+ *
+ * A type of its own, because the state of the plain one is part of programs that are stored on boards.
+ */
+typedef struct {
+    float   o87p;           /**< Least operate current */
+    float   slp1;           /**< Slope up to irs1 */
+    float   irs1;           /**< Restraint current where the slope changes */
+    float   slp2;           /**< Slope above irs1 */
+    float   u87p;           /**< Operate current that trips without restraint. 0 = off */
+    float   ratio_2;        /**< Second harmonic as a part of the operate current. 0 = not used */
+    float   ratio_4;        /**< The same for the fourth */
+    float   ratio_5;        /**< The same for the fifth, which always blocks */
+    uint8_t restraint_mode; /**< le_restraint_t */
+    bool    from_zero;      /**< The slope starts at 0 and o87p is a floor. Otherwise the slope starts at o87p */
+    bool    harmonic_restraint; /**< The second and fourth raise the limit instead of blocking */
+    /* From here on, what it measures */
+    bool    tripped;
+    float   operate;
+    float   restraint;
+} le_diff87h_state_t;
 
 /**
  * @brief Three-phase transformer phase-shift compensation (ANSI 87T).
