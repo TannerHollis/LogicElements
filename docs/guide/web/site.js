@@ -65,7 +65,7 @@
     script.onerror = () => { index = null; count.textContent = "The search couldn't be loaded. Reload the page to try again."; };
     document.head.append(script);
   };
-  const letter = /[a-z0-9_]/;
+  const letter = /[a-z0-9_]/i;
   // 3: the whole word, 2: the start of a word, 1: somewhere inside, 0: not there
   const match = (text, word) => {
     let best = 0;
@@ -76,7 +76,7 @@
     }
     return best;
   };
-  const score = (entry, words, phrase) => {
+  const score = (entry, words, phrase, names) => {
     let sum = entry.t === phrase ? 200 : 0;
     if (words.length > 1) sum += entry.t.includes(phrase) ? 60 : entry.x.includes(phrase) ? 25 : 0;
     for (const word of words) {
@@ -84,6 +84,8 @@
       if (!title && !text && !place) return 0;
       sum += [0, 12, 45, 80][title] + [0, 1, 4, 10][text] + (place > 1 ? 4 : 0);
     }
+    for (const name of names) if (match(entry.title, name) === 3) sum += 40;
+    if (entry.url.startsWith("instructions.html#row-0x")) sum -= 15;  // whoever looks for TON wants the element before its code
     return sum - Math.min(entry.t.length, 80) / 10;  // a short title fits better than a long one
   };
   const safe = (text) => text.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]);
@@ -111,7 +113,8 @@
     list.textContent = "";
     count.textContent = "";
     if (!words.length || !index?.length) return;
-    const found = index.map((entry) => ({ entry, s: score(entry, words, phrase) })).filter((f) => f.s > 0).sort((a, b) => b.s - a.s);
+    const names = input.value.match(/\b[A-Z][A-Z0-9_]+\b/g) ?? [];  // in capitals, AND is an element and not a word
+    const found = index.map((entry) => ({ entry, s: score(entry, words, phrase, names) })).filter((f) => f.s > 0).sort((a, b) => b.s - a.s);
     count.textContent = found.length ? `${found.length} ${found.length === 1 ? "result" : "results"}${found.length > 25 ? ", the best 25 shown" : ""}` : "Nothing found. Try fewer or shorter words.";
     list.innerHTML = found.slice(0, 25).map(({ entry }) => `<li><a href="${entry.url}"><b>${mark(entry.title, words)}</b><small>${safe(entry.place)}</small><p>${mark(excerpt(entry, words), words)}</p></a></li>`).join("");
     list.scrollTop = 0;
