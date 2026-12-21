@@ -6858,6 +6858,24 @@ void test_hdl_complex_with_numbers()
         TEST_ASSERT(build_circuit(complex_block(code), nets).empty(), "refused: " << code);
 }
 
+/* A project variable has a value and no type, so whether it is whole must not change what a division gives. */
+void test_hdl_divides_variables_exactly()
+{
+    const std::string vars = "{\"SMALL\":60,\"BIG\":240,\"HALF\":0.5}";
+    const struct { const char* code; float y; } cases[] = {
+        {"y = SMALL / BIG;", 0.25f}, {"y = SMALL / BIG * 100;", 25}, {"y = -SMALL / 8;", -7.5f}, {"y = 1 / BIG * x;", 3.0f / 240.0f},
+        {"y = BIG / SMALL;", 4}, {"y = BIG / HALF;", 480}, {"y = SMALL * BIG * BIG * BIG;", 829440000}, {"y = 7 / 2;", 3},
+        {"int n = BIG; y = n / 100;", 2}, {"int n = BIG / 100; y = n;", 2}, {"y = BIG % 100;", 40},
+        {"int half(int a) { return a / 2; } y = half(SMALL + 1);", 30}, {"float half(float a) { return a / 2; } y = half(SMALL + 1);", 30.5f},
+        {"y = 0.0; for (int i = 0; i < SMALL / 20; i++) { y = y + 1.0; }", 3}};
+    for (const auto& test : cases) {
+        const std::string block = "{\"name\":\"H\",\"type\":\"HDL_BLOCK\",\"inputs\":[{\"name\":\"x\",\"type\":\"float\"}],"
+                                  "\"outputs\":[{\"name\":\"y\",\"type\":\"float\"}],\"code\":\"" + std::string(test.code) + "\"}";
+        const float y = value_of(block, {wire("X0", "out", "H", "x"), wire("H", "y", "Y0", "in")}, vars, 2);
+        TEST_ASSERT(fabsf(y - test.y) <= 1e-4f * (1.0f + fabsf(test.y)), test.code << " gave " << y);
+    }
+}
+
 void test_self_sync_and_pid_ports()
 {
     for (const char* v : {"true", "1"}) {
@@ -8133,6 +8151,44 @@ void test_loops_through_elements_with_memory()
     TEST_ASSERT(warned.find("Add a register to the loop") != std::string::npos, "a warning: " << warned);
 }
 
+/* Each scaled input has its own scale, also after the 16th. */
+void test_many_scaled_inputs()
+{
+    auto circuit = [](int count) {
+        std::string elements, nets;
+        for (int i = 0; i < count; i++) {
+            const std::string n = std::to_string(i);
+            elements += (i ? "," : "") + std::string("{\"name\":\"I") + n + "\",\"type\":\"ANALOGINPUT\",\"channel\":" + n +
+                        ",\"mode\":\"scaled\",\"raw_min\":0,\"raw_max\":10,\"scale_min\":0,\"scale_max\":" + std::to_string(1000 + i) + "}" +
+                        ",{\"name\":\"R" + n + "\",\"type\":\"FLOATREGISTER\"}";
+            nets += (i ? "," : "") + wire("I" + n, "out", "R" + n, "in");
+        }
+        return "{\"name\":\"Scales\",\"elements\":[" + elements + "],\"nets\":[" + nets + "]}";
+    };
+    le_compiler_options_t opt = le_compiler_options_init(LE_OPT_FULL);
+    le_compile_result_t res;
+    TEST_ASSERT(le_compile_json_ex(circuit(31).c_str(), nullptr, &opt, &res) == 0 && res.success, "31 scaled inputs compile");
+    le_chunked_view_t view;
+    TEST_ASSERT(le_loader_parse_chunks(res.binary_data, res.binary_size, &view) == LE_OK, "and are a program");
+    int found = 0;
+    for (int i = 0; i < view.head->instruction_count; i++) {
+        const le_instruction_t& inst = view.inst[i];
+        if (inst.opcode != LE_OP_SCALE_F) continue;
+        le_scale_state_t scale;
+        std::memcpy(&scale, view.simg + inst.modifier * sizeof(scale), sizeof(scale)); /* the scales are the only state */
+        const int channel = inst.in_a & LE_ADDR_INDEX_MASK;
+        TEST_ASSERT(near_to(scale.scale_max, 1000.0f + channel), "input " << channel << " has the scale of " << scale.scale_max - 1000.0f);
+        found++;
+    }
+    TEST_ASSERT(found == 31, "31 scalings, not " << found);
+    le_compile_result_free(&res);
+
+    le_compile_json_ex(circuit(256).c_str(), nullptr, &opt, &res);
+    TEST_ASSERT(!res.success, "256 are too many");
+    expect_error(res.error_message ? res.error_message : "", {"256 scaled analog inputs", "255"}, "too many scaled inputs");
+    le_compile_result_free(&res);
+}
+
 void test_custom_functions_count_from_zero()
 {
     const std::string nets_ok = wire("D0", "out", "C", "in");
@@ -8570,6 +8626,7 @@ int main()
     RUN_TEST(test_unknown_names_are_errors);
     RUN_TEST(test_unknown_names_of_blocks_and_custom_nodes);
     RUN_TEST(test_formulas_in_every_property);
+    RUN_TEST(test_hdl_divides_variables_exactly);
     RUN_TEST(test_self_sync_and_pid_ports);
     RUN_TEST(test_hdl_complex_with_numbers);
     RUN_TEST(test_old_names_are_errors);
@@ -8593,6 +8650,7 @@ int main()
     RUN_TEST(test_differential_with_harmonics);
     RUN_TEST(test_breaker_failure);
     RUN_TEST(test_loops_through_elements_with_memory);
+    RUN_TEST(test_many_scaled_inputs);
     RUN_TEST(test_custom_functions_count_from_zero);
     RUN_TEST(test_bus_elements);
     RUN_TEST(test_pin_addresses);

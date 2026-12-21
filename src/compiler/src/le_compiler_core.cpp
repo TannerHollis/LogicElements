@@ -2295,7 +2295,6 @@ int CompilerCore::compile_ex(const std::string& circuit_json_str,
                 int ch = (int)prop(el, "channel", 0);
                 int s_idx = scaler_counter++;
                 state_descs[LE_BLK_SCALER]++;
-                if (s_idx >= 16) s_idx = 15;
 
                 ScalerInfo sm;
                 sm.index = s_idx;
@@ -4094,6 +4093,7 @@ if (type == "FREQ_EST") {
     std::vector<uint8_t> state_bytes;   /* the state-desc (kind/count/size) table */
     std::vector<uint8_t> state_image;   /* the preconfigured state struct bytes */
     int state_records = 0;
+    std::string too_many; /* elements of one kind: their number is a byte in the program */
     state_descs.clear(); /* from here on, what is really in the program */
     for (int k = 1; k < LE_BLK_LAST; k++) {
         uint8_t kind = (uint8_t)k;
@@ -4102,7 +4102,12 @@ if (type == "FREQ_EST") {
         uint16_t sz = state_kind_size(kind);
         if (sz == 0) continue;
         int cnt = (int)sit->second.size();
-        if (cnt > 255) cnt = 255;
+        if (cnt > 255) {
+            const char* what = kind == LE_BLK_SCALER ? "scaled analog inputs" : "elements of one kind that remember something, such as timers";
+            if (!too_many.empty()) too_many += "\n";
+            too_many += "The circuit has " + std::to_string(cnt) + " " + what + ". A program can have up to 255.";
+            cnt = 255;
+        }
         le_state_desc_t sd;
         sd.kind = kind; sd.count = (uint8_t)cnt; sd.size = sz;
         state_descs[kind] = cnt;
@@ -4470,6 +4475,10 @@ if (type == "FREQ_EST") {
         state_descs, uses_protection, uses_serial_bus, uses_dsp,
         total_bin_size, recorder.active() || recorder.ser_active(),
         recorder.sample_bytes(), recorder.ser_bytes(), validation_errors);
+    if (!too_many.empty()) {
+        board_valid = false;
+        validation_errors.push_back(too_many);
+    }
 
     /* Fixed-rate achievability (circuit-owned scan rate): the estimated worst-case
      * scan (compiler cost x board ns/cycle x safety margin) must fit inside the

@@ -219,7 +219,7 @@ During container loading (`le_loader_load`), the runtime loader pre-populates th
 - `+` (Addition, lowers to `ADD_F`, `ADD_I`, or `CADD_F`)
 - `-` (Subtraction, lowers to `SUB_F`, `SUB_I`, or `CSUB_F`)
 - `*` (Multiplication, lowers to `MUL_F`, `MUL_I`, or `CMUL_F`)
-- `/` (Division, lowers to `DIV_F`, `DIV_I`, or `CDIV_F`)
+- `/` (Division, lowers to `DIV_F`, `DIV_I`, or `CDIV_F`). Two integers divide without a remainder, so `7 / 2` is 3. Constants with a variable of the circuit divide exactly: with 60 in `CAP` and 240 in `LINE`, `CAP / LINE` is 0.25. Declare an `int` first if you want whole numbers: `int n = CAP;`.
 - `%` (Modulo, lowers to integer modulo or float remainder)
 
 #### Bitwise (Integer and Boolean)

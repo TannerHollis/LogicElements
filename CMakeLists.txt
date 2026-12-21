@@ -76,9 +76,10 @@ endif()
 
 # The same runtime for the simulator, with the memory and the analog inputs of a large board, so that it runs the
 # programs of all boards. PUBLIC, because the size of the memory is part of le_vm_t.
+# At 1 ns per step it also takes the programs of fast boards: the compiler has compared them with the speed of theirs.
 add_library(LogicElementsSim STATIC ${LOGIC_ELEMENTS_SOURCES})
 target_include_directories(LogicElementsSim PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src/runtime/include)
-target_compile_definitions(LogicElementsSim PUBLIC LE_RAM_WORKSPACE_BYTES=262144 LE_MAX_ANALOG_IN=32)
+target_compile_definitions(LogicElementsSim PUBLIC LE_RAM_WORKSPACE_BYTES=262144 LE_MAX_ANALOG_IN=32 LE_NS_PER_ABSTRACT_CYCLE=1)
 
 # Simulator CLI Tool
 add_executable(le_sim tools/sim/main.c)
@@ -287,7 +288,8 @@ foreach(LE_SIM_TOOL le le_sim)
         PASS_REGULAR_EXPRESSION "Cycle   49 \\|    51\\.1 ms.*completed successfully")
 endforeach()
 
-# A board with 32 analog inputs. Input 31 is above its limit from the first scan on.
+# A fast board with 32 analog inputs. Input 31 is above its limit from the first scan on, and the program is too slow
+# for a board with the default speed of the runtime.
 set(LE_SIM_ANALOG ${CMAKE_CURRENT_BINARY_DIR}/sim_analog32.lebin)
 add_test(NAME SimulatorCompileAnalog32 COMMAND le compile ${CMAKE_CURRENT_SOURCE_DIR}/tests/sim_analog32.json
          -b ${CMAKE_CURRENT_SOURCE_DIR}/tests/sim_analog32.leconfig -o ${LE_SIM_ANALOG})

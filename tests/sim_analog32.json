@@ -26,6 +26,231 @@
    "name": "Q0",
    "type": "DIGITALOUTPUT",
    "address": "%OUT0"
+  },
+  {
+   "name": "P0",
+   "type": "PHASOR_3P"
+  },
+  {
+   "name": "T0",
+   "type": "OVERCURRENT_51",
+   "pickup": 50.0,
+   "time_dial": 1.0
+  },
+  {
+   "name": "Q1",
+   "type": "DIGITALOUTPUT",
+   "address": "%OUT1"
+  },
+  {
+   "name": "P1",
+   "type": "PHASOR_3P"
+  },
+  {
+   "name": "T1",
+   "type": "OVERCURRENT_51",
+   "pickup": 51.0,
+   "time_dial": 1.0
+  },
+  {
+   "name": "Q2",
+   "type": "DIGITALOUTPUT",
+   "address": "%OUT2"
+  },
+  {
+   "name": "P2",
+   "type": "PHASOR_3P"
+  },
+  {
+   "name": "T2",
+   "type": "OVERCURRENT_51",
+   "pickup": 52.0,
+   "time_dial": 1.0
+  },
+  {
+   "name": "Q3",
+   "type": "DIGITALOUTPUT",
+   "address": "%OUT3"
+  },
+  {
+   "name": "P3",
+   "type": "PHASOR_3P"
+  },
+  {
+   "name": "T3",
+   "type": "OVERCURRENT_51",
+   "pickup": 53.0,
+   "time_dial": 1.0
+  },
+  {
+   "name": "Q4",
+   "type": "DIGITALOUTPUT",
+   "address": "%OUT4"
+  },
+  {
+   "name": "P4",
+   "type": "PHASOR_3P"
+  },
+  {
+   "name": "T4",
+   "type": "OVERCURRENT_51",
+   "pickup": 54.0,
+   "time_dial": 1.0
+  },
+  {
+   "name": "Q5",
+   "type": "DIGITALOUTPUT",
+   "address": "%OUT5"
+  },
+  {
+   "name": "P5",
+   "type": "PHASOR_3P"
+  },
+  {
+   "name": "T5",
+   "type": "OVERCURRENT_51",
+   "pickup": 55.0,
+   "time_dial": 1.0
+  },
+  {
+   "name": "Q6",
+   "type": "DIGITALOUTPUT",
+   "address": "%OUT6"
+  },
+  {
+   "name": "P6",
+   "type": "PHASOR_3P"
+  },
+  {
+   "name": "T6",
+   "type": "OVERCURRENT_51",
+   "pickup": 56.0,
+   "time_dial": 1.0
+  },
+  {
+   "name": "Q7",
+   "type": "DIGITALOUTPUT",
+   "address": "%OUT7"
+  },
+  {
+   "name": "P7",
+   "type": "PHASOR_3P"
+  },
+  {
+   "name": "T7",
+   "type": "OVERCURRENT_51",
+   "pickup": 57.0,
+   "time_dial": 1.0
+  },
+  {
+   "name": "Q8",
+   "type": "DIGITALOUTPUT",
+   "address": "%OUT8"
+  },
+  {
+   "name": "P8",
+   "type": "PHASOR_3P"
+  },
+  {
+   "name": "T8",
+   "type": "OVERCURRENT_51",
+   "pickup": 58.0,
+   "time_dial": 1.0
+  },
+  {
+   "name": "Q9",
+   "type": "DIGITALOUTPUT",
+   "address": "%OUT9"
+  },
+  {
+   "name": "P9",
+   "type": "PHASOR_3P"
+  },
+  {
+   "name": "T9",
+   "type": "OVERCURRENT_51",
+   "pickup": 59.0,
+   "time_dial": 1.0
+  },
+  {
+   "name": "Q10",
+   "type": "DIGITALOUTPUT",
+   "address": "%OUT10"
+  },
+  {
+   "name": "P10",
+   "type": "PHASOR_3P"
+  },
+  {
+   "name": "T10",
+   "type": "OVERCURRENT_51",
+   "pickup": 60.0,
+   "time_dial": 1.0
+  },
+  {
+   "name": "Q11",
+   "type": "DIGITALOUTPUT",
+   "address": "%OUT11"
+  },
+  {
+   "name": "P11",
+   "type": "PHASOR_3P"
+  },
+  {
+   "name": "T11",
+   "type": "OVERCURRENT_51",
+   "pickup": 61.0,
+   "time_dial": 1.0
+  },
+  {
+   "name": "Q12",
+   "type": "DIGITALOUTPUT",
+   "address": "%OUT12"
+  },
+  {
+   "name": "P12",
+   "type": "PHASOR_3P"
+  },
+  {
+   "name": "T12",
+   "type": "OVERCURRENT_51",
+   "pickup": 62.0,
+   "time_dial": 1.0
+  },
+  {
+   "name": "Q13",
+   "type": "DIGITALOUTPUT",
+   "address": "%OUT13"
+  },
+  {
+   "name": "P13",
+   "type": "PHASOR_3P"
+  },
+  {
+   "name": "T13",
+   "type": "OVERCURRENT_51",
+   "pickup": 63.0,
+   "time_dial": 1.0
+  },
+  {
+   "name": "Q14",
+   "type": "DIGITALOUTPUT",
+   "address": "%OUT14"
+  },
+  {
+   "name": "P14",
+   "type": "PHASOR_3P"
+  },
+  {
+   "name": "T14",
+   "type": "OVERCURRENT_51",
+   "pickup": 64.0,
+   "time_dial": 1.0
+  },
+  {
+   "name": "Q15",
+   "type": "DIGITALOUTPUT",
+   "address": "%OUT15"
   }
  ],
  "nets": [
@@ -61,6 +286,666 @@
    "inputs": [
     {
      "name": "Q0",
+     "port": "in"
+    }
+   ]
+  },
+  {
+   "output": {
+    "name": "LAST",
+    "port": "out"
+   },
+   "inputs": [
+    {
+     "name": "P0",
+     "port": "sa"
+    },
+    {
+     "name": "P0",
+     "port": "sb"
+    },
+    {
+     "name": "P0",
+     "port": "sc"
+    }
+   ]
+  },
+  {
+   "output": {
+    "name": "P0",
+    "port": "pa"
+   },
+   "inputs": [
+    {
+     "name": "T0",
+     "port": "a"
+    }
+   ]
+  },
+  {
+   "output": {
+    "name": "T0",
+    "port": "out"
+   },
+   "inputs": [
+    {
+     "name": "Q1",
+     "port": "in"
+    }
+   ]
+  },
+  {
+   "output": {
+    "name": "LAST",
+    "port": "out"
+   },
+   "inputs": [
+    {
+     "name": "P1",
+     "port": "sa"
+    },
+    {
+     "name": "P1",
+     "port": "sb"
+    },
+    {
+     "name": "P1",
+     "port": "sc"
+    }
+   ]
+  },
+  {
+   "output": {
+    "name": "P1",
+    "port": "pa"
+   },
+   "inputs": [
+    {
+     "name": "T1",
+     "port": "a"
+    }
+   ]
+  },
+  {
+   "output": {
+    "name": "T1",
+    "port": "out"
+   },
+   "inputs": [
+    {
+     "name": "Q2",
+     "port": "in"
+    }
+   ]
+  },
+  {
+   "output": {
+    "name": "LAST",
+    "port": "out"
+   },
+   "inputs": [
+    {
+     "name": "P2",
+     "port": "sa"
+    },
+    {
+     "name": "P2",
+     "port": "sb"
+    },
+    {
+     "name": "P2",
+     "port": "sc"
+    }
+   ]
+  },
+  {
+   "output": {
+    "name": "P2",
+    "port": "pa"
+   },
+   "inputs": [
+    {
+     "name": "T2",
+     "port": "a"
+    }
+   ]
+  },
+  {
+   "output": {
+    "name": "T2",
+    "port": "out"
+   },
+   "inputs": [
+    {
+     "name": "Q3",
+     "port": "in"
+    }
+   ]
+  },
+  {
+   "output": {
+    "name": "LAST",
+    "port": "out"
+   },
+   "inputs": [
+    {
+     "name": "P3",
+     "port": "sa"
+    },
+    {
+     "name": "P3",
+     "port": "sb"
+    },
+    {
+     "name": "P3",
+     "port": "sc"
+    }
+   ]
+  },
+  {
+   "output": {
+    "name": "P3",
+    "port": "pa"
+   },
+   "inputs": [
+    {
+     "name": "T3",
+     "port": "a"
+    }
+   ]
+  },
+  {
+   "output": {
+    "name": "T3",
+    "port": "out"
+   },
+   "inputs": [
+    {
+     "name": "Q4",
+     "port": "in"
+    }
+   ]
+  },
+  {
+   "output": {
+    "name": "LAST",
+    "port": "out"
+   },
+   "inputs": [
+    {
+     "name": "P4",
+     "port": "sa"
+    },
+    {
+     "name": "P4",
+     "port": "sb"
+    },
+    {
+     "name": "P4",
+     "port": "sc"
+    }
+   ]
+  },
+  {
+   "output": {
+    "name": "P4",
+    "port": "pa"
+   },
+   "inputs": [
+    {
+     "name": "T4",
+     "port": "a"
+    }
+   ]
+  },
+  {
+   "output": {
+    "name": "T4",
+    "port": "out"
+   },
+   "inputs": [
+    {
+     "name": "Q5",
+     "port": "in"
+    }
+   ]
+  },
+  {
+   "output": {
+    "name": "LAST",
+    "port": "out"
+   },
+   "inputs": [
+    {
+     "name": "P5",
+     "port": "sa"
+    },
+    {
+     "name": "P5",
+     "port": "sb"
+    },
+    {
+     "name": "P5",
+     "port": "sc"
+    }
+   ]
+  },
+  {
+   "output": {
+    "name": "P5",
+    "port": "pa"
+   },
+   "inputs": [
+    {
+     "name": "T5",
+     "port": "a"
+    }
+   ]
+  },
+  {
+   "output": {
+    "name": "T5",
+    "port": "out"
+   },
+   "inputs": [
+    {
+     "name": "Q6",
+     "port": "in"
+    }
+   ]
+  },
+  {
+   "output": {
+    "name": "LAST",
+    "port": "out"
+   },
+   "inputs": [
+    {
+     "name": "P6",
+     "port": "sa"
+    },
+    {
+     "name": "P6",
+     "port": "sb"
+    },
+    {
+     "name": "P6",
+     "port": "sc"
+    }
+   ]
+  },
+  {
+   "output": {
+    "name": "P6",
+    "port": "pa"
+   },
+   "inputs": [
+    {
+     "name": "T6",
+     "port": "a"
+    }
+   ]
+  },
+  {
+   "output": {
+    "name": "T6",
+    "port": "out"
+   },
+   "inputs": [
+    {
+     "name": "Q7",
+     "port": "in"
+    }
+   ]
+  },
+  {
+   "output": {
+    "name": "LAST",
+    "port": "out"
+   },
+   "inputs": [
+    {
+     "name": "P7",
+     "port": "sa"
+    },
+    {
+     "name": "P7",
+     "port": "sb"
+    },
+    {
+     "name": "P7",
+     "port": "sc"
+    }
+   ]
+  },
+  {
+   "output": {
+    "name": "P7",
+    "port": "pa"
+   },
+   "inputs": [
+    {
+     "name": "T7",
+     "port": "a"
+    }
+   ]
+  },
+  {
+   "output": {
+    "name": "T7",
+    "port": "out"
+   },
+   "inputs": [
+    {
+     "name": "Q8",
+     "port": "in"
+    }
+   ]
+  },
+  {
+   "output": {
+    "name": "LAST",
+    "port": "out"
+   },
+   "inputs": [
+    {
+     "name": "P8",
+     "port": "sa"
+    },
+    {
+     "name": "P8",
+     "port": "sb"
+    },
+    {
+     "name": "P8",
+     "port": "sc"
+    }
+   ]
+  },
+  {
+   "output": {
+    "name": "P8",
+    "port": "pa"
+   },
+   "inputs": [
+    {
+     "name": "T8",
+     "port": "a"
+    }
+   ]
+  },
+  {
+   "output": {
+    "name": "T8",
+    "port": "out"
+   },
+   "inputs": [
+    {
+     "name": "Q9",
+     "port": "in"
+    }
+   ]
+  },
+  {
+   "output": {
+    "name": "LAST",
+    "port": "out"
+   },
+   "inputs": [
+    {
+     "name": "P9",
+     "port": "sa"
+    },
+    {
+     "name": "P9",
+     "port": "sb"
+    },
+    {
+     "name": "P9",
+     "port": "sc"
+    }
+   ]
+  },
+  {
+   "output": {
+    "name": "P9",
+    "port": "pa"
+   },
+   "inputs": [
+    {
+     "name": "T9",
+     "port": "a"
+    }
+   ]
+  },
+  {
+   "output": {
+    "name": "T9",
+    "port": "out"
+   },
+   "inputs": [
+    {
+     "name": "Q10",
+     "port": "in"
+    }
+   ]
+  },
+  {
+   "output": {
+    "name": "LAST",
+    "port": "out"
+   },
+   "inputs": [
+    {
+     "name": "P10",
+     "port": "sa"
+    },
+    {
+     "name": "P10",
+     "port": "sb"
+    },
+    {
+     "name": "P10",
+     "port": "sc"
+    }
+   ]
+  },
+  {
+   "output": {
+    "name": "P10",
+    "port": "pa"
+   },
+   "inputs": [
+    {
+     "name": "T10",
+     "port": "a"
+    }
+   ]
+  },
+  {
+   "output": {
+    "name": "T10",
+    "port": "out"
+   },
+   "inputs": [
+    {
+     "name": "Q11",
+     "port": "in"
+    }
+   ]
+  },
+  {
+   "output": {
+    "name": "LAST",
+    "port": "out"
+   },
+   "inputs": [
+    {
+     "name": "P11",
+     "port": "sa"
+    },
+    {
+     "name": "P11",
+     "port": "sb"
+    },
+    {
+     "name": "P11",
+     "port": "sc"
+    }
+   ]
+  },
+  {
+   "output": {
+    "name": "P11",
+    "port": "pa"
+   },
+   "inputs": [
+    {
+     "name": "T11",
+     "port": "a"
+    }
+   ]
+  },
+  {
+   "output": {
+    "name": "T11",
+    "port": "out"
+   },
+   "inputs": [
+    {
+     "name": "Q12",
+     "port": "in"
+    }
+   ]
+  },
+  {
+   "output": {
+    "name": "LAST",
+    "port": "out"
+   },
+   "inputs": [
+    {
+     "name": "P12",
+     "port": "sa"
+    },
+    {
+     "name": "P12",
+     "port": "sb"
+    },
+    {
+     "name": "P12",
+     "port": "sc"
+    }
+   ]
+  },
+  {
+   "output": {
+    "name": "P12",
+    "port": "pa"
+   },
+   "inputs": [
+    {
+     "name": "T12",
+     "port": "a"
+    }
+   ]
+  },
+  {
+   "output": {
+    "name": "T12",
+    "port": "out"
+   },
+   "inputs": [
+    {
+     "name": "Q13",
+     "port": "in"
+    }
+   ]
+  },
+  {
+   "output": {
+    "name": "LAST",
+    "port": "out"
+   },
+   "inputs": [
+    {
+     "name": "P13",
+     "port": "sa"
+    },
+    {
+     "name": "P13",
+     "port": "sb"
+    },
+    {
+     "name": "P13",
+     "port": "sc"
+    }
+   ]
+  },
+  {
+   "output": {
+    "name": "P13",
+    "port": "pa"
+   },
+   "inputs": [
+    {
+     "name": "T13",
+     "port": "a"
+    }
+   ]
+  },
+  {
+   "output": {
+    "name": "T13",
+    "port": "out"
+   },
+   "inputs": [
+    {
+     "name": "Q14",
+     "port": "in"
+    }
+   ]
+  },
+  {
+   "output": {
+    "name": "LAST",
+    "port": "out"
+   },
+   "inputs": [
+    {
+     "name": "P14",
+     "port": "sa"
+    },
+    {
+     "name": "P14",
+     "port": "sb"
+    },
+    {
+     "name": "P14",
+     "port": "sc"
+    }
+   ]
+  },
+  {
+   "output": {
+    "name": "P14",
+    "port": "pa"
+   },
+   "inputs": [
+    {
+     "name": "T14",
+     "port": "a"
+    }
+   ]
+  },
+  {
+   "output": {
+    "name": "T14",
+    "port": "out"
+   },
+   "inputs": [
+    {
+     "name": "Q15",
      "port": "in"
     }
    ]

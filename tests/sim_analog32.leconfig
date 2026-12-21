@@ -8,6 +8,7 @@
   "analog_inputs": 32,
   "workspace_bytes": 262144,
   "slot_size_bytes": 65536,
-  "config_slots": 2
+  "config_slots": 2,
+  "ns_per_abstract_cycle": 50
  }
 }
