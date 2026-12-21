@@ -1,0 +1,13 @@
+{
+  "name": "Element_DIRECTIONAL_67",
+  "elements": [
+    {
+      "name": "N1",
+      "type": "DIRECTIONAL_67",
+      "method": "Angle",
+      "angle": 60.0,
+      "min_current": 0.5
+    }
+  ],
+  "nets": []
+}

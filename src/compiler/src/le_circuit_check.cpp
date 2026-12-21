@@ -104,6 +104,12 @@ const ElementNames NAMES[] = {
      "reach reach_ohms line_angle line_angle_deg offset offset_ohms offset_angle offset_angle_deg prefault_v_threshold prefault_v_duration prefault_duration_ms"},
     {"OVERCURRENT_51", "a,current,i_c,cplx_i,in,in_a enable,en,on,in_b,b", "trip",
      "pickup time_dial curve_a curve_b curve_p a_coeff b_coeff p_coeff", "curve_type"},
+    {"DIRECTIONAL_67", "v,voltage,v_c,polarizing,a,in_a i,current,i_c,b,in_b enable,en,on restraint,restraint_current,i_restraint", "forward fwd reverse rev measured",
+     "angle z_forward z_reverse margin sector min_current min_current_reverse min_voltage restraint_ratio memory_time", "method without_voltage"},
+    {"RECLOSE_79", "start,initiate,trip,in,a closed,breaker,breaker_closed,b enable,en,on block,drive_to_lockout pause,stall permit,permission,supervision "
+     "advance,skip,count_shot reset,rst,r dead_time,open_time", "close ready cycle lockout success shot state reason time_left",
+     "shots open_time_1 open_time_2 open_time_3 open_time_4 open_time_5 open_time_6 open_time_7 open_time_8 reset_time lockout_reset_time close_time permit_timeout trip_timeout",
+     "close_mode open_time_from opened_without_start power_up"},
 
     {"COMPLEX2POLAR", "in,a,c,complex,in_a", "mag magnitude angle ang", "", "", false},
     {"COMPLEX2RECT", "in,a,c,complex,in_a", "real re r imag im i", "", "", false},
@@ -129,6 +135,13 @@ const Range RANGES[] = {
     {"MIN_MAX_HOLD", "mode", 0, 2, true},
     {"", "samples_per_cycle", 1, LE_MAX_RAW_SAMPLES, true},
     {"DIFF_87", "input_count", 2, 30, true},
+    {"DIRECTIONAL_67", "min_current min_current_reverse min_voltage restraint_ratio memory_time", 0, 1e9, false},
+    {"DIRECTIONAL_67", "margin", 0, 1, false},
+    {"DIRECTIONAL_67", "sector", 1, 90, false},
+    {"DIRECTIONAL_67", "angle", -360, 360, false},
+    {"RECLOSE_79", "shots", 0, LE_RECLOSE_MAX_SHOTS, true},
+    {"RECLOSE_79", "open_time_1 open_time_2 open_time_3 open_time_4 open_time_5 open_time_6 open_time_7 open_time_8 reset_time lockout_reset_time close_time permit_timeout trip_timeout",
+     0, 4000000, false},
     {"PHASE_COMP", "compensation comp tcomp", 0, 12, true},
     {"", "channel", 0, LE_ADDR_INDEX_MASK, true},
     {"I2C", "addr", 0, 127, true},
@@ -144,9 +157,16 @@ const Words WORDS[] = {
     {"LATCH", "dominant", {"Set Dominant", "Reset Dominant"}, {"set", "reset"}},
     {"", "rate", {"fast", "medium", "slow"}, {"med", "control", "supervisory", "rate0", "rate1", "rate2", "0", "1", "2"}},
     {"TAG", "direction", {"send", "receive"}, {"recv"}},
+    {"DIRECTIONAL_67", "method", {"Impedance", "Angle"}, {}},
+    {"DIRECTIONAL_67", "without_voltage", {"Neither", "Forward"}, {}},
+    {"RECLOSE_79", "close_mode", {"Until closed", "Pulse"}, {}},
+    {"RECLOSE_79", "open_time_from", {"Breaker open", "Start"}, {}},
+    {"RECLOSE_79", "opened_without_start", {"Lockout", "Ignore", "Reclose"}, {}},
+    {"RECLOSE_79", "power_up", {"Lockout", "Ready"}, {}},
 };
 
 const char* const CURVES[] = {"IEC_NORMAL", "IEC_VERY", "IEC_EXTREME", "IEEE_MODERATELY", "IEEE_VERY", "IEEE_EXTREME", "IEEE_SHORT", "IEEE_LONG"};
+const char* const DEFINITE_TIME = "DEFINITE_TIME";
 
 /* Elements whose value the board can keep when the power goes off */
 const char* const CAN_BE_RETENTIVE = "BOOLREGISTER INTREGISTER FLOATREGISTER COMPLEXREGISTER LATCH SR RS";
@@ -238,7 +258,8 @@ std::string renamed_type(const std::string& type)
         {"SUBTRACT", "SUB"}, {"MULTIPLY", "MUL"}, {"DIVIDE", "DIV"}, {"LN", "LOG"}, {"POWER", "POW"}, {"MAC", "FMA"},
         {"C_ADD", "CADD"}, {"C_SUB", "CSUB"}, {"C_MUL", "CMUL"}, {"C_DIV", "CDIV"}, {"LPF_1P", "LPF"}, {"BIQUAD_IIR", "BIQUAD"},
         {"WINDOW_AVG", "MOVING_AVG"}, {"SLEW_LIMITER", "RATE_LIMITER"}, {"ENVELOPE", "PEAK_DETECTOR"}, {"MEDIAN_FILTER", "MEDIAN"},
-        {"LUT", "LUT_1D"}, {"OVERCURRENT", "OVERCURRENT_51"}, {"1P_WINDING", "PHASOR_1P"}, {"FREQ_TRACKER", "FREQ_EST"},
+        {"LUT", "LUT_1D"}, {"OVERCURRENT", "OVERCURRENT_51"}, {"1P_WINDING", "PHASOR_1P"}, {"FREQ_TRACKER", "FREQ_EST"}, {"DIRECTIONAL", "DIRECTIONAL_67"},
+        {"RECLOSE", "RECLOSE_79"}, {"RECLOSER", "RECLOSE_79"},
         {"ANSI_81", "FREQ_EST"}, {"DIFF", "DIFF_87"}, {"TRANSFORM_33", "PHASE_COMP"}, {"TCOMP", "PHASE_COMP"},
         {"CODE_BLOCK", "HDL_BLOCK"}, {"CODEBLOCK", "HDL_BLOCK"}, {"HDLBLOCK", "HDL_BLOCK"}, {"CUSTOMNODE", "CUSTOM"},
         {"NODE_CUSTOM", "CUSTOM"}, {"OP_EXT_CALL", "CUSTOM"}, {"EXT_CALL", "CUSTOM"}};
@@ -276,6 +297,7 @@ int curve_of(const std::string& text)
 {
     std::string letters;
     for (char c : upper(text)) if (std::isalpha((unsigned char)c)) letters += c;
+    if (letters.rfind("DEFINITE", 0) == 0) return LE_CURVE_DEFINITE;
     for (int i = 0; i < 8; i++) {
         const std::vector<std::string> parts = split(CURVES[i], '_');
         const std::string word = parts[1].substr(0, 6); /* "EXTREMELY" is as good as "EXTREME" */
@@ -324,16 +346,22 @@ void check_values(JsonValue& el, const std::string& type, const std::string& who
         } else if (el.contains("curve_type")) {
             const JsonValue& value = el.get("curve_type");
             const double n = value.is_number() ? value.as_double() : curve_of(value.as_string());
-            if (n >= 0 && n <= 7 && n == std::floor(n)) {
+            if ((n >= 0 && n <= 7 && n == std::floor(n)) || n == LE_CURVE_DEFINITE) {
                 el["curve_type"] = JsonValue(n);
             } else {
                 std::string list;
                 for (const char* name : CURVES) list += (list.empty() ? "" : ", ") + std::string(name);
+                list += std::string(", ") + DEFINITE_TIME;
                 errors.push_back(who + ", property 'curve_type': unknown curve '" + (value.is_number() ? shown_number(n) : value.as_string()) + "'; use one of " + list + ".");
             }
         }
     }
 
+    if (type == "DIRECTIONAL_67") {
+        const double forward = el.contains("z_forward") ? el.get("z_forward").as_double() : 0.0;
+        const double reverse = el.contains("z_reverse") ? el.get("z_reverse").as_double() : forward;
+        if (reverse < forward) errors.push_back(who + ": 'z_reverse' must not be less than 'z_forward'. They are " + shown_number(reverse) + " and " + shown_number(forward) + ".");
+    }
     if (type == "FREQ_EST" && (el.contains("min_freq_hz") || el.contains("max_freq_hz"))) {
         const double low = el.contains("min_freq_hz") ? el.get("min_freq_hz").as_double() : 45.0;
         const double high = el.contains("max_freq_hz") ? el.get("max_freq_hz").as_double() : 65.0;

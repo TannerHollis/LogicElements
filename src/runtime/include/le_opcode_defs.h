@@ -332,9 +332,11 @@ typedef enum {
 
 #define LE_FUNC_SYM_COMP         0x15   /* [c_a, c_b, c_c] -> [c_0, c_1, c_2]: zero, positive, and negative sequence */
 
-/* Reserved block func handles (0x16 - 0x7F) */
-#define LE_FUNC_RESERVED_16      0x16
-#define LE_FUNC_RESERVED_17      0x17
+#define LE_FUNC_DIRECTIONAL_67   0x16   /* [v_c, i_c, enable, restraint_c] -> [forward, reverse, value]: direction of a fault (ANSI 67/32) */
+#define LE_FUNC_RECLOSE_79       0x17   /* [start, closed, enable, block, pause, permit, advance, reset, dead_time] ->
+                                         * [close, ready, cycle, lockout, success, shot, state, reason, time_left]: reclosing (ANSI 79) */
+
+/* Reserved block func handles (0x18 - 0x7F) */
 #define LE_FUNC_RESERVED_18      0x18
 #define LE_FUNC_RESERVED_19      0x19
 #define LE_FUNC_RESERVED_1A      0x1A

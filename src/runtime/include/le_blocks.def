@@ -41,3 +41,5 @@ LE_BLOCK_DEF(LE_BLK_DIFF_87,        25, "DIFF_87",       le_diff87_state_t,     
 LE_BLOCK_DEF(LE_BLK_PHASE_COMP,     26, "PHASE_COMP",    le_comp33_state_t,       LE_ENABLE_PROTECTION)
 LE_BLOCK_DEF(LE_BLK_PHASOR3,        27, "PHASOR_3P",     le_phasor3_state_t,      LE_ENABLE_PROTECTION)
 LE_BLOCK_DEF(LE_BLK_FREQ_EST,       28, "FREQ_EST",      le_freq_est_state_t,     LE_ENABLE_PROTECTION)
+LE_BLOCK_DEF(LE_BLK_DIRECTIONAL,    29, "DIRECTIONAL_67", le_directional_state_t, LE_ENABLE_PROTECTION)
+LE_BLOCK_DEF(LE_BLK_RECLOSE,        30, "RECLOSE_79",    le_reclose_state_t,      LE_ENABLE_PROTECTION)

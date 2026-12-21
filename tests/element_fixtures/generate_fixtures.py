@@ -127,6 +127,8 @@ add("PHASOR_1P", lambda: standalone("PHASOR_1P", samples_per_cycle=16))
 add("PHASOR_3P", lambda: standalone("PHASOR_3P", samples_per_cycle=16))
 add("FREQ_EST", lambda: standalone("FREQ_EST", nominal_freq_hz=60.0, hysteresis=0.05,
     min_freq_hz=45.0, max_freq_hz=65.0, filter_alpha=0.0))
+add("DIRECTIONAL_67", lambda: standalone("DIRECTIONAL_67", method="Angle", angle=60.0, min_current=0.5))
+add("RECLOSE_79", lambda: standalone("RECLOSE_79", shots=2, open_time_1=0.5, open_time_2=10.0))
 add("SYM_COMP", lambda: standalone("SYM_COMP"))
 add("DIFF_87", lambda: standalone("DIFF_87", input_count=3, o87p=0.3, slp1=0.25, irs1=1.5, slp2=0.6))
 add("PHASE_COMP", lambda: standalone("PHASE_COMP", compensation=6))

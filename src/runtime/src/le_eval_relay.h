@@ -711,6 +711,18 @@ static inline le_status_t le_eval_relay_overcurrent_51(const le_block_desc_t* de
     if (!oc) return LE_ERR_OUT_OF_BOUNDS;
 
     if (oc->pickup <= 0.0f) oc->pickup = 1.0f;
+
+    if (oc->curve_type == LE_CURVE_DEFINITE) {
+        /* Counts scans, because adding up a small part of a long time loses digits. Half a scan is
+         * the largest error, and a time of 0 trips in the first scan. */
+        const float period = (scan_dt > 0.0f) ? scan_dt : 0.01f;
+        const bool above = le_pi_get_bool_fast(img, args[1]) && le_c_mag(le_pi_get_complex_fast(img, args[0])) > oc->pickup;
+        if (!above) oc->accumulator = 0.0f;
+        else if (oc->accumulator < 16777216.0f) oc->accumulator += 1.0f;
+        oc->tripped = above && (oc->tripped || (oc->accumulator + 0.5f) * period >= oc->time_dial);
+        le_pi_set_bool_fast(img, args[2], oc->tripped);
+        return LE_OK;
+    }
     if (oc->time_dial <= 0.0f) oc->time_dial = 1.0f;
 
     if (oc->a_coeff == 0.0f && oc->b_coeff == 0.0f && oc->p_coeff == 0.0f) {
@@ -768,6 +780,248 @@ static inline le_status_t le_eval_relay_overcurrent_51(const le_block_desc_t* de
 
     oc->tripped = (oc->accumulator >= 1.0f);
     le_pi_set_bool_fast(img, args[2], oc->tripped);
+    return LE_OK;
+}
+
+/** @brief Remembers the voltage. The memory turns with it, so it also works with phasors that aren't
+ *  aligned to a reference. Returns true if @p v is there, or the memory is still good. */
+static inline bool le_directional_voltage(le_directional_state_t* s, le_complex_t* v, float dt)
+{
+    const float size = le_c_mag(*v);
+    if (size > 0.0f && size >= s->min_voltage) {
+        if (s->learned == 0 || s->gone_s > s->memory_s) {
+            s->memory = *v;
+            s->learned = 1;
+        } else {
+            const float both = size * le_c_mag(s->prev_v);
+            if (s->gone_s <= 0.0f && both > 1e-30f) {
+                const le_complex_t moved = le_c_scale(le_c_mul(*v, le_c_make(s->prev_v.r, -s->prev_v.i)), 1.0f / both);
+                /* Slowly, so that the jump at the start of a fault hardly counts */
+                const float part = (s->learned == 1) ? 1.0f : (dt < 0.5f ? dt * 2.0f : 1.0f);
+                le_complex_t step = le_c_add(le_c_scale(s->step, 1.0f - part), le_c_scale(moved, part));
+                const float length = le_c_mag(step);
+                s->step = (length > 1e-6f) ? le_c_scale(step, 1.0f / length) : moved;
+                s->learned = 2;
+            }
+            const float part = (dt < 0.05f) ? dt * 20.0f : 1.0f;
+            const le_complex_t kept = (s->learned == 2) ? le_c_mul(s->memory, s->step) : s->memory;
+            s->memory = le_c_add(le_c_scale(kept, 1.0f - part), le_c_scale(*v, part));
+        }
+        s->prev_v = *v;
+        s->gone_s = 0.0f;
+        return true;
+    }
+    if (s->learned == 0) return false;
+    if (s->learned == 2) s->memory = le_c_mul(s->memory, s->step);
+    if (s->gone_s <= s->memory_s) s->gone_s += dt;
+    *v = s->memory;
+    return s->gone_s <= s->memory_s;
+}
+
+/** @brief Direction of a fault, from a voltage and a current (block function LE_FUNC_DIRECTIONAL_67). */
+static inline le_status_t le_eval_relay_directional_67(const le_block_desc_t* desc, const uint16_t* args,
+                                                       le_process_image_t* img, float scan_dt)
+{
+    if (desc->in_count < 4 || desc->out_count < 3) return LE_ERR_OUT_OF_BOUNDS;
+    le_directional_state_t* s = (le_directional_state_t*)le_process_image_kind_state(img, LE_BLK_DIRECTIONAL, desc->reserved);
+    if (!s) return LE_ERR_OUT_OF_BOUNDS;
+
+    le_complex_t v = le_pi_get_complex_fast(img, args[0]);
+    const le_complex_t i = le_pi_get_complex_fast(img, args[1]);
+    const float amps = le_c_mag(i);
+    const le_complex_t turned = le_c_mul(i, s->turn);
+    const float weakest = (s->min_current < s->min_current_reverse) ? s->min_current : s->min_current_reverse;
+    const bool strong = amps > 1e-9f && amps >= weakest;
+
+    if (s->method == LE_DIRECTION_ANGLE) {
+        const bool usable = le_directional_voltage(s, &v, (scan_dt > 0.0f) ? scan_dt : 0.01f);
+        if (!strong) {
+            s->direction = 0;
+            s->decided = false;
+            s->value = 0.0f;
+        } else if (usable) {
+            /* V times the conjugate of the turned current: its angle is the one between them. */
+            const le_complex_t way = le_c_mul(v, le_c_make(turned.r, -turned.i));
+            const float limit = s->cos_sector * le_c_mag(way);
+            s->direction = (way.r > limit) ? 1 : (way.r < -limit) ? -1 : 0;
+            s->decided = true;
+            s->value = atan2f(way.i, way.r) * 57.29577951f;
+        } else if (!s->decided && s->forward_without_v) {
+            s->direction = 1;
+        } /* else the answer stays while the current lasts */
+    } else if (!strong) {
+        s->direction = 0;
+        s->value = 0.0f;
+    } else {
+        const float z = (v.r * turned.r + v.i * turned.i) / (amps * amps);
+        /* The limits move apart with the voltage, for a margin where the source is weak. */
+        const float apart = s->margin * le_c_mag(v) / amps;
+        const float below = s->z_forward * (s->z_forward > 0.0f ? 1.0f + s->margin : 1.0f - s->margin) - apart;
+        const float above = s->z_reverse * (s->z_reverse > 0.0f ? 1.0f - s->margin : 1.0f + s->margin) + apart;
+        s->direction = (z < below) ? 1 : (z > above) ? -1 : 0;
+        s->value = z;
+    }
+
+    bool on = le_pi_get_bool_fast(img, args[2]);
+    if (s->restraint_ratio > 0.0f && amps <= s->restraint_ratio * le_c_mag(le_pi_get_complex_fast(img, args[3]))) on = false;
+    le_pi_set_bool_fast(img, args[4], on && s->direction > 0 && amps >= s->min_current);
+    le_pi_set_bool_fast(img, args[5], on && s->direction < 0 && amps >= s->min_current_reverse);
+    le_pi_set_float_fast(img, args[6], s->value);
+    return LE_OK;
+}
+
+static inline void le_reclose_go(le_reclose_state_t* s, uint8_t step)
+{
+    s->step = step;
+    s->elapsed_ms = 0;
+}
+
+static inline void le_reclose_lockout(le_reclose_state_t* s, uint8_t reason)
+{
+    le_reclose_go(s, LE_RECLOSE_LOCKOUT);
+    s->reason = reason;
+}
+
+/** @brief A trip that wants a reclosing, or the last one. */
+static inline void le_reclose_begin(le_reclose_state_t* s)
+{
+    if (s->shot >= s->shots) le_reclose_lockout(s, LE_LOCKOUT_LAST_SHOT);
+    else le_reclose_go(s, LE_RECLOSE_TRIPPING);
+}
+
+/** @brief Reclosing of a breaker (block function LE_FUNC_RECLOSE_79). */
+static inline le_status_t le_eval_relay_reclose_79(const le_block_desc_t* desc, const uint16_t* args,
+                                                   le_process_image_t* img, uint32_t now_ms)
+{
+    if (desc->in_count < 9 || desc->out_count < 9) return LE_ERR_OUT_OF_BOUNDS;
+    le_reclose_state_t* s = (le_reclose_state_t*)le_process_image_kind_state(img, LE_BLK_RECLOSE, desc->reserved);
+    if (!s) return LE_ERR_OUT_OF_BOUNDS;
+
+    const bool start = le_pi_get_bool_fast(img, args[0]);
+    const bool closed = le_pi_get_bool_fast(img, args[1]);
+    const bool enable = le_pi_get_bool_fast(img, args[2]);
+    const bool block = le_pi_get_bool_fast(img, args[3]);
+    const bool pause = le_pi_get_bool_fast(img, args[4]);
+    const bool permit = le_pi_get_bool_fast(img, args[5]);
+    const bool advance = le_pi_get_bool_fast(img, args[6]);
+    const bool reset = le_pi_get_bool_fast(img, args[7]);
+    const float own_time = le_pi_get_float_fast(img, args[8]);
+    const bool one_more = advance && !s->prev_advance;
+    const bool start_over = reset && !s->prev_reset;
+    s->prev_advance = advance;
+    s->prev_reset = reset;
+
+    const uint32_t passed = s->running ? now_ms - s->last_ms : 0;
+    s->last_ms = now_ms;
+    s->running = true;
+    /* A pause holds the times that lead to closing, or to new shots. It doesn't hold the limits for the breaker. */
+    const bool holds = pause && s->step != LE_RECLOSE_TRIPPING && s->step != LE_RECLOSE_CLOSING;
+    if (!holds) s->elapsed_ms = (s->elapsed_ms + passed < s->elapsed_ms) ? UINT32_MAX : s->elapsed_ms + passed;
+
+    bool success = false;
+    if (!enable) {
+        le_reclose_go(s, LE_RECLOSE_OFF);
+        s->shot = 0;
+        s->reason = LE_LOCKOUT_NONE;
+    } else if (s->step == LE_RECLOSE_OFF) {
+        if (closed && !start && s->ready_at_power_up) le_reclose_go(s, LE_RECLOSE_READY);
+        else le_reclose_lockout(s, LE_LOCKOUT_POWER_UP);
+    }
+
+    if (enable && one_more && s->step != LE_RECLOSE_LOCKOUT && s->shot < s->shots) {
+        s->shot++;
+        if (s->step == LE_RECLOSE_READY || s->step == LE_RECLOSE_RECLAIM) le_reclose_go(s, LE_RECLOSE_RECLAIM);
+    }
+    if (enable && block && s->step != LE_RECLOSE_LOCKOUT) le_reclose_lockout(s, LE_LOCKOUT_BLOCKED);
+
+    /* Closed, or it should be */
+    if (s->step == LE_RECLOSE_READY || s->step == LE_RECLOSE_RECLAIM) {
+        if (start) {
+            le_reclose_begin(s);
+        } else if (!closed) {
+            if (s->opened == LE_OPENED_RECLOSE) le_reclose_begin(s);
+            else if (s->opened == LE_OPENED_LOCKOUT) le_reclose_lockout(s, LE_LOCKOUT_OPENED);
+            else s->elapsed_ms = 0;
+        } else if (s->step == LE_RECLOSE_RECLAIM && (start_over || s->elapsed_ms >= s->reset_ms)) {
+            le_reclose_go(s, LE_RECLOSE_READY);
+            s->shot = 0;
+            success = true;
+        }
+    }
+
+    /* The close signal */
+    if (s->step == LE_RECLOSE_CLOSING) {
+        if (start) le_reclose_begin(s);
+        else if (closed && !s->fixed_pulse) le_reclose_go(s, LE_RECLOSE_RECLAIM);
+        else if (s->elapsed_ms >= s->close_ms) {
+            if (closed) le_reclose_go(s, LE_RECLOSE_RECLAIM);
+            else le_reclose_lockout(s, LE_LOCKOUT_NOT_CLOSED);
+        }
+    }
+
+    if (s->step == LE_RECLOSE_TRIPPING) {
+        if (!closed) {
+            const uint32_t since_start = s->elapsed_ms;
+            le_reclose_go(s, LE_RECLOSE_OPEN);
+            if (s->time_from_start) s->elapsed_ms = since_start;
+        } else if (s->trip_ms > 0 && s->elapsed_ms >= s->trip_ms) {
+            le_reclose_lockout(s, LE_LOCKOUT_NOT_OPEN);
+        }
+    }
+
+    /* Open: wait for the time, then for the permission. A shot that was skipped may have been the last one. */
+    uint32_t open_ms = 0;
+    if (s->step == LE_RECLOSE_OPEN || s->step == LE_RECLOSE_WAIT) {
+        if (closed) {
+            if (s->shot < s->shots) s->shot++;
+            le_reclose_go(s, LE_RECLOSE_RECLAIM);
+        } else if (s->shot >= s->shots) {
+            le_reclose_lockout(s, LE_LOCKOUT_LAST_SHOT);
+        } else if (s->step == LE_RECLOSE_OPEN) {
+            open_ms = s->open_ms[s->shot < LE_RECLOSE_MAX_SHOTS ? s->shot : LE_RECLOSE_MAX_SHOTS - 1];
+            if (own_time > 0.0f) open_ms = (own_time < 4000000.0f) ? (uint32_t)(own_time * 1000.0f + 0.5f) : 4000000000u;
+            if (s->elapsed_ms >= open_ms) le_reclose_go(s, LE_RECLOSE_WAIT);
+        }
+    }
+    if (s->step == LE_RECLOSE_WAIT) {
+        if (permit && !pause && !start) {
+            le_reclose_go(s, LE_RECLOSE_CLOSING);
+            s->shot++;
+        } else if (s->permit_ms > 0 && s->elapsed_ms >= s->permit_ms) {
+            le_reclose_lockout(s, LE_LOCKOUT_NO_PERMIT);
+        }
+    }
+
+    if (s->step == LE_RECLOSE_LOCKOUT) {
+        s->shot = s->shots;
+        if (!closed || start || block) s->elapsed_ms = 0;
+        else if (start_over || (s->lockout_reset_ms > 0 && s->elapsed_ms >= s->lockout_reset_ms)) {
+            le_reclose_go(s, LE_RECLOSE_READY);
+            s->shot = 0;
+        }
+    }
+    if (s->step != LE_RECLOSE_LOCKOUT) s->reason = LE_LOCKOUT_NONE;
+
+    uint32_t whole = 0;
+    switch (s->step) {
+        case LE_RECLOSE_TRIPPING: whole = s->trip_ms; break;
+        case LE_RECLOSE_OPEN:     whole = open_ms; break;
+        case LE_RECLOSE_WAIT:     whole = s->permit_ms; break;
+        case LE_RECLOSE_CLOSING:  whole = s->close_ms; break;
+        case LE_RECLOSE_RECLAIM:  whole = s->reset_ms; break;
+        case LE_RECLOSE_LOCKOUT:  whole = closed ? s->lockout_reset_ms : 0; break;
+        default: break;
+    }
+
+    le_pi_set_bool_fast(img, args[9], s->step == LE_RECLOSE_CLOSING);
+    le_pi_set_bool_fast(img, args[10], s->step == LE_RECLOSE_READY && closed);
+    le_pi_set_bool_fast(img, args[11], s->step >= LE_RECLOSE_TRIPPING && s->step <= LE_RECLOSE_RECLAIM);
+    le_pi_set_bool_fast(img, args[12], s->step == LE_RECLOSE_LOCKOUT);
+    le_pi_set_bool_fast(img, args[13], success);
+    le_pi_set_int_fast(img, args[14], s->shot);
+    le_pi_set_int_fast(img, args[15], s->step);
+    le_pi_set_int_fast(img, args[16], s->reason);
+    le_pi_set_float_fast(img, args[17], (whole > s->elapsed_ms) ? (float)(whole - s->elapsed_ms) * 0.001f : 0.0f);
     return LE_OK;
 }
 #endif /* LE_ENABLE_PROTECTION */

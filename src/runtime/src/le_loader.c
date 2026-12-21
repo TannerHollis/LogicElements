@@ -985,7 +985,23 @@ static void le_swap_carry_state(uint8_t kind, uint8_t* to, const uint8_t* from)
 #if LE_ENABLE_PROTECTION
         case LE_BLK_OVERCURRENT: {
             LE_CARRY(le_overcurrent_state_t);
+            /* The definite time counts scans, and the curves a part of the time to trip. */
+            if ((o->curve_type == LE_CURVE_DEFINITE) != (n->curve_type == LE_CURVE_DEFINITE)) break;
             LE_KEEP(accumulator); LE_KEEP(tripped);
+            break;
+        }
+        case LE_BLK_DIRECTIONAL: {
+            LE_CARRY(le_directional_state_t);
+            LE_KEEP(memory); LE_KEEP(step); LE_KEEP(prev_v); LE_KEEP(gone_s); LE_KEEP(learned);
+            /* The answer to another question doesn't help. */
+            if (o->method != n->method) break;
+            LE_KEEP(direction); LE_KEEP(decided); LE_KEEP(value);
+            break;
+        }
+        case LE_BLK_RECLOSE: {
+            LE_CARRY(le_reclose_state_t);
+            LE_KEEP(step); LE_KEEP(reason); LE_KEEP(shot); LE_KEEP(prev_advance); LE_KEEP(prev_reset);
+            LE_KEEP(running); LE_KEEP(last_ms); LE_KEEP(elapsed_ms);
             break;
         }
         /* The phasors work out samples_per_cycle in every scan, so the sample window fits either way. */

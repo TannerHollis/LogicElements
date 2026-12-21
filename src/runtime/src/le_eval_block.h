@@ -174,6 +174,12 @@ static inline le_status_t le_eval_block(uint8_t func_id,
 
             case LE_FUNC_OVERCURRENT_51:
                 return le_eval_relay_overcurrent_51(desc, args, img, scan_dt);
+
+            case LE_FUNC_DIRECTIONAL_67:
+                return le_eval_relay_directional_67(desc, args, img, scan_dt);
+
+            case LE_FUNC_RECLOSE_79:
+                return le_eval_relay_reclose_79(desc, args, img, now_ms);
 #endif /* LE_ENABLE_PROTECTION */
 
             default:
