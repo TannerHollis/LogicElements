@@ -6,6 +6,7 @@
 #include "le_event_recorder.h"
 #include "le_compiler_core.h"
 #include "le_event_rec.h"
+#include "le_ser.h"
 
 #include <algorithm>
 #include <cctype>
@@ -69,7 +70,7 @@ static bool find_driver(const JsonValue& circuit, const std::string& name, std::
 
 bool EventRecorderPlan::fail(const std::string& message)
 {
-    m_error = "Event Recorder Error: " + message;
+    m_error = std::string(m_section) + " Error: " + message;
     return false;
 }
 
@@ -96,11 +97,16 @@ bool EventRecorderPlan::read_edge(const JsonValue& value, int& out)
 
 template <typename Fn> bool EventRecorderPlan::each_signal(Fn fn)
 {
+    m_section = "Event Recorder";
     for (Level& level : m_levels) {
         if (!fn(level.trigger)) return false;
         for (Signal& channel : level.channels) {
             if (!fn(channel)) return false;
         }
+    }
+    m_section = "Sequence of Events";
+    for (SerChannel& channel : m_ser) {
+        if (!fn(channel.signal)) return false;
     }
     return true;
 }
@@ -190,6 +196,43 @@ bool EventRecorderPlan::match(JsonValue& circuit, const std::map<std::string, st
 
 bool EventRecorderPlan::prepare(JsonValue& circuit, const std::map<std::string, std::string>& board_aliases)
 {
+    return prepare_levels(circuit, board_aliases) && prepare_ser(circuit, board_aliases);
+}
+
+bool EventRecorderPlan::prepare_ser(JsonValue& circuit, const std::map<std::string, std::string>& board_aliases)
+{
+    m_section = "Sequence of Events";
+    const JsonValue ser = circuit.get("ser");
+    if (!ser.is_object() || !ser.get("enabled").as_bool(true)) return true;
+
+    const double capacity = ser.contains("capacity") ? ser.get("capacity").as_double(-1.0) : 64;
+    if (!(capacity >= 1 && capacity <= 65535.0) || capacity != static_cast<int>(capacity)) {
+        return fail("\"capacity\" must be a whole number from 1 to 65535.");
+    }
+    m_ser_capacity = static_cast<int>(capacity);
+
+    const auto& channels = ser.get("channels").as_array();
+    if (channels.empty()) {
+        m_warnings.push_back("Warning: The sequence of events has no signals, so it stays empty.");
+        return true;
+    }
+    if (channels.size() > LE_SER_MAX_CHANNELS) {
+        return fail("the circuit lists the changes of " + std::to_string(channels.size()) + " signals. The limit is " +
+                    std::to_string(LE_SER_MAX_CHANNELS) + ".");
+    }
+    for (const auto& item : channels) {
+        SerChannel channel;
+        const bool plain = item.is_string();
+        if (!plain && !item.get("trigger").as_string().empty() && !read_edge(item.get("trigger"), channel.edge)) return false;
+        if (!match(circuit, board_aliases, (plain ? item : item.get("address")).as_string(), channel.signal)) return false;
+        m_ser.push_back(channel);
+    }
+    return true;
+}
+
+bool EventRecorderPlan::prepare_levels(JsonValue& circuit, const std::map<std::string, std::string>& board_aliases)
+{
+    m_section = "Event Recorder";
     const JsonValue recorder = circuit.get("event_recorder");
     if (!recorder.is_object() || !recorder.get("enabled").as_bool(true)) return true;
 
@@ -355,6 +398,10 @@ bool EventRecorderPlan::assign(const std::map<std::string, uint16_t>& outputs,
         }
         auto it = outputs.find(signal.element);
         if (it == outputs.end() || it->second == LE_ADDR_UNUSED) {
+            /* The list of changes often has every output, also those that aren't connected yet */
+            for (const SerChannel& channel : m_ser) {
+                if (&channel.signal == &signal) return true;
+            }
             return fail("'" + signal.label + "' has no value to record.");
         }
         signal.address = it->second;
@@ -362,6 +409,15 @@ bool EventRecorderPlan::assign(const std::map<std::string, uint16_t>& outputs,
     });
     if (!ok) return false;
 
+    for (const SerChannel& channel : m_ser) {
+        const uint16_t addr = channel.signal.address;
+        if (addr == LE_ADDR_UNUSED || LE_ADDR_IS_CONST(addr)) {
+            m_warnings.push_back("Warning: '" + channel.signal.label + "' in the sequence of events never changes.");
+        } else if (!LE_ADDR_IS_BOOL(addr) && !LE_ADDR_IS_DIN(addr) && !LE_ADDR_IS_DOUT(addr)) {
+            return fail("'" + channel.signal.label + "' isn't a digital signal.");
+        }
+    }
+    m_section = "Event Recorder";
     for (const Level& level : m_levels) {
         const uint16_t addr = level.trigger.address;
         if (!LE_ADDR_IS_BOOL(addr) && !LE_ADDR_IS_DIN(addr) && !LE_ADDR_IS_DOUT(addr)) {
@@ -411,6 +467,29 @@ std::vector<uint8_t> EventRecorderPlan::serialize() const
     return out;
 }
 
+std::vector<uint8_t> EventRecorderPlan::serialize_ser() const
+{
+    le_serc_header_t header{};
+    header.version = LE_SERC_VERSION;
+    header.channel_count = static_cast<uint8_t>(m_ser.size());
+    header.capacity = static_cast<uint16_t>(m_ser_capacity);
+    const uint8_t* bytes = reinterpret_cast<const uint8_t*>(&header);
+    std::vector<uint8_t> out(bytes, bytes + sizeof(header));
+    for (const SerChannel& item : m_ser) {
+        le_ser_channel_t channel{};
+        channel.address = item.signal.address;
+        channel.trigger_mode = static_cast<uint8_t>(item.edge);
+        bytes = reinterpret_cast<const uint8_t*>(&channel);
+        out.insert(out.end(), bytes, bytes + sizeof(channel));
+    }
+    return out;
+}
+
+uint32_t EventRecorderPlan::ser_bytes() const
+{
+    return ser_active() ? le_ser_pool_bytes(static_cast<uint16_t>(m_ser_capacity)) : 0;
+}
+
 uint32_t EventRecorderPlan::sample_bytes() const
 {
     if (!active()) return 0;
@@ -428,6 +507,8 @@ uint32_t EventRecorderPlan::abstract_cycles() const
         total += 4; /* trigger, timestamp, and ring */
         for (const Signal& channel : level.channels) total += LE_ADDR_IS_CMPLX(channel.address) ? 2 : 1;
     }
+    /* and every signal of the list changes: read it, and write the change */
+    if (ser_active()) total += 2 + 4 * static_cast<uint32_t>(m_ser.size());
     return total;
 }
 

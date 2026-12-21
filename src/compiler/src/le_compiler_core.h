@@ -338,6 +338,7 @@ public:
         size_t total_bin_size,
         bool uses_event_recorder,
         uint32_t record_bytes,
+        uint32_t ser_bytes,
         std::vector<std::string>& out_errors
     );
 

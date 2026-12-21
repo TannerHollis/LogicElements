@@ -376,6 +376,16 @@ uint64_t le_event_rec_tick(le_event_rec_t* rec, uint32_t now_us)
     return rec->clock_us;
 }
 
+uint64_t le_event_rec_now(const le_event_rec_t* rec)
+{
+    if (!rec) return 0;
+    /* The scan interrupt may advance the clock between the two halves of the read */
+    const volatile uint64_t* clock = &rec->clock_us;
+    uint64_t now;
+    do { now = *clock; } while (now != *clock);
+    return now;
+}
+
 bool le_event_rec_get_status(const le_event_rec_t* rec, uint8_t index, le_event_rec_status_t* out)
 {
     if (!out) return false;
@@ -384,12 +394,7 @@ bool le_event_rec_get_status(const le_event_rec_t* rec, uint8_t index, le_event_
     out->index = index;
     if (!rec) return false;
     out->level_count = rec->active_levels;
-
-    /* The scan interrupt may advance the clock between the two halves of the read */
-    const volatile uint64_t* clock = &rec->clock_us;
-    uint64_t now;
-    do { now = *clock; } while (now != *clock);
-    out->board_time_us = now;
+    out->board_time_us = le_event_rec_now(rec);
 
     if (index >= rec->active_levels) return false;
     const le_event_rec_level_t* lvl = &rec->levels[index];

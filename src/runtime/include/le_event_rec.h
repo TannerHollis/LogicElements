@@ -160,6 +160,9 @@ void le_event_rec_restart(le_event_rec_t* rec);
  */
 uint64_t le_event_rec_tick(le_event_rec_t* rec, uint32_t now_us);
 
+/** @brief Board time of the last step. Safe while scans run. */
+uint64_t le_event_rec_now(const le_event_rec_t* rec);
+
 /**
  * @brief Reports the state of a level and the layout of its record.
  * @return True, or false if @p index is past the last level (level_count is still filled in).

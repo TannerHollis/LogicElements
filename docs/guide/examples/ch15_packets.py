@@ -1,4 +1,4 @@
-"""Talks to a simulated board in packets: ping, upload, select, start, set a signal, read back, and fetch a record."""
+"""Talks to a simulated board in packets: ping, upload, select, start, set a signal, read back, fetch a record, and list changes."""
 import ctypes as ct
 import struct
 
@@ -105,3 +105,24 @@ for row in range(samples):
     print(f"{time / 1000:>5.0f}  {values[0]:^5} {values[1]:^4} {values[2]:^3}{'  <- trigger' if row == trigger_row else ''}")
 say("Wait for the next one", ask(0x52, b"\x00"))
 print("state", status()[0])
+
+# A board that lists every change of three signals
+circuit = load_circuit("pump.json")
+circuit["ser"] = {"capacity": 20, "channels": ["START", "STOP", {"address": "RUN", "trigger": "both"}]}
+program = compile_circuit(circuit)
+print(f"\nwith a list of changes: {len(program)} bytes")
+say("Upload to slot 1", upload(program, 1))
+say("Select slot 1", ask(0x15, b"\x01"))
+say("Start", ask(0x30, b"\x01"))
+for scan in range(400):
+    board.bench_set_bool(0x0000, 100 <= scan < 118)
+    board.bench_set_bool(0x0001, 350 <= scan < 362)
+    now += 10_000
+    board.bench_step(now)
+
+last = 0
+print("number  time (ms)  signal")
+while events := ask(0x59, struct.pack("<I", last))[1][4:]:
+    for time, last, address, channel, value in struct.iter_unpack("<QIHBB", events):
+        print(f"{last:>6}  {time / 1000:>9.0f}  {['START', 'STOP', 'RUN'][channel]:<5} {'on' if value else 'off'}")
+print(f"newest change: {struct.unpack_from('<I', ask(0x58)[1], 8)[0]}")

@@ -9,6 +9,7 @@
 #include "le_types.h"
 #include "le_process_image.h"
 #include "le_event_rec.h"
+#include "le_ser.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -90,6 +91,7 @@ typedef struct {
 
 #if LE_ENABLE_EVENT_REC
     le_event_rec_t            event_rec;         /**< Waveform recorder. Its samples live at the end of ram_workspace. */
+    le_ser_t                  ser;               /**< List of changes. It lives there too, behind the samples. */
 #endif
 } le_vm_t;
 

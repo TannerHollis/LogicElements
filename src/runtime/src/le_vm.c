@@ -241,6 +241,7 @@ le_status_t le_vm_step_us(le_vm_t* vm, uint32_t now_us)
 #if LE_ENABLE_EVENT_REC
     /* Sample inputs, logic, and outputs of the same scan. Counts toward the measured duration. */
     le_event_rec_scan(&vm->event_rec, &vm->image, vm->cycle_count, record_time_us);
+    le_ser_scan(&vm->ser, &vm->image, record_time_us);
 #endif
 
     /* Measure the actual scan duration and gauge the margin (HAL clock only). */
@@ -357,12 +358,14 @@ void le_vm_reset(le_vm_t* vm)
         if (vm->init_state) memcpy(vm->ram_workspace + vm->regs_len, vm->init_state, vm->init_state_len);
 #if LE_ENABLE_EVENT_REC
         le_event_rec_restart(&vm->event_rec);
+        le_ser_restart(&vm->ser);
 #endif
     } else {
         le_process_image_init(&vm->image);
         le_rt_reset(); /* zeroes bound slice (if any) + clears kind bases */
 #if LE_ENABLE_EVENT_REC
         le_event_rec_clear(&vm->event_rec);
+        le_ser_stop(&vm->ser);
 #endif
     }
     vm->cycle_count = 0;

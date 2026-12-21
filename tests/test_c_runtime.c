@@ -3147,14 +3147,14 @@ static void test_nvram_and_wear_leveling(void)
     le_process_image_set_bool(&img, LE_ADDR_MAKE_DIN(0), false);
     le_process_image_set_bool(&img, LE_ADDR_MAKE_DIN(1), true);
     le_ser_scan(&ser, &img, 1000);
-    TEST_ASSERT(ser.count == 0, "no transitions on baseline scan");
+    TEST_ASSERT(le_ser_count(&ser) == 0, "no transitions on baseline scan");
 
     /* Transition: DIN0 goes HIGH (rising edge trigger) */
     le_process_image_set_bool(&img, LE_ADDR_MAKE_DIN(0), true);
     le_ser_scan(&ser, &img, 2000);
-    TEST_ASSERT(ser.count == 1, "SER recorded 1 transition event");
+    TEST_ASSERT(le_ser_count(&ser) == 1, "SER recorded 1 transition event");
     TEST_ASSERT(ser_events[0].address == LE_ADDR_MAKE_DIN(0), "SER event address match");
-    TEST_ASSERT(ser_events[0].edge == LE_SER_EDGE_RISING, "SER edge rising match");
+    TEST_ASSERT(ser_events[0].value == 1 && ser_events[0].channel == 0, "SER value and channel match");
     TEST_ASSERT(ser_events[0].timestamp_us == 2000, "SER event timestamp match");
 
     /* Flush to NVRAM */
@@ -3167,7 +3167,7 @@ static void test_nvram_and_wear_leveling(void)
     ser.capacity = 8;
     ser.nv_offset = LE_NVRAM_OFFSET_SER;
     TEST_ASSERT(le_ser_restore_nvram(&ser) == true, "SER restored from NVRAM");
-    TEST_ASSERT(ser.count == 1, "SER restored count match");
+    TEST_ASSERT(le_ser_count(&ser) == 1, "SER restored count match");
     TEST_ASSERT(ser_events[0].address == LE_ADDR_MAKE_DIN(0), "SER restored address match");
     TEST_ASSERT(ser_events[0].sequence_id == 1, "SER restored sequence ID match");
 

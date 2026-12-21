@@ -1,6 +1,6 @@
 /**
  * @file le_event_recorder.h
- * @brief Turns the "event_recorder" section of a circuit into the EVRC chunk of a program.
+ * @brief Turns the "event_recorder" and "ser" sections of a circuit into the EVRC and SERC chunks of a program.
  */
 
 #ifndef LE_EVENT_RECORDER_H
@@ -22,7 +22,7 @@ namespace LogicElements {
  * @brief Collects what a circuit records and follows those signals through compilation.
  *
  * Call the steps in order: @ref prepare, expand the HDL blocks, @ref locate, emit the instructions
- * while keeping the elements in @ref pinned, @ref assign, and @ref serialize. Every step that
+ * while keeping the elements in @ref pinned, @ref assign, and the serialize functions. Every step that
  * returns false leaves a message in @ref error.
  */
 class EventRecorderPlan {
@@ -40,8 +40,11 @@ public:
     /** @brief Checks that physical pins exist in the compiled program. */
     bool check_pins(const le_header_t& header);
 
-    /** @brief True if the program records anything. */
+    /** @brief True if the program records waveforms. */
     bool active() const { return !m_levels.empty(); }
+
+    /** @brief True if the program lists the changes of signals (SER). */
+    bool ser_active() const { return !m_ser.empty(); }
 
     /** @brief Elements that must keep their value until the end of the scan, with the ports in use. */
     const std::map<std::string, std::set<std::string>>& pinned() const { return m_pinned; }
@@ -49,10 +52,16 @@ public:
     /** @brief Contents of the EVRC chunk. Channels keep the order of the circuit file. */
     std::vector<uint8_t> serialize() const;
 
+    /** @brief Contents of the SERC chunk. Channels keep the order of the circuit file. */
+    std::vector<uint8_t> serialize_ser() const;
+
+    /** @brief Bytes of RAM for the list of changes. */
+    uint32_t ser_bytes() const;
+
     /** @brief Bytes of RAM for the samples. */
     uint32_t sample_bytes() const;
 
-    /** @brief Worst-case cost of the recorder in one scan, in abstract cycles. */
+    /** @brief Worst-case cost of recording in one scan, in abstract cycles. */
     uint32_t abstract_cycles() const;
 
     const std::string& error() const { return m_error; }
@@ -75,10 +84,16 @@ private:
         Signal trigger;
         std::vector<Signal> channels;
     };
+    struct SerChannel {
+        int edge = 3;
+        Signal signal;
+    };
 
     bool fail(const std::string& message);
     bool read_count(const JsonValue& level, const char* key, int fallback, int lowest, int id, int& out);
     bool read_edge(const JsonValue& value, int& out);
+    bool prepare_levels(JsonValue& circuit, const std::map<std::string, std::string>& board_aliases);
+    bool prepare_ser(JsonValue& circuit, const std::map<std::string, std::string>& board_aliases);
     bool match(JsonValue& circuit, const std::map<std::string, std::string>& board_aliases,
                const std::string& raw_label, Signal& out, int depth = 0);
     bool match_element(JsonValue& circuit, const JsonValue& element, const std::string& port, Signal& out);
@@ -86,6 +101,9 @@ private:
     template <typename Fn> bool each_signal(Fn fn);
 
     std::vector<Level> m_levels;
+    std::vector<SerChannel> m_ser;
+    int m_ser_capacity = 0;
+    const char* m_section = "Event Recorder"; /**< What a message is about. */
     std::map<std::string, std::set<std::string>> m_pinned;
     int m_probe_count = 0;
     std::string m_error;

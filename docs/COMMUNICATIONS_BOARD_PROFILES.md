@@ -36,6 +36,13 @@ LogicElements provides a low-overhead binary framing protocol:
 | `0x51` | `LE_CMD_READ_EVENT` | Read part of a completed record — payload `[index:u8][record_id:u32][offset:u32]` |
 | `0xD1` | `LE_CMD_EVENT_DATA` | The same 9 bytes, followed by up to 119 bytes of the record |
 | `0x52` | `LE_CMD_ARM_EVENT` | Drop a completed record and wait for the next trigger — payload `[index:u8]`, `0xFF` for all levels |
+| `0x58` | `LE_CMD_GET_SER_STATUS` | Query the list of changes (SER) |
+| `0xD8` | `LE_CMD_SER_STATUS` | State of the list (`le_ser_status_t`, 28 bytes) |
+| `0x59` | `LE_CMD_READ_SER` | Read the changes after a number — payload `[after_id:u32]` |
+| `0xD9` | `LE_CMD_SER_DATA` | The same 4 bytes, followed by up to 7 changes (`le_ser_event_t`, 16 bytes each) |
+| `0x5A` | `LE_CMD_GET_SER_CHANNELS` | Read which signals the list watches — payload `[first:u8]` |
+| `0xDA` | `LE_CMD_SER_CHANNELS` | The same byte, followed by up to 31 channels (`le_ser_channel_t`, 4 bytes each) |
+| `0x5B` | `LE_CMD_CLEAR_SER` | Drop the changes up to a number — payload `[through_id:u32]` |
 
 ### Safe values of outputs
 
@@ -50,6 +57,16 @@ A board that can record sets `LE_CAP_EVENT_REC` in its feature flags. Other firm
 3. Send `LE_CMD_ARM_EVENT`. Until then the board keeps the record and ignores further triggers.
 
 Rows come oldest first. Each one starts with the board time in microseconds (`uint64_t`), followed by the channels without padding: 1 byte for a digital signal, `int32_t` for an integer register, two `float` values for a complex register, and one `float` for anything else. `trigger_row` is the first row at or after the trigger. The host library does all of this in `le_host_event_status`, `le_host_event_read`, `le_host_event_value`, and `le_host_event_arm`.
+
+### Reading the sequence of events
+
+A board that can list changes sets `LE_CAP_SER` (bit 10) in its feature flags. Other firmware answers these commands with NACK `0xFF`.
+
+1. Send `LE_CMD_GET_SER_STATUS`. `channel_count` is 0 if the program watches nothing. Read the channels once, and again when `program_id` changes. They have the order of the circuit file.
+2. Send `LE_CMD_READ_SER` with the number of the last change you have, or 0. Repeat it with the newest number you got until no more changes come back.
+3. If the first number isn't the next one after yours, the changes in between were replaced or cleared. `lost` counts the ones that were replaced since the list was cleared.
+
+Each change is `timestamp_us` (`uint64_t`, the board time), `sequence_id` (`uint32_t`), `address` (`uint16_t`), `channel` (`uint8_t`, the index in the channel list), and `value` (`uint8_t`, 1 or 0). To turn the board time into a time of day, compare it with `board_time_us` of the status. The event recorder uses the same clock. Reading doesn't remove anything, so several programs can follow the list, and the numbers never start over while the board has power. The host library does all of this in `le_host_ser_status`, `le_host_ser_channels`, `le_host_ser_read`, and `le_host_ser_clear`.
 
 During runtime slack time, calling `le_comms_cli_pump(&comms, &cli, hal)` automatically extracts packets with `0xAA` sync headers and routes them through the binary packet parser while forwarding human keystrokes to the interactive CLI.
 

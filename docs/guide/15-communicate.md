@@ -70,6 +70,10 @@ The following table lists the commands. The board answers with data, with `ACK` 
 | `0x50` | `GET_EVENT_STATUS` | Level (1), from 0 | `0xD0`, the state of a [record](#records) |
 | `0x51` | `READ_EVENT` | Level (1), record (4), offset (4) | `0xD1`, the same 9 bytes, and data |
 | `0x52` | `ARM_EVENT` | Level (1), or `0xFF` for all | `ACK` |
+| `0x58` | `GET_SER_STATUS` | | `0xD8`, the state of the [list of changes](#changes) |
+| `0x59` | `READ_SER` | Number of the last change you have (4) | `0xD9`, the same 4 bytes, and up to 7 newer changes |
+| `0x5A` | `GET_SER_CHANNELS` | First signal (1), from 0 | `0xDA`, the same byte, and up to 31 signals of the list |
+| `0x5B` | `CLEAR_SER` | Number of the last change to drop (4) | `ACK` |
 
 <a id="upload"></a>
 
@@ -165,6 +169,44 @@ after scan 11: state 3
 
 The [compiler guide](../COMPILER_GUIDE.md#event-recorder) lists all settings.
 
+<a id="changes"></a>
+
+## A list of changes
+
+A record shows a short time in detail. To see what a machine did over an hour, let the board list the *changes* of its Boolean signals instead. Protection relays call such a list a *sequence of events recorder*, or SER, and that is the name of its section in the circuit:
+
+```json
+"ser": {
+  "capacity": 20,
+  "channels": ["START", "STOP", { "address": "RUN", "trigger": "both" }]
+}
+```
+
+After every scan, the board compares up to 64 signals with the scan before. Each one that changed gets an entry with the time of the scan, the signal, and its new value. With `"trigger": "rising"`, only turning on counts, and with `"falling"`, only turning off.
+
+### Worked example: a run of the pump
+
+The script presses START for 0.18 seconds, and STOP 2.5 seconds after it. Then it reads the list:
+
+```output
+number  time (ms)  signal
+     1       1230  START on
+     2       1230  RUN   on
+     3       1410  START off
+     4       3730  STOP  on
+     5       3730  RUN   off
+     6       3850  STOP  off
+newest change: 6
+```
+
+`RUN` follows `START` and `STOP` in the same scan, so the times are equal. Within one scan, the entries have the order of `channels`.
+
+Every change has a number that only goes up. The computer sends the last number it has, and gets the changes after it. When the list is full, the newest change replaces the oldest one. The computer notices, because numbers are missing.
+
+> **Important:** This list is only in RAM too, and is gone after the same events as a record. It takes 16 bytes of the workspace for each change, and 8 more. The example needs 328 bytes.
+
+The [compiler guide](../COMPILER_GUIDE.md#sequence-of-events) lists all settings.
+
 ## Reset
 
 *Reset* starts the loaded program over. Outputs go off, timers and counters begin again, and registers get their starting values, also the [retained](14-storage-and-swaps.md#retained) ones. Presets, constants, and the scan rate stay. This applies to the packet, to `le control reset`, and to `reset` in the terminal.
@@ -205,6 +247,7 @@ Treat the port like the inside of the cabinet. Don't connect it to a network or 
 - An upload goes to a slot that isn't active, and runs after you select the slot.
 - Reset starts the loaded program over, with its own settings.
 - To see single scans, record them on the board, and read the record afterward.
+- To see what happened over a longer time, let the board list the changes of its signals.
 - Whoever reaches the serial port controls the machine.
 
 Next, [Custom nodes](16-custom-nodes.md) adds your own C code to the elements.

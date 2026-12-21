@@ -46,6 +46,7 @@ static void print_caps_report(const le_caps_payload_t& caps)
               << "   - DSP & Filters:    " << ((caps.feature_flags & LE_CAP_DSP) ? "YES" : "NO") << "\n"
               << "   - Complex Arith:    " << ((caps.feature_flags & LE_CAP_COMPLEX) ? "YES" : "NO") << "\n"
               << "   - Event Recorder:   " << ((caps.feature_flags & LE_CAP_EVENT_REC) ? "YES" : "NO") << "\n"
+              << "   - Event List (SER): " << ((caps.feature_flags & LE_CAP_SER) ? "YES" : "NO") << "\n"
               << "   - Safe Outputs:     " << ((caps.feature_flags & LE_CAP_SAFE_OUTPUTS) ? "YES" : "NO") << "\n"
               << "   - Hardware FPU:     " << ((caps.feature_flags & LE_CAP_FPU) ? "YES" : "NO") << "\n"
               << "============================================================\n";

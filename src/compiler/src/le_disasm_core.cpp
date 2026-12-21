@@ -643,6 +643,8 @@ std::string disassemble_binary(const uint8_t* bin_data, size_t bin_len, int user
     const uint8_t* p_sign = nullptr;
     uint32_t sign_len = 0;
     le_event_rec_cfg_t recorder{};
+    const le_ser_channel_t* ser_channels = nullptr;
+    uint16_t ser_count = 0, ser_capacity = 0;
     const uint8_t* p_safe = nullptr;
     size_t safe_len = 0;
 
@@ -676,6 +678,7 @@ std::string disassemble_binary(const uint8_t* bin_data, size_t bin_len, int user
         p_safe = view.safe;
         safe_len = view.safe_len;
         if (view.evrc) le_event_rec_parse_chunk(view.evrc, (size_t)view.evrc_len, &recorder);
+        if (view.serc) le_ser_parse_chunk(view.serc, (size_t)view.serc_len, &ser_channels, &ser_count, &ser_capacity);
         if (view.blck && view.blck_bytes > 0) {
             size_t boff = 0;
             const uint8_t* bptr = (const uint8_t*)view.blck;
@@ -763,6 +766,17 @@ std::string disassemble_binary(const uint8_t* bin_data, size_t bin_len, int user
             << "                     Trigger: " << address(lvl.trigger_address) << " " << edges[lvl.trigger_edge & 3]
             << "  Signals:";
         for (int c = 0; c < lvl.channel_count; c++) out << " " << address(lvl.channels[c]);
+        out << "\n";
+    }
+
+    if (ser_count > 0) {
+        static const char* const edges[] = { "", " (on)", " (off)", "" };
+        out << "Sequence of Events:  " << ser_capacity << " changes, " << le_ser_pool_bytes(ser_capacity) << " bytes of RAM\n"
+            << "                     Signals:";
+        for (int c = 0; c < ser_count; c++) {
+            out << " " << format_address(ser_channels[c].address, user_bool_count, user_float_count, user_int_count)
+                << edges[ser_channels[c].trigger_mode & 3];
+        }
         out << "\n";
     }
 
