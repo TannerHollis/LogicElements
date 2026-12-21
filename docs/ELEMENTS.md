@@ -205,7 +205,7 @@ A named integer register (`%N`). Lowers to a `MOVE`.
 
 ### `ANALOGINPUT`
 An analog input channel (`AIN`). In **raw** mode produces no instruction. In
-**float / scaled** mode it emits a `SCALE_F` that linear-maps the ADC value.
+**float / scaled** mode it emits a `SCALE_F` that linear-maps the value of the pin.
 
 - Properties: `channel`, `mode` (`raw` | `float` | `scaled`), `raw_min`,
   `raw_max`, `scale_min`, `scale_max`, `units`, `clamp`.
@@ -213,6 +213,9 @@ An analog input channel (`AIN`). In **raw** mode produces no instruction. In
   `clamp`) are **baked into the `.lebin`** as bytes of the scaler state
   struct (the state image) (see
   [How element properties reach the runtime](#how-element-properties-reach-the-runtime)).
+- `raw_min` and `raw_max` are in the unit that the firmware of the board supplies. If it supplies
+  volts, use for example 0 and 3.3. The default, 0 to 4095, is for a board that supplies the
+  counts of a 12-bit ADC.
 
 ```json
 { "name": "AI0", "type": "ANALOGINPUT", "channel": 0, "mode": "float",

@@ -1313,6 +1313,25 @@ void test_analog_inputs_and_scaling(void)
     float out_val2 = le_process_image_get_float(&img, LE_ADDR_MAKE_FLOAT(1));
     TEST_ASSERT(fabsf(out_val2 - 49.90225f) < 1e-2f, "Bipolar/offset scaling works accurately");
 
+    /* Volts keep their fractions: half of 0..3.3 V is 50 % */
+    le_process_image_set_scaler(&img, 2, 0.0f, 3.3f, 0.0f, 100.0f, true);
+    inst_scale.modifier = 2;
+    inst_scale.in_a = LE_ADDR_MAKE_AIN(2);
+    inst_scale.out = LE_ADDR_MAKE_FLOAT(2);
+    le_process_image_set_float(&img, LE_ADDR_MAKE_AIN(2), 1.65f);
+    le_exec_instruction(&inst_scale, &img, 0);
+    TEST_ASSERT(fabsf(le_process_image_get_float(&img, LE_ADDR_MAKE_FLOAT(2)) - 50.0f) < 1e-3f, "1.65 V of 0..3.3 V -> 50.0");
+
+    /* An integer register is scaled as well */
+    if (img.int_count > 0) {
+        le_process_image_set_scaler(&img, 3, 0.0f, 10.0f, 0.0f, 100.0f, true);
+        inst_scale.modifier = 3;
+        inst_scale.in_a = LE_ADDR_MAKE_INT_REG(0);
+        le_process_image_set_int(&img, LE_ADDR_MAKE_INT_REG(0), 7);
+        le_exec_instruction(&inst_scale, &img, 0);
+        TEST_ASSERT(fabsf(le_process_image_get_float(&img, LE_ADDR_MAKE_FLOAT(2)) - 70.0f) < 1e-3f, "Integer 7 of 0..10 -> 70.0");
+    }
+
     /* 3. Test HAL sim adc_read_raw */
     void le_sim_set_adc_raw(uint8_t channel, uint32_t value);
     le_sim_set_adc_raw(2, 3300);

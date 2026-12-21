@@ -74,9 +74,15 @@ if(UNIX AND NOT APPLE)
     target_link_libraries(LogicElements PRIVATE m)
 endif()
 
+# The same runtime for the simulator, with the memory of a large board, so that it runs the programs of all boards.
+# PUBLIC, because the size is part of le_vm_t.
+add_library(LogicElementsSim STATIC ${LOGIC_ELEMENTS_SOURCES})
+target_include_directories(LogicElementsSim PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src/runtime/include)
+target_compile_definitions(LogicElementsSim PUBLIC LE_RAM_WORKSPACE_BYTES=262144)
+
 # Simulator CLI Tool
 add_executable(le_sim tools/sim/main.c)
-target_link_libraries(le_sim PRIVATE LogicElements)
+target_link_libraries(le_sim PRIVATE LogicElementsSim)
 if(UNIX AND NOT APPLE)
     target_link_libraries(le_sim PRIVATE m)
 endif()
@@ -113,6 +119,10 @@ target_include_directories(le_compiler PRIVATE
 )
 target_compile_definitions(le_compiler PRIVATE LE_COMPILER_EXPORTS)
 target_link_libraries(le_compiler PRIVATE LogicElements)
+if(UNIX AND NOT APPLE)
+    # Don't export this copy of the runtime: a program can have its own, with other limits (see LogicElementsSim)
+    target_link_options(le_compiler PRIVATE -Wl,--exclude-libs,ALL)
+endif()
 
 if(MSVC)
     target_compile_options(le_compiler PRIVATE
@@ -192,7 +202,7 @@ target_include_directories(le PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/src/runtime/include
     ${CMAKE_CURRENT_SOURCE_DIR}/src/hal
 )
-target_link_libraries(le PRIVATE le_compiler le_host_comms LogicElements)
+target_link_libraries(le PRIVATE LogicElementsSim le_compiler le_host_comms)
 if(UNIX AND NOT APPLE)
     target_link_libraries(le PRIVATE m)
 endif()
@@ -260,6 +270,22 @@ if(UNIX AND NOT APPLE)
     target_link_libraries(test_compiler PRIVATE m)
 endif()
 add_test(NAME CompilerTests COMMAND test_compiler)
+
+# The simulator, with a program that needs more memory than the default of the runtime. The last scan has to be at
+# 49 x 1042 us, the period of the program.
+set(LE_SIM_PROGRAM ${CMAKE_CURRENT_BINARY_DIR}/sim_large.lebin)
+add_test(NAME SimulatorCompile COMMAND le compile ${CMAKE_CURRENT_SOURCE_DIR}/tests/sim_large.json
+         -b ${CMAKE_CURRENT_SOURCE_DIR}/ports/rp2040/rp2040_pico.leconfig -o ${LE_SIM_PROGRAM})
+set_tests_properties(SimulatorCompile PROPERTIES FIXTURES_SETUP SimProgram)
+foreach(LE_SIM_TOOL le le_sim)
+    set(LE_SIM_ARGS ${LE_SIM_PROGRAM} 50)
+    if(LE_SIM_TOOL STREQUAL "le")
+        list(PREPEND LE_SIM_ARGS sim)
+    endif()
+    add_test(NAME Simulator_${LE_SIM_TOOL} COMMAND ${LE_SIM_TOOL} ${LE_SIM_ARGS})
+    set_tests_properties(Simulator_${LE_SIM_TOOL} PROPERTIES FIXTURES_REQUIRED SimProgram
+        PASS_REGULAR_EXPRESSION "Cycle   49 \\|    51\\.1 ms.*completed successfully")
+endforeach()
 
 # Per-element assembly verification: compiles one circuit fixture per element
 # type and inspects the emitted disassembly for the expected opcode(s).

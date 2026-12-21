@@ -1,0 +1,263 @@
+{
+ "name": "SimLarge",
+ "scan_rate_hz": 960,
+ "elements": [
+  {
+   "name": "I0",
+   "type": "ANALOGINPUT",
+   "channel": 0,
+   "mode": "scaled",
+   "raw_min": 0,
+   "raw_max": 3.3,
+   "scale_min": -20,
+   "scale_max": 20
+  },
+  {
+   "name": "I1",
+   "type": "ANALOGINPUT",
+   "channel": 1,
+   "mode": "scaled",
+   "raw_min": 0,
+   "raw_max": 3.3,
+   "scale_min": -20,
+   "scale_max": 20
+  },
+  {
+   "name": "I2",
+   "type": "ANALOGINPUT",
+   "channel": 2,
+   "mode": "scaled",
+   "raw_min": 0,
+   "raw_max": 3.3,
+   "scale_min": -20,
+   "scale_max": 20
+  },
+  {
+   "name": "P0",
+   "type": "PHASOR_3P"
+  },
+  {
+   "name": "T0",
+   "type": "OVERCURRENT_51",
+   "pickup": 5.0,
+   "time_dial": 1.0
+  },
+  {
+   "name": "Q0",
+   "type": "DIGITALOUTPUT",
+   "address": "%OUT0"
+  },
+  {
+   "name": "P1",
+   "type": "PHASOR_3P"
+  },
+  {
+   "name": "T1",
+   "type": "OVERCURRENT_51",
+   "pickup": 5.0,
+   "time_dial": 1.0
+  },
+  {
+   "name": "Q1",
+   "type": "DIGITALOUTPUT",
+   "address": "%OUT1"
+  },
+  {
+   "name": "P2",
+   "type": "PHASOR_3P"
+  },
+  {
+   "name": "T2",
+   "type": "OVERCURRENT_51",
+   "pickup": 5.0,
+   "time_dial": 1.0
+  },
+  {
+   "name": "Q2",
+   "type": "DIGITALOUTPUT",
+   "address": "%OUT2"
+  }
+ ],
+ "nets": [
+  {
+   "output": {
+    "name": "I0",
+    "port": "out"
+   },
+   "inputs": [
+    {
+     "name": "P0",
+     "port": "sa"
+    }
+   ]
+  },
+  {
+   "output": {
+    "name": "I1",
+    "port": "out"
+   },
+   "inputs": [
+    {
+     "name": "P0",
+     "port": "sb"
+    }
+   ]
+  },
+  {
+   "output": {
+    "name": "I2",
+    "port": "out"
+   },
+   "inputs": [
+    {
+     "name": "P0",
+     "port": "sc"
+    }
+   ]
+  },
+  {
+   "output": {
+    "name": "P0",
+    "port": "pa"
+   },
+   "inputs": [
+    {
+     "name": "T0",
+     "port": "a"
+    }
+   ]
+  },
+  {
+   "output": {
+    "name": "T0",
+    "port": "out"
+   },
+   "inputs": [
+    {
+     "name": "Q0",
+     "port": "in"
+    }
+   ]
+  },
+  {
+   "output": {
+    "name": "I0",
+    "port": "out"
+   },
+   "inputs": [
+    {
+     "name": "P1",
+     "port": "sa"
+    }
+   ]
+  },
+  {
+   "output": {
+    "name": "I1",
+    "port": "out"
+   },
+   "inputs": [
+    {
+     "name": "P1",
+     "port": "sb"
+    }
+   ]
+  },
+  {
+   "output": {
+    "name": "I2",
+    "port": "out"
+   },
+   "inputs": [
+    {
+     "name": "P1",
+     "port": "sc"
+    }
+   ]
+  },
+  {
+   "output": {
+    "name": "P1",
+    "port": "pa"
+   },
+   "inputs": [
+    {
+     "name": "T1",
+     "port": "a"
+    }
+   ]
+  },
+  {
+   "output": {
+    "name": "T1",
+    "port": "out"
+   },
+   "inputs": [
+    {
+     "name": "Q1",
+     "port": "in"
+    }
+   ]
+  },
+  {
+   "output": {
+    "name": "I0",
+    "port": "out"
+   },
+   "inputs": [
+    {
+     "name": "P2",
+     "port": "sa"
+    }
+   ]
+  },
+  {
+   "output": {
+    "name": "I1",
+    "port": "out"
+   },
+   "inputs": [
+    {
+     "name": "P2",
+     "port": "sb"
+    }
+   ]
+  },
+  {
+   "output": {
+    "name": "I2",
+    "port": "out"
+   },
+   "inputs": [
+    {
+     "name": "P2",
+     "port": "sc"
+    }
+   ]
+  },
+  {
+   "output": {
+    "name": "P2",
+    "port": "pa"
+   },
+   "inputs": [
+    {
+     "name": "T2",
+     "port": "a"
+    }
+   ]
+  },
+  {
+   "output": {
+    "name": "T2",
+    "port": "out"
+   },
+   "inputs": [
+    {
+     "name": "Q2",
+     "port": "in"
+    }
+   ]
+  }
+ ]
+}
