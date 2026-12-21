@@ -3,53 +3,56 @@
  * @brief Board Port Storage and NVRAM declarative configuration.
  */
 
-#include "le_board_config.h"
 #include "le_storage.h"
 
 /**
- * @brief Declarative storage sector layout.
- * Define physical flash sectors for Slot 0..N and the Phantom slot.
+ * Where the slots are. In flash, each one starts a new sector, because erasing a sector
+ * must not touch the slot next to it.
  */
+#if (LE_STORAGE_BACKEND == LE_STORAGE_BACKEND_RAM)
+#define SLOTS_AT      0u           /* offset in the array in le_port.c */
+#define SLOT_MEDIUM   LE_MEDIUM_RAM
+#define SLOT_ERASE    0u
+#define SLOT_PAGE     1u
+#define SLOT_STRIDE   LE_SLOT_SIZE_BYTES
+#else
+#define SLOTS_AT      0x08060000UL /* TODO: a part of your flash that the firmware doesn't use */
+#define SLOT_MEDIUM   LE_MEDIUM_INTERNAL_FLASH
+#define SLOT_ERASE    LE_STORAGE_SECTOR_SIZE
+#define SLOT_PAGE     LE_STORAGE_PAGE_SIZE
+#define SLOT_STRIDE   ((LE_SLOT_SIZE_BYTES + LE_STORAGE_SECTOR_SIZE - 1u) / LE_STORAGE_SECTOR_SIZE * LE_STORAGE_SECTOR_SIZE)
+#endif
+
+#define SLOT(id, position) {                                   \
+    .slot_id    = (id),                                        \
+    .medium     = SLOT_MEDIUM,                                 \
+    .phys_addr  = SLOTS_AT + (uint32_t)(position) * SLOT_STRIDE, \
+    .size_bytes = LE_SLOT_SIZE_BYTES,                          \
+    .erase_size = SLOT_ERASE,                                  \
+    .page_size  = SLOT_PAGE,                                   \
+}
+
+#if (LE_MAX_CONFIG_SLOTS != 3)
+#error "Give the table below one line for each slot, and then change this check."
+#endif
+
 const le_storage_sector_t g_board_storage_sectors[] = {
-    {
-        .slot_id      = 0,
-        .medium       = (LE_PORT_STORAGE_BACKEND == 0) ? LE_MEDIUM_RAM : LE_MEDIUM_INTERNAL_FLASH,
-        .phys_addr    = 0,
-        .size_bytes   = LE_SLOT_SIZE_BYTES,
-        .erase_size   = (LE_PORT_STORAGE_BACKEND == 0) ? 0 : LE_STORAGE_SECTOR_SIZE,
-        .page_size    = (LE_PORT_STORAGE_BACKEND == 0) ? 1 : LE_STORAGE_PAGE_SIZE,
-        .hw_sector_id = 0,
-    },
-    {
-        .slot_id      = 1,
-        .medium       = (LE_PORT_STORAGE_BACKEND == 0) ? LE_MEDIUM_RAM : LE_MEDIUM_INTERNAL_FLASH,
-        .phys_addr    = (uint32_t)1 * LE_SLOT_SIZE_BYTES,
-        .size_bytes   = LE_SLOT_SIZE_BYTES,
-        .erase_size   = (LE_PORT_STORAGE_BACKEND == 0) ? 0 : LE_STORAGE_SECTOR_SIZE,
-        .page_size    = (LE_PORT_STORAGE_BACKEND == 0) ? 1 : LE_STORAGE_PAGE_SIZE,
-        .hw_sector_id = 0,
-    },
-    {
-        .slot_id      = LE_SLOT_PHANTOM,
-        .medium       = (LE_PORT_STORAGE_BACKEND == 0) ? LE_MEDIUM_RAM : LE_MEDIUM_INTERNAL_FLASH,
-        .phys_addr    = (uint32_t)LE_MAX_CONFIG_SLOTS * LE_SLOT_SIZE_BYTES,
-        .size_bytes   = LE_SLOT_SIZE_BYTES,
-        .erase_size   = (LE_PORT_STORAGE_BACKEND == 0) ? 0 : LE_STORAGE_SECTOR_SIZE,
-        .page_size    = (LE_PORT_STORAGE_BACKEND == 0) ? 1 : LE_STORAGE_PAGE_SIZE,
-        .hw_sector_id = 0,
-    }
+    SLOT(0, 0),
+    SLOT(1, 1),
+    SLOT(2, 2),
+    SLOT(LE_SLOT_PHANTOM, 3), /* the hidden slot that receives uploads */
 };
 
 const size_t g_board_storage_sector_count = sizeof(g_board_storage_sectors) / sizeof(g_board_storage_sectors[0]);
 
 const le_storage_sector_t g_board_nvram_sector = {
     .slot_id      = 0,
-    .medium       = (LE_PORT_NVRAM_BACKEND == 0) ? LE_MEDIUM_RAM :
-                    (LE_PORT_NVRAM_BACKEND == 1) ? LE_MEDIUM_DIRECT_NVRAM : LE_MEDIUM_INTERNAL_FLASH,
+    .medium       = (LE_NVRAM_BACKEND == LE_NVRAM_BACKEND_RAM) ? LE_MEDIUM_RAM :
+                    (LE_NVRAM_BACKEND == LE_NVRAM_BACKEND_FRAM) ? LE_MEDIUM_DIRECT_NVRAM : LE_MEDIUM_INTERNAL_FLASH,
     .phys_addr    = (uint32_t)(LE_MAX_CONFIG_SLOTS + 1) * LE_SLOT_SIZE_BYTES,
     .size_bytes   = LE_NVRAM_TOTAL_BYTES,
-    .erase_size   = (LE_PORT_NVRAM_BACKEND == 0 || LE_PORT_NVRAM_BACKEND == 1) ? 0 : LE_NVRAM_BLOCK_SIZE,
-    .page_size    = (LE_PORT_NVRAM_BACKEND == 0 || LE_PORT_NVRAM_BACKEND == 1) ? 1 : LE_NVRAM_PAGE_SIZE,
+    .erase_size   = (LE_NVRAM_BACKEND == LE_NVRAM_BACKEND_RAM || LE_NVRAM_BACKEND == LE_NVRAM_BACKEND_FRAM) ? 0 : LE_NVRAM_BLOCK_SIZE,
+    .page_size    = (LE_NVRAM_BACKEND == LE_NVRAM_BACKEND_RAM || LE_NVRAM_BACKEND == LE_NVRAM_BACKEND_FRAM) ? 1 : LE_NVRAM_PAGE_SIZE,
     .hw_sector_id = 0,
 };
 

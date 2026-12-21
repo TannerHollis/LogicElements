@@ -61,7 +61,6 @@ extern "C" {
  * Total unified RAM workspace allocated for dynamic register arenas (%B, %N, %F, %C)
  * and state blocks (timers, counters, filters, edge triggers, user nodes).
  * Adjust based on available target RAM:
- *   - Constrained (e.g. AVR ATmega328P with 2 KB RAM) : 512 bytes
  *   - Mid-range   (e.g. STM32F4 / RP2040 with 256 KB) : 4096 - 16384 bytes
  *   - High-end    (e.g. STM32F7 / RP2350 with 512 KB) : 65536 - 262144 bytes
  */
@@ -77,10 +76,12 @@ extern "C" {
 
 /**
  * Program Storage Physical Backing:
- *   LE_STORAGE_FLASH (0) : On-chip or external SPI Flash (persistent).
- *   LE_STORAGE_RAM   (1) : In-memory RAM array (simulation / rapid bringup).
+ *   LE_STORAGE_BACKEND_FLASH (0) : On-chip or external SPI Flash (persistent).
+ *   LE_STORAGE_BACKEND_RAM   (1) : In-memory RAM array (simulation / rapid bringup).
  */
-#define LE_STORAGE_BACKEND              LE_STORAGE_RAM
+#ifndef LE_STORAGE_BACKEND
+#define LE_STORAGE_BACKEND              LE_STORAGE_BACKEND_RAM
+#endif
 
 /* ========================================================================== */
 /* 3. Program Storage & Slots                                                 */
@@ -98,11 +99,13 @@ extern "C" {
 
 /**
  * NVRAM Hardware Backend:
- *   LE_NVRAM_FLASH    (0) : Flash memory using runtime log-structured wear-leveling.
- *   LE_NVRAM_EXTERNAL (1) : Direct byte-addressable external NVRAM (SPI FRAM, MRAM).
- *   LE_NVRAM_RAM      (2) : RAM mirror (simulation / rapid bring-up).
+ *   LE_NVRAM_BACKEND_FLASH (0) : Flash memory using runtime log-structured wear-leveling.
+ *   LE_NVRAM_BACKEND_FRAM  (1) : Direct byte-addressable external NVRAM (SPI FRAM, MRAM).
+ *   LE_NVRAM_BACKEND_RAM   (2) : RAM mirror (simulation / rapid bring-up).
  */
-#define LE_NVRAM_BACKEND                LE_NVRAM_RAM
+#ifndef LE_NVRAM_BACKEND
+#define LE_NVRAM_BACKEND                LE_NVRAM_BACKEND_RAM
+#endif
 
 /** Total logical NVRAM capacity in bytes. */
 #define LE_NVRAM_TOTAL_BYTES            16384UL
@@ -141,26 +144,23 @@ extern "C" {
 #define LE_ENABLE_DSP                   1   /* Fourier/DFT, harmonic filters */
 #define LE_ENABLE_SERIAL_BUS            1   /* Hardware I2C / SPI transactions */
 #define LE_ENABLE_CRYPTO                0   /* Ed25519/HMAC binary verification */
-#define LE_ENABLE_FPU                   1   /* Hardware floating-point unit */
 
 /* ========================================================================== */
 /* 7. Math & Numerical Stability                                              */
 /* ========================================================================== */
 
 /**
- * Division by Zero Policy:
- *   LE_DIV_POLICY_SATURATE (0) : Return ±FLT_MAX / INT32_MAX.
- *   LE_DIV_POLICY_ZERO     (1) : Return 0.
- *   LE_DIV_POLICY_NAN      (2) : IEEE 754 standard (generates NaN / Inf).
+ * What a division by zero gives:
+ *   LE_DIV_BY_ZERO_ZERO     (0) : 0.
+ *   LE_DIV_BY_ZERO_INFINITY (1) : Infinity, as in IEEE 754.
+ *   LE_DIV_BY_ZERO_SATURATE (2) : The largest number, +/-FLT_MAX.
  */
-#define LE_DIV_BY_ZERO_POLICY           LE_DIV_POLICY_SATURATE
+#define LE_DIV_BY_ZERO_POLICY           LE_DIV_BY_ZERO_ZERO
 
 #define LE_FLUSH_NAN_TO_ZERO            1   /* Sanitize NaN/Inf inputs to 0.0 */
-#define LE_MAX_RAW_SAMPLES              64  /* Max raw sample window for DFT */
-#define LE_MOVING_AVG_MAX_WINDOW        128 /* Max window for moving average */
-#define LE_RMS_MAX_WINDOW               128 /* Max window for True RMS */
-#define LE_MAX_MEDIAN_WINDOW            31  /* Max window for median filter */
-#define LE_MAX_LUT_POINTS               64  /* Max piecewise linear LUT points */
+
+/* Leave the sizes of windows and tables, such as LE_MOVING_AVG_MAX_WINDOW and LE_MAX_LUT_POINTS, as
+ * they are in le_config.h. The compiler writes states of exactly these sizes into the programs. */
 
 /* ========================================================================== */
 /* 8. Timing Model & Communications                                           */
@@ -174,9 +174,6 @@ extern "C" {
 
 /** Comms packet max payload size in bytes. */
 #define LE_COMMS_MAX_PAYLOAD            128
-
-/** Framing synchronization byte for UART/USB protocol. */
-#define LE_COMMS_SYNC_BYTE              0xAA
 
 /** RX chunk buffer size used when pumping incoming UART/USB bytes to comms/CLI. */
 #define LE_COMMS_CLI_RX_CHUNK_SIZE      32

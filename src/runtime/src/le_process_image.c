@@ -615,6 +615,7 @@ void le_process_image_set_min_max_hold(le_process_image_t* img, uint8_t idx, uin
     st->initialized = false;
 }
 
+#if LE_ENABLE_PROTECTION
 void le_process_image_set_freq_est(le_process_image_t* img, uint8_t idx,
                                    float nominal_freq_hz, float hysteresis,
                                    float min_freq_hz, float max_freq_hz,
@@ -643,4 +644,5 @@ void le_process_image_set_freq_est(le_process_image_t* img, uint8_t idx,
     st->valid = false;
     st->initialized = false;
 }
+#endif
 #endif

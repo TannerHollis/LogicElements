@@ -774,80 +774,13 @@ If the loaded binary does not override a property, the accessor automatically re
 
 ## Complete reference implementation (`main.c`)
 
-Here is a complete, production-ready `main.c` showing how to initialize the HAL, Storage, VM, Comms, and CLI, while executing a real-time drift-free PLC scan loop in parallel with non-blocking UART communications:
-
-```c
-#include <stdio.h>
-#include <string.h>
-#include "le_vm.h"
-#include "le_loader.h"
-#include "le_storage.h"
-#include "le_comms.h"
-#include "le_cli.h"
-#include "le_hal.h"
-#include "le_port.h"
-
-/* Forward declare your MCU HAL */
-extern const le_hal_t* get_my_mcu_hal(void);
-
-int main(void)
-{
-    /* 1. Initialize Microcontroller Hardware (Clocks, GPIO, UART, Flash) */
-    bsp_system_init();
-    const le_hal_t* hal = get_my_mcu_hal();
-    if (hal->init) hal->init();
-    le_hal_set(hal);
-    le_port_init();
-
-    /* 2. Initialize LogicElements Engine Subsystems */
-    le_vm_t vm;
-    le_vm_init(&vm);
-
-    le_storage_t storage;
-    le_storage_init(&storage);
-
-    le_comms_t comms;
-    le_comms_init(&comms, &vm, &storage);
-
-    le_cli_t cli;
-    le_cli_init(&cli, &vm, &storage);
-
-    /* 3. Automatic Bootloader: Load Active Configuration or Fallback to ROM Demo */
-    #include "test_circuit.h" // Optional embedded fallback
-    const char* boot_source = NULL;
-    le_storage_autostart_or_demo(&vm, &storage, 0, test_circuit_program, sizeof(test_circuit_program), &boot_source);
-
-    /* 4. Real-Time Deterministic PLC Scan Loop */
-    while (1)
-    {
-        uint32_t now_us = (uint32_t)hal->get_time_us();
-
-        /* Non-blocking fixed-rate scan gate (drift-free): */
-        if (le_vm_scan_due(&vm, now_us))
-        {
-            /* A. Refresh physical inputs into Process Image (%IN, %AIN) */
-            le_port_read_inputs(&vm.image);
-
-            /* B. Execute LogicElements bytecode instructions (does nothing while stopped) */
-            le_vm_step_us(&vm, now_us);
-
-            /* C. Flush Process Image outputs (%OUT, %AOUT) to physical relays/LEDs.
-             *    Do this while the VM is stopped, too: the outputs then hold their safe values. */
-            if (vm.image.regs) le_port_write_outputs(&vm.image);
-            else le_port_deenergize_outputs(); /* no program */
-        }
-
-        /* Slack time: Process incoming UART binary packets and interactive CLI */
-        le_comms_cli_pump(&comms, &cli, hal);
-    }
-}
-```
+[`ports/template/main.c`](../ports/template/main.c) is a complete main loop. It starts the HAL, the storage, the virtual machine, the packets, and the terminal, and then runs the program at its fixed rate. The [guide to ports](PORTS.md#2-5-minute-fast-track-bring-up) shows it, and says how to build it.
 
 ---
 
 ## Memory footprint and resource configuration
 
-The LogicElements runtime is modularly scalable from **~6.5 KB Flash** (minimal micro-PLC) up to **~42 KB Flash** (full protective relay with DSP, Ed25519 signing, and interactive CLI). For a comprehensive per-subsystem cost breakdown and deployment tiers, see the **[Runtime VM Size and Feature Breakdown](ARCHITECTURE.md#runtime-vm-size-and-feature-breakdown)** in the Architecture guide.
+The LogicElements runtime is modularly scalable from **~6.5 KB Flash** (minimal controller) up to **~42 KB Flash** (full protective relay with DSP, Ed25519 signing, and interactive CLI). For a comprehensive per-subsystem cost breakdown and deployment tiers, see the **[Runtime VM Size and Feature Breakdown](ARCHITECTURE.md#runtime-vm-size-and-feature-breakdown)** in the Architecture guide.
 
 Adopters can fine-tune memory limits, core topology, and feature switches to match any microcontroller by setting defines in `src/runtime/include/le_config.h` (or via compiler `-D` flags in CMake / Makefile or custom `-DLE_CONFIG_FILE="path/to/my_config.h"`):
 
@@ -871,7 +804,6 @@ Adopters can fine-tune memory limits, core topology, and feature switches to mat
 ### Typical footprint across architectures
 | Target Platform | Arch | Flash Footprint | RAM Usage | Max Instructions | Slots Supported |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **Microchip ATmega328P** | 8-bit AVR | 11.2 KB | 780 bytes | 48 instructions | 1 slot $\times$ 512B |
 | **STM32F0 / Cortex-M0+** | 32-bit ARM | 14.5 KB | 1.2 KB | 128 instructions | 2 slots $\times$ 1024B |
 | **STM32F4 / Cortex-M4F** | 32-bit ARM | 18.8 KB | 1.8 KB | 512 instructions | 3 slots $\times$ 2048B |
 | **RP2040 / Raspberry Pi Pico** | Dual M0+ | 19.4 KB | 2.1 KB | 1024 instructions| 4 slots $\times$ 4096B |

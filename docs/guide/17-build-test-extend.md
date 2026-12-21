@@ -23,14 +23,15 @@ With Visual Studio, the results are in `build/Release`. The following table list
 
 | Target | What it is |
 | --- | --- |
-| `LogicElements` | The runtime, as a static library |
+| `LogicElements` | The runtime with the simulated board, as a static library |
+| `le_runtime` | The runtime for [firmware](13-port-a-board.md#build), compiled as a part of your own target |
 | `le_compiler` | The compiler, as a shared library with a C interface |
 | `le` | The command-line tool with all its [subcommands](B-commands.md) |
 | `le_compile` | The same compiler as a small separate tool |
 | `le_sim` | A minimal simulator |
-| `test_c_runtime`, `test_compiler`, `test_host_comms`, `test_event_recorder`, `test_safe_outputs`, `test_element_assembly`, `test_storage_commit_single_cache`, `test_storage_commit_zero_ram` | The tests |
+| `test_c_runtime`, `test_compiler`, `test_host_comms`, `test_event_recorder`, `test_safe_outputs`, `test_element_assembly`, `test_storage_commit_single_cache`, `test_storage_commit_zero_ram`, `test_port_storage` | The tests |
 
-For firmware, you don't need CMake. Add the files in `src/runtime/src`, the folder `src/runtime/include`, and your [port](13-port-a-board.md) to the project of your board.
+For firmware, link `le_runtime`, as [Build the firmware](13-port-a-board.md#build) shows. Without CMake, add the files in `src/runtime/src`, the folder `src/runtime/include`, and your [port](13-port-a-board.md) to the project of your board.
 
 <a id="test"></a>
 
@@ -42,21 +43,35 @@ After the build, run all tests with the following command:
 ctest --test-dir build -C Release --output-on-failure
 ```
 
-The eight suites cover the following:
+The nine suites cover the following:
 
 | Suite | Checks | What it covers |
 | --- | ---: | --- |
-| `CRuntimeTests` | 1227 | Every instruction, loading, storage, packets, and the virtual machine |
+| `CRuntimeTests` | 1218 | Every instruction, loading, storage, packets, and the virtual machine |
 | `CompilerTests` | 126 | Compiling circuits, the optimizer, HDL blocks, and error messages |
 | `HostCommsTests` | 5 | Packets on the side of the computer |
 | `EventRecorderTests` | 2424 | Recording signals, from the circuit to the rows that the computer reads |
 | `SafeOutputsTests` | 82 | The safe values of outputs, after a stop, a failed scan, a load, and a swap |
 | `ElementAssemblyTests` | 83 | One circuit for each element, and the instruction that it has to give |
 | `StorageCommit_SINGLE_CACHE`, `StorageCommit_ZERO_RAM` | 15 each | Broken uploads on boards that keep their slots in flash only: the slot keeps its program |
+| `PortStorage` | One upload to each slot | The storage of `ports/template`. Not with the Microsoft compiler, where a port can't replace the tables of the runtime. |
 
-All of them passed on Windows when this chapter was written. [Test coverage](../TEST_COVERAGE.md) has more detail, with slightly older numbers. The tests run on a computer with a simulated board. None of them tests a port, a real clock, or real flash memory.
+All of them passed on Windows and Linux when this chapter was written. [Test coverage](../TEST_COVERAGE.md) has more detail, with slightly older numbers. The tests run on a computer with a simulated board. None of them tests a real clock, real pins, or real flash memory.
 
 > **Note:** The tests don't catch the problems in [Limits and known problems](19-limits.md). When you fix one of them, start with a test that fails.
+
+<a id="automatic"></a>
+
+### Checks on every change
+
+GitHub runs the tests on Windows and Linux for each pull request, and compiles the firmware. The steps are in `.github/workflows/build.yml`. You can run two of them on your computer if you have `arm-none-eabi-gcc`:
+
+```powershell
+python tools/firmware/check_switches.py
+python tools/firmware/check_profiles.py
+```
+
+The first one compiles the runtime with its features switched off, one at a time and in groups. The second one compares the `le_board_config.h` of each port with its board profile. The other steps build the template, the firmware for the Pico, and the STM32 port.
 
 <a id="python"></a>
 

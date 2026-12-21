@@ -34,15 +34,15 @@ The following table counts all lines, with comments and blank lines. Documents a
 
 | Folder | What it is | Files | Lines |
 | --- | --- | ---: | ---: |
-| `src/runtime` | The runtime, in C | 43 | 15,903 |
-| `src/compiler` | The compiler, in C++ | 26 | 13,709 |
-| `src/cli` | The command-line tool | 15 | 2,464 |
-| `src/hal`, `tools/sim` | The simulated board, and a small simulator | 2 | 567 |
-| `tools/compiler`, `tools/regen` | The Python interface, and helpers | 4 | 1,054 |
-| `ports` | Ports, and board profiles | 16 | 2,317 |
+| `src/runtime` | The runtime, in C | 43 | 16,104 |
+| `src/compiler` | The compiler, in C++ | 26 | 13,899 |
+| `src/cli` | The command-line tool | 15 | 2,466 |
+| `src/hal`, `tools/sim` | The simulated board, and a small simulator | 2 | 560 |
+| `tools/compiler`, `tools/regen`, `tools/firmware` | The Python interface, and helpers | 6 | 1,153 |
+| `ports` | Ports, and board profiles | 18 | 1,948 |
 | `examples` | An example with custom nodes | 5 | 494 |
-| `tests` | Tests and their circuits | 90 | 13,675 |
-| **All** | | **201** | **50,183** |
+| `tests` | Tests and their circuits | 93 | 14,607 |
+| **All** | | **208** | **51,231** |
 
 <a id="runtime"></a>
 
@@ -52,26 +52,26 @@ The following headers are in `src/runtime/include`.
 
 | File | Lines | What it holds |
 | --- | ---: | --- |
-| `le_addr.h` | 104 | Regions and addresses of signals |
+| `le_addr.h` | 96 | Regions and addresses of signals |
 | `le_binary.h` | 298 | Layout of the program file: headers, chunks, aliases |
 | `le_blocks.def` | 43 | The list of all kinds of state, such as timers and filters |
 | `le_board_prop.h` | 139 | Reads board properties from a program |
 | `le_cli.h` | 84 | Interface of the terminal |
 | `le_comms.h` | 229 | Codes and interface of the packet protocol |
 | `le_complex.h` | 162 | Complex numbers |
-| `le_config.h` | 420 | All settings with their defaults |
+| `le_config.h` | 415 | All settings with their defaults |
 | `le_crypto.h` | 84 | Ed25519 signatures |
 | `le_custom_node.h` | 248 | How firmware describes custom nodes |
 | `le_elements.h` | 416 | The state structures of all elements |
 | `le_endian.h` | 100 | Numbers with the low byte first, on any processor |
 | `le_event_rec.h` | 275 | Interface of the event recorder |
 | `le_hal.h` | 125 | The table of functions that a port fills in |
-| `le_loader.h` | 262 | Interface of the loader |
+| `le_loader.h` | 248 | Interface of the loader |
 | `le_math.h` | 277 | Fast sine and other mathematical helpers |
 | `le_nvram.h` | 345 | Interface for retained values |
 | `le_opcode_defs.h` | 451 | Numbers of instructions and block functions |
 | `le_opcodes.h` | 65 | Interface of the instructions |
-| `le_process_image.h` | 680 | Access to signals |
+| `le_process_image.h` | 671 | Access to signals |
 | `le_ringbuf.h` | 169 | A ring buffer for received bytes |
 | `le_rt.h` | 115 | The workspace, and the time between two scans |
 | `le_ser.h` | 152 | Numbers to bytes and back |
@@ -83,22 +83,22 @@ The following files are in `src/runtime/src`.
 
 | File | Lines | What it holds |
 | --- | ---: | --- |
-| `le_cli.c` | 714 | Commands of the terminal |
+| `le_cli.c` | 718 | Commands of the terminal |
 | `le_comms.c` | 542 | Receives packets, and answers them |
-| `le_config.c` | 587 | Limits of the board as JSON, and the custom nodes of the simulator |
-| `le_crypto.c` | 595 | Checks and makes signatures |
+| `le_config.c` | 606 | Limits of the board as JSON, and the custom nodes of the simulator |
+| `le_crypto.c` | 630 | Checks and makes signatures |
 | `le_eval_block.h` | 192 | Runs block calls, such as multiplexers |
 | `le_eval_dsp.h` | 406 | Runs filters |
 | `le_eval_relay.h` | 775 | Runs phasors, relays, and bus transfers |
-| `le_event_rec.c` | 459 | Records signals around a trigger |
-| `le_loader.c` | 1,370 | Checks a program, and loads it |
+| `le_event_rec.c` | 457 | Records signals around a trigger |
+| `le_loader.c` | 1,284 | Checks a program, and loads it |
 | `le_nvram.c` | 928 | Retained values, with a journal for flash |
 | `le_opcodes.c` | 1,400 | Runs the instructions of one scan |
-| `le_process_image.c` | 646 | Cuts the workspace into regions |
+| `le_process_image.c` | 648 | Cuts the workspace into regions |
 | `le_ringbuf.c` | 157 | The ring buffer |
-| `le_rt.c` | 114 | The shared workspace for states |
+| `le_rt.c` | 110 | The shared workspace for states |
 | `le_ser.c` | 161 | Numbers to bytes and back |
-| `le_storage.c` | 430 | Slots, uploads, selecting, and swapping |
+| `le_storage.c` | 506 | Slots, uploads, selecting, and swapping |
 | `le_vm.c` | 608 | Scans, rates, aliases, and pulses |
 
 <a id="compiler"></a>
@@ -153,12 +153,14 @@ The following files are in `src/compiler/include`. The folder `src/compiler/tool
 | Folder | What it holds |
 | --- | --- |
 | `src/hal` | `le_hal_sim.c`, the simulated board. The tests and `le sim` use it. |
-| `ports/stm32`, `ports/avr`, `ports/rp2040` | A port and a profile for each family |
-| `ports/template` | A port to start from |
+| `ports/stm32`, `ports/rp2040` | A port and a profile for each family |
+| `ports/template` | A port to start from, with the main loop |
+| `tools/firmware` | Checks of the feature switches and the board profiles |
+| `.github/workflows` | What GitHub does on each change: the tests, the firmware, and the website |
 | `tools/compiler` | The Python interface to the compiler, the disassembler, and board profiles |
 | `tools/sim` | The program `le_sim` |
 | `examples/custom_nodes` | A board with its own nodes, and a circuit that uses them |
-| `tests` | [The four suites](17-build-test-extend.md#test) |
+| `tests` | [The suites](17-build-test-extend.md#test) |
 | `tests/element_fixtures` | One circuit for each element |
 | `docs` | Documents for single topics |
 | `docs/guide` | This guide |

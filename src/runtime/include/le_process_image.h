@@ -362,14 +362,6 @@ uint8_t* le_process_image_kind_state(const le_process_image_t* img, uint8_t kind
  * @brief Fast inline float getter for hot execution paths.
  * Directly resolves standard %F registers and constants; falls back to full resolver otherwise.
  */
-#if defined(__AVR__)
-#define le_pi_get_float_fast(img, addr)       le_process_image_get_float((img), (addr))
-#define le_pi_set_float_fast(img, addr, val)  le_process_image_set_float((img), (addr), (val))
-#define le_pi_get_int_fast(img, addr)         le_process_image_get_int((img), (addr))
-#define le_pi_set_int_fast(img, addr, val)    le_process_image_set_int((img), (addr), (val))
-#define le_pi_get_bool_fast(img, addr)        le_process_image_get_bool((img), (addr))
-#define le_pi_set_bool_fast(img, addr, val)   le_process_image_set_bool((img), (addr), (val))
-#else
 LE_ALWAYS_INLINE float le_pi_get_float_fast(const le_process_image_t* img, uint16_t addr)
 {
     if ((addr & 0xE000) == LE_REGION_FLOAT) {
@@ -641,7 +633,6 @@ LE_ALWAYS_INLINE void le_pi_set_bool_fast(le_process_image_t* img, uint16_t addr
         }
     }
 }
-#endif
 
 #if LE_ENABLE_COMPLEX
 /**

@@ -78,10 +78,13 @@ LogicElements strictly separates platform-independent virtual machine logic from
 ```
 
 ### Files to Add to Your Microcontroller Project
-1. Add all core runtime files from `src/runtime/include/` and `src/runtime/src/` to your build system (CMake, Make, Keil, IAR, STM32CubeIDE, MCUXpresso, VS Code, ESP-IDF, etc.).
+1. Add the runtime to your build system:
+   - With CMake, add `add_subdirectory(LogicElements)` and `target_link_libraries(my_firmware PRIVATE le_runtime)`. The files are compiled with the options of your target, and find its `le_board_config.h`. In a cross build, the compiler `le`, the simulator, and the tests are left out.
+   - Without CMake (Make, Keil, IAR, STM32CubeIDE, MCUXpresso, etc.), add all files in `src/runtime/src/` and the include folder `src/runtime/include/`.
 2. Copy the reference files from `ports/template/` into your project:
    - `include/le_board_config.h` & `src/le_board_config.c`: Board hardware geometry, flash sectors, and capacity limits.
    - `include/le_port.h` & `src/le_port.c`: HAL callback drivers and scan lifecycle synchronization.
+   - `src/main.c`: The main loop.
 
 ### Understanding `le_port.h` vs. `le_port.c` (Public Scan Loop vs. Private HAL Callbacks)
 A common question when porting LogicElements is:
@@ -96,67 +99,65 @@ A common question when porting LogicElements is:
 
 ## 2. 5-Minute Fast-Track Bring-Up
 
-To get running immediately before writing flash or peripheral drivers, use the **In-Memory RAM Mirror** defaults.
+The folder [`ports/template`](../ports/template) compiles as it is, with programs in RAM and no pins connected. Copy it, and put your hardware in where it says `TODO`. The following commands build it with the `arm-none-eabi-gcc` compiler:
+
+```bash
+le compile my_circuit.json -c ports/template/program.h
+cmake -S ports/template -B build/my_board -G Ninja
+cmake --build build/my_board
+```
+
+For a Raspberry Pi Pico, use `ports/rp2040` instead of `ports/template`, and set `PICO_SDK_PATH`. The result is `build/pico/logic_elements.uf2` if you build in `build/pico`.
 
 ### Minimal `main.c`
+
+This is the main loop of [`ports/template/main.c`](../ports/template/main.c). The Pico uses the same file. The first command writes `program.h`, which holds the array `le_default_program`.
+
 ```c
-#include "le_vm.h"
-#include "le_loader.h"
-#include "le_storage.h"
-#include "le_comms.h"
 #include "le_cli.h"
-#include "le_port.h"
+#include "le_comms.h"
 #include "le_hal.h"
+#include "le_port.h"
+#include "le_storage.h"
+#include "le_vm.h"
+#include "program.h"
+
+/* These take several kilobytes, which is more than the stack of many boards */
+static le_vm_t s_vm;
+static le_storage_t s_storage;
+static le_comms_t s_comms;
+static le_cli_t s_cli;
 
 int main(void)
 {
-    /* 1. Microcontroller Hardware Init */
-    bsp_system_init();
+    /* TODO: start the clocks here, if the startup code of your board doesn't */
 
-    /* 2. Register Board HAL Table */
     const le_hal_t* hal = get_my_mcu_hal();
+    le_hal_set(hal); /* first, because the port may use the runtime when it starts */
     if (hal->init) hal->init();
-    le_hal_set(hal);
+    le_port_deenergize_outputs();
 
-    /* 3. Initialize Scan Helpers & NVRAM */
-    le_port_init();
+    le_vm_init(&s_vm);
+    le_storage_init(&s_storage, hal);
+    le_comms_init(&s_comms, &s_vm, &s_storage);
+    le_cli_init(&s_cli, &s_vm, &s_storage);
 
-    /* 4. LogicElements Virtual Machine & Storage */
-    le_vm_t vm;
-    le_vm_init(&vm);
-    le_storage_t storage;
-    le_storage_init(&storage);
+    /* Runs the program in slot 0, or the built-in one */
+    le_storage_autostart_or_demo(&s_vm, &s_storage, 0, le_default_program, sizeof(le_default_program), NULL);
 
-    /* 5. Communications & Interactive CLI */
-    le_comms_t comms;
-    le_comms_init(&comms, &vm, &storage);
-    le_cli_t cli;
-    le_cli_init(&cli, &vm, &storage);
-
-    /* 6. Dual-Boot Autostart: Boot from Slot 0 or fallback to embedded demo */
-    #include "test_circuit.h" // Produced by: le compile circuit.json --header -o test_circuit.h
-    const char* boot_source = NULL;
-    le_storage_autostart_or_demo(&vm, &storage, 0, test_circuit_program, sizeof(test_circuit_program), &boot_source);
-
-    /* 7. Deterministic PLC Execution Loop */
-    while (1)
-    {
+    while (1) {
         uint32_t now_us = (uint32_t)hal->get_time_us();
 
-        /* Non-blocking fixed-rate scan gate (drift-free): */
-        if (le_vm_scan_due(&vm, now_us)) {
-            /* a. Fresh sample of physical pins into Process Image inputs (%IN, %AIN) */
-            le_port_read_inputs(&vm.image);
+        if (le_vm_scan_due(&s_vm, now_us)) {
+            if (s_vm.image.regs) le_port_read_inputs(&s_vm.image);
+            le_vm_step_us(&s_vm, now_us); /* does nothing while the program is stopped */
 
-            /* b. Step virtual machine logic at exact boundary */
-            le_vm_step_us(&vm, now_us);
-
-            /* c. Immediate output actuation (%OUT, %AOUT) */
-            le_port_write_outputs(&vm.image);
+            /* After a stop or a failed scan, the outputs have their safe values, so write them then, too */
+            if (s_vm.image.regs) le_port_write_outputs(&s_vm.image);
+            else le_port_deenergize_outputs(); /* no program */
         }
 
-        /* d. Background work runs during slack time (Binary protocol & Interactive CLI) */
-        le_comms_cli_pump(&comms, &cli, hal);
+        le_comms_cli_pump(&s_comms, &s_cli, hal);
     }
 }
 ```
@@ -188,14 +189,14 @@ The master configuration is organized into 8 distinct architectural domains:
   - `LE_STORAGE_PARTITION_ZERO_RAM` (0): 0 bytes RAM. Slots read directly from Flash XIP.
   - `LE_STORAGE_PARTITION_SINGLE_CACHE` (1): 1 slot buffer in RAM (phantom upload buffer).
   - `LE_STORAGE_PARTITION_FULL_RAM` (2): All slots mirrored in RAM (simulation / desktop).
-- **`LE_STORAGE_BACKEND`**: `LE_STORAGE_FLASH` (0, on-chip/SPI flash), `LE_STORAGE_RAM` (1, RAM mirror).
+- **`LE_STORAGE_BACKEND`**: `LE_STORAGE_BACKEND_FLASH` (0, on-chip/SPI flash), `LE_STORAGE_BACKEND_RAM` (1, RAM mirror).
 
 #### 3. Program Storage & Slots
 - **`LE_MAX_CONFIG_SLOTS`**: Number of user-visible program bytecode slots (default `3`).
 - **`LE_SLOT_SIZE_BYTES`**: Maximum compiled `.lebin` binary program size per slot (default `2048`).
 
 #### 4. Operational NVRAM & Flash Wear-Leveling
-- **`LE_NVRAM_BACKEND`**: `LE_NVRAM_FLASH` (0, wear-leveling journal), `LE_NVRAM_EXTERNAL` (1, direct SPI FRAM/MRAM), `LE_NVRAM_RAM` (2, RAM mirror).
+- **`LE_NVRAM_BACKEND`**: `LE_NVRAM_BACKEND_FLASH` (0, wear-leveling journal), `LE_NVRAM_BACKEND_FRAM` (1, direct SPI FRAM/MRAM), `LE_NVRAM_BACKEND_RAM` (2, RAM mirror).
 - **`LE_NVRAM_TOTAL_BYTES`**: Total physical NVRAM capacity (default `16384` bytes).
 - **`LE_NVRAM_BLOCK_SIZE`**: Flash erase sector size (default `4096` bytes).
 - **`LE_NVRAM_PAGE_SIZE`**: Flash/EEPROM programming page size (default `256` bytes).
@@ -223,10 +224,10 @@ Disable subsystems not needed on constrained MCUs to strip unused opcodes and sa
 *Dependency cascades are automatic*: If `LE_ENABLE_PROTECTION` is `1`, `LE_ENABLE_COMPLEX` and `LE_ENABLE_ANALOG` are automatically enabled.
 
 #### 7. Math & Numerical Stability
-- **`LE_DIV_BY_ZERO_POLICY`**: `LE_DIV_POLICY_SATURATE` (0, default), `LE_DIV_POLICY_ZERO` (1), `LE_DIV_POLICY_NAN` (2).
+- **`LE_DIV_BY_ZERO_POLICY`**: `LE_DIV_BY_ZERO_ZERO` (0, default), `LE_DIV_BY_ZERO_INFINITY` (1), `LE_DIV_BY_ZERO_SATURATE` (2).
 - **`LE_FLUSH_NAN_TO_ZERO`**: Sanitize NaN/Inf inputs to 0.0 (default `1`).
 - **`LE_MAX_RAW_SAMPLES`**: Raw sample buffer for high-rate acquisition / DFT (default `64`).
-- **`LE_MOVING_AVG_MAX_WINDOW`**, **`LE_RMS_MAX_WINDOW`**, **`LE_MAX_MEDIAN_WINDOW`**, **`LE_MAX_LUT_POINTS`**.
+- **`LE_MOVING_AVG_MAX_WINDOW`**, **`LE_RMS_MAX_WINDOW`**, **`LE_MAX_MEDIAN_WINDOW`**, **`LE_MAX_LUT_POINTS`**: leave these as they are. The compiler `le` writes states of exactly these sizes into the programs.
 
 #### 8. Timing Model & Communications
 - **`LE_NS_PER_ABSTRACT_CYCLE`**: Port-calibrated worst-case execution time (nanoseconds) per abstract cycle (default `600`).
@@ -420,13 +421,22 @@ const le_storage_sector_t g_board_storage_sectors[] = {
         .hw_sector_id = 6,
     },
     {
-        .slot_id      = LE_SLOT_PHANTOM,
+        .slot_id      = 2,
         .medium       = LE_MEDIUM_INTERNAL_FLASH,
         .phys_addr    = 0x08068000UL,
         .size_bytes   = LE_SLOT_SIZE_BYTES,
         .erase_size   = 4096,
         .page_size    = 256,
         .hw_sector_id = 7,
+    },
+    {
+        .slot_id      = LE_SLOT_PHANTOM,
+        .medium       = LE_MEDIUM_INTERNAL_FLASH,
+        .phys_addr    = 0x0806C000UL,
+        .size_bytes   = LE_SLOT_SIZE_BYTES,
+        .erase_size   = 4096,
+        .page_size    = 256,
+        .hw_sector_id = 8,
     }
 };
 

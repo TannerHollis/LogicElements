@@ -2283,40 +2283,6 @@ void test_loader_state_desc_edges(void)
     }
 }
 
-void test_loader_micro(void)
-{
-    printf("Running test_loader_micro (AVR / 8-bit ultra-compact loader)...\n");
-    le_vm_t vm;
-    le_vm_init(&vm);
-
-    /* Negative tests */
-    TEST_ASSERT(le_loader_load_micro(NULL, le_default_program, sizeof(le_default_program)) == LE_ERR_NULL_PTR,
-                "Micro loader rejects NULL vm");
-    TEST_ASSERT(le_loader_load_micro(&vm, NULL, sizeof(le_default_program)) == LE_ERR_NULL_PTR,
-                "Micro loader rejects NULL buffer");
-    TEST_ASSERT(le_loader_load_micro(&vm, le_default_program, 10) == LE_ERR_NULL_PTR,
-                "Micro loader rejects undersized buffer");
-
-    /* Corrupt magic negative test */
-    uint8_t bad_buf[sizeof(le_default_program)];
-    memcpy(bad_buf, le_default_program, sizeof(bad_buf));
-    bad_buf[0] ^= 0xFF;
-    TEST_ASSERT(le_loader_load_micro(&vm, bad_buf, sizeof(bad_buf)) == LE_ERR_INVALID_MAGIC,
-                "Micro loader rejects invalid magic");
-
-    /* Positive load of valid LEB2 container */
-    le_status_t status = le_loader_load_micro(&vm, le_default_program, sizeof(le_default_program));
-    TEST_ASSERT(status == LE_OK, "le_loader_load_micro succeeds on valid container");
-    TEST_ASSERT(vm.instruction_count == 4, "Micro loader loaded 4 instructions");
-    TEST_ASSERT(vm.running, "Micro loader autostarted VM");
-
-    /* Execute a step to verify full runtime execution */
-    le_process_image_set_bool(&vm.image, LE_ADDR_MAKE_DIN(0), true);
-    le_status_t step_st = le_vm_step(&vm, 100);
-    TEST_ASSERT(step_st == LE_OK, "Micro loaded VM executed step cleanly");
-    TEST_ASSERT(le_process_image_get_bool(&vm.image, LE_ADDR_MAKE_DOUT(0)), "Micro loaded VM produced DOUT0=true");
-}
-
 void test_pulse_duration_expiry(void)
 {
     printf("Running test_pulse_duration_expiry (arm, anchor, clear, refill, exhaust)...\n");
@@ -4262,7 +4228,6 @@ int main(void)
     test_crc32_known_answers();
     test_loader_negative_paths();
     test_loader_state_desc_edges();
-    test_loader_micro();
     test_pulse_duration_expiry();
     test_comms_pulse_command();
     test_comms_negative_paths();

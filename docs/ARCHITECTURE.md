@@ -44,7 +44,7 @@ LogicElements is a two-sided system.
 **Microcontroller side**
 - A **zero-heap ANSI C runtime** (`src/runtime`) that loads the `.lebin` and
   sweeps a scan loop over the process image, driving hardware through a HAL.
-  Scalable from **~6.5 KB Flash** (minimal micro-PLC) to **~42 KB Flash** (full substation
+  Scalable from **~6.5 KB Flash** (minimal controller) to **~42 KB Flash** (full substation
   protection relay with Ed25519 signing and DSP; see [Runtime VM Size and Feature Breakdown](#runtime-vm-size-and-feature-breakdown)).
 - Stateful elements (timers, counters, PID, DSP filters, protection) get their
   state **baked into a preconfigured state image** that the loader copies
@@ -117,7 +117,7 @@ consumers read/write registers and workspace-backed state.
 
 ## Runtime VM size and feature breakdown
 
-The LogicElements ANSI C99 runtime is designed for granular, modular scalability. Every subsystem can be independently enabled or stripped at compile time using preprocessor defines in `src/runtime/include/le_config.h` (or through `-D` flags in CMake / Makefiles). This allows the runtime to fit comfortably on deeply constrained 8-bit microcontrollers (such as the ATmega328P with 32 KB Flash and 2 KB RAM) while scaling seamlessly up to 32-bit Cortex-M4F/M7 protective relays.
+The LogicElements ANSI C99 runtime is designed for granular, modular scalability. Every subsystem can be independently enabled or stripped at compile time using preprocessor defines in `src/runtime/include/le_config.h` (or through `-D` flags in CMake / Makefiles). This scales the runtime from small 32-bit microcontrollers, such as a Cortex-M0+, up to Cortex-M4F/M7 protective relays.
 
 ### Subsystem feature sizing and modular cost
 
@@ -153,7 +153,7 @@ To simplify microcontroller selection and board porting, LogicElements organizes
 
 | Tier | Target Platforms | Flash Size | RAM Usage | Included Features | Typical Application |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **Tier 1: Minimal Micro-PLC** | ATmega328P (8-bit AVR), Cortex-M0+ (STM32C0, SAMD10) | **~6.5 – 8.5 KB** | **~350 – 500 B** + workspace | Core VM, Digital I/O, Timers, Counters, Basic Math, XIP Flash Loader. | Small smart relays, discrete interlocks, lighting/pump controllers, ultra-low-cost MCUs. |
+| **Tier 1: Minimal Controller** | Cortex-M0+ (STM32C0, SAMD10) | **~6.5 – 8.5 KB** | **~350 – 500 B** + workspace | Core VM, Digital I/O, Timers, Counters, Basic Math, XIP Flash Loader. | Small smart relays, discrete interlocks, lighting/pump controllers, ultra-low-cost MCUs. |
 | **Tier 2: Standard Industrial Controller** | STM32F0/F1/G0, RP2040, SAMD21, ESP32, NXP LPC | **~18 – 24 KB** | **~1.2 – 1.8 KB** + workspace | Tier 1 + Analog I/O, PID, DSP Filters, Word Opcodes, Multi-Slot Storage, NVRAM Wear Leveling, Serial Comms Protocol, Aliases. | Industrial automation PLCs, PID motor controllers, process instrumentation, HVAC automation. |
 | **Tier 3: Advanced Protection & Automation Relay** | STM32F4/F7/H7, Cortex-M4F/M7, TI C2000, NXP i.MX RT | **~38 – 44 KB** | **~2.5 – 3.8 KB** + workspace | Tier 2 + Protection Relays (51, 87, 21, 81), Complex Phasors, Transcendental Math, Ed25519 Crypto Signing, Oscillography, ASCII CLI, Multi-Rate Domains. | Substation protection relays, feeder management, utility recloser controls, microgrid power automation. |
 
@@ -276,9 +276,7 @@ for state and vice versa); still *zero heap* at runtime.
 `le_loader_validate()` checks the container header `LEB2` magic (`0x4C454232`), container version 13,
 resource bounds, individual chunk boundaries and payload IEEE 802.3 **CRC32** checksums.
 `le_loader_load()` zero-copy-binds instructions, block descriptors, state
-slices, and config, then autostarts if flagged. For deeply resource-constrained 8-bit targets (AVR),
-`le_loader_load_micro()` provides a minimal ~35-line loader profile scanning only `HEAD` and `INST`
-without dynamic memory or crypto overhead.
+slices, and config, then autostarts if flagged.
 
 `le_storage` manages **multi-slot** flash/EEPROM partitions and slot
 activation with a hidden **phantom slot** for CRC32-verified uploads,
@@ -359,7 +357,7 @@ See [PORTS.md](PORTS.md) and [PLATFORM_GUIDE.md](PLATFORM_GUIDE.md) for porting.
 
 ## Testing
 
-The repository ships five automated test suites (see root `CMakeLists.txt`):
+The repository ships the following automated test suites (see root `CMakeLists.txt`):
 
 | Suite | Coverage |
 | :--- | :--- |
@@ -368,4 +366,6 @@ The repository ships five automated test suites (see root `CMakeLists.txt`):
 | `test_element_assembly` | One fixture per element -> compile + parse disassembly for the exact opcode (see [ELEMENT_FIXTURES.md](ELEMENT_FIXTURES.md)). |
 | `test_host_comms` | Host-side packet framing, command dispatch, capabilities parsing, and UART transport layer. |
 | `test_safe_outputs` | Safe values of outputs, from the circuit file to the process image of a stopped program. |
+| `test_storage_commit` | Broken uploads on boards that keep their slots in flash only. |
+| `test_port_storage` | An upload to every slot through the port in `ports/template`. |
 | `test_event_recorder` | The event recorder from the circuit file to the downloaded rows: kept signals, triggers, memory limits, and the serial protocol. |

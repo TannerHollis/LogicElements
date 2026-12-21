@@ -38,3 +38,6 @@ Testing/
 
 # Made by docs/guide/build.py, next to the PDF
 docs/guide/LogicElements-Guide.html
+
+# The built-in program of a port, made by the compiler
+ports/*/program.h

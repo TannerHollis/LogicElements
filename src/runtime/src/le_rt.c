@@ -5,17 +5,6 @@
 #include "le_rt.h"
 #include <string.h>
 
-#if defined(__AVR__)
-#include <avr/pgmspace.h>
-#define LE_PROGMEM PROGMEM
-#define LE_PGM_READ_WORD(addr) pgm_read_word(addr)
-typedef int16_t le_rt_base_t;
-#else
-#define LE_PROGMEM
-#define LE_PGM_READ_WORD(addr) (*(const uint16_t*)(addr))
-typedef int32_t le_rt_base_t;
-#endif
-
 /* The state workspace is a SLICE of the board's unified RAM workspace
  * (le_rt_bind). The loader carves it out after the register arena and memcpy's
  * the preconfigured state image into it. Storage and bounds are caller-supplied;
@@ -24,7 +13,7 @@ static uint8_t* s_ws = NULL;
 static uint32_t s_ws_len = 0;
 
 /* Byte offset of each kind group within the workspace (-1 = kind absent). */
-static le_rt_base_t s_kind_base[LE_BLK_LAST];
+static int32_t s_kind_base[LE_BLK_LAST];
 
 /* Fixed scan period in seconds used by time-dependent opcodes when no scan
  * rate is configured (set by the scheduler alongside le_vm_set_scan_period_us). */
@@ -56,9 +45,16 @@ void le_rt_reset(void)
 uint8_t* le_rt_workspace(void) { return s_ws; }
 uint32_t le_rt_workspace_bytes(void) { return s_ws_len; }
 
-static const uint16_t s_kind_sizes[LE_BLK_LAST] LE_PROGMEM = {
+/* The size of a state, or 0 if its feature is off. The type then doesn't exist, so the preprocessor
+ * has to choose. The switches in le_config.h must be 0 or 1 for this. */
+#define LE_STATE_SIZE_0(type)            0
+#define LE_STATE_SIZE_1(type)            (uint16_t)sizeof(type)
+#define LE_STATE_SIZE_JOIN(gate, type)   LE_STATE_SIZE_##gate(type)
+#define LE_STATE_SIZE(gate, type)        LE_STATE_SIZE_JOIN(gate, type)
+
+static const uint16_t s_kind_sizes[LE_BLK_LAST] = {
     0, /* LE_BLK_NONE */
-#define LE_BLOCK_DEF(id, val, name, type, gate) (gate) ? (uint16_t)sizeof(type) : 0,
+#define LE_BLOCK_DEF(id, val, name, type, gate) LE_STATE_SIZE(gate, type),
 #include "le_blocks.def"
 #undef LE_BLOCK_DEF
 };
@@ -72,7 +68,7 @@ static const char* const s_kind_names[LE_BLK_LAST] = {
 
 uint16_t le_rt_kind_size(uint8_t kind)
 {
-    return (kind < LE_BLK_LAST) ? LE_PGM_READ_WORD(&s_kind_sizes[kind]) : 0;
+    return (kind < LE_BLK_LAST) ? s_kind_sizes[kind] : 0;
 }
 
 const char* le_rt_kind_name(uint8_t kind)

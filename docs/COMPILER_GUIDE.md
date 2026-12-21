@@ -907,7 +907,7 @@ When a circuit specifies non-zero initial values for registers (`BOOLREGISTER`, 
 
 - **Chunk Tag**: `'RIMG'` (`0x474D4952`).
 - **Layout**: Binary memory dump spanning the process image registers (`%B`, `%N`, `%F`, `%C`) and constants, structured according to `le_process_image_regs_len(&header)`.
-- **Zero Runtime Overhead**: On boot (`le_loader_load` or `le_loader_load_micro`), the VM runtime pre-populates the process image memory directly from this chunk before execution scan 0. This eliminates the need for per-scan `LOAD_F` / `LOAD_I` instructions and allows stateful accumulation to persist seamlessly.
+- **Zero Runtime Overhead**: On boot (`le_loader_load`), the VM runtime pre-populates the process image memory directly from this chunk before execution scan 0. This eliminates the need for per-scan `LOAD_F` / `LOAD_I` instructions and allows stateful accumulation to persist seamlessly.
 
 ### Structured HDL blocks (`HDL_BLOCK` synthesis pass)
 

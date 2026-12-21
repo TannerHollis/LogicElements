@@ -40,9 +40,8 @@ The following problems come from reading the code, and weren't tried:
 
 - `le monitor` shows outputs in the wrong place if the program was compiled without the profile of the board.
 - Nothing in the repository sets a key for [signatures](09-program-file.md#sign), so boards run any program.
-- The AVR port has no driver for the I2C bus. Its profile says so, and the compiler refuses the element `I2C` for it. With the Arduino libraries, it has none for SPI either, and the element reports a failure.
-- The STM32 port keeps programs in memory only, and reading the ADC and the serial port isn't written yet.
-- The settings in `ports/template` use names that the runtime doesn't define.
+- The ports for the Pico and the STM32 keep programs in memory only, and don't receive anything from the serial port yet. The STM32 port doesn't read its ADC either.
+- A [swap](14-storage-and-swaps.md) needs more than 4.5 KB of stack, and saving retained values more than 2 KB. The firmware for the Pico has 4 KB, so a swap would overwrite other memory there.
 - If the power goes off while a board writes an upload to a slot, the slot is left empty or damaged. A second copy of each slot would prevent this, at the cost of flash. See [Slots](14-storage-and-swaps.md).
 
 <a id="design"></a>

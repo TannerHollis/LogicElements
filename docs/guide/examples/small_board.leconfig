@@ -1,0 +1,17 @@
+{
+  "device": { "name": "Small board", "firmware_version": "1.0", "protocol_version": 1 },
+  "limits": {
+    "workspace_bytes": 512,
+    "config_slots": 1,
+    "slot_size_bytes": 512,
+    "ns_per_abstract_cycle": 2000
+  },
+  "features": { "protection": false, "complex": false, "analog": true, "dsp": true, "serial_bus": false },
+  "pin_map": {
+    "digital": {
+      "inputs": { "%IN0": {}, "%IN1": {}, "%IN2": {}, "%IN3": {} },
+      "outputs": { "%OUT0": {}, "%OUT1": {} }
+    },
+    "analog": { "inputs": { "%AIN0": {} }, "outputs": {} }
+  }
+}
