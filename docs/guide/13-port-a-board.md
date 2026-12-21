@@ -116,7 +116,7 @@ The firmware has its limits from `le_board_config.h`, and the compiler from the 
 | Size of a slot | `LE_SLOT_SIZE_BYTES` | `slot_size_bytes` | 2048 |
 | Speed | `LE_NS_PER_ABSTRACT_CYCLE` | `ns_per_abstract_cycle` | 600 |
 | Protection elements | `LE_ENABLE_PROTECTION` | `features.protection` | On |
-| [Records of signals](15-communicate.md#records) | `LE_ENABLE_EVENT_REC` | `features.event_recorder` | On |
+| [Records](15-communicate.md#records) and [changes](15-communicate.md#changes) of signals | `LE_ENABLE_EVENT_REC` | `features.event_recorder` | On |
 
 To avoid writing the profile by hand, read it from the running board:
 

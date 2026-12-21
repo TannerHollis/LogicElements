@@ -284,7 +284,7 @@ allowing several independent programs to be stored and switched live.
 
 `le_nvram` provides persistent storage for:
 1. **Retentive process-image registers** (`%B`, `%N`, `%F`, `%C`), dynamically partitioned and isolated per configuration slot so program setpoints never collide.
-2. **Sequence of Events (SER)** transition logs with microsecond timestamps.
+2. **Sequence of Events (SER)** transition logs with microsecond timestamps, for firmware that sets the log up itself. The list that a circuit configures stays in the RAM workspace.
 3. **Event Recorder (Oscillography)** waveform fault captures, for firmware that sets the recorder up itself. Records that a circuit configures stay in the RAM workspace.
 
 The loaded `.lebin` circuit designates required retentive registers, SER depth, and oscillography records. The runtime validates that these fit within `LE_NVRAM_TOTAL_BYTES` and dynamically writes offsets into the NVRAM manifest at boot. Supports direct byte-addressable NVRAM (FRAM, EEPROM, battery SRAM) or plain Flash via a built-in log-structured wear-leveling journal.
@@ -369,3 +369,4 @@ The repository ships the following automated test suites (see root `CMakeLists.t
 | `test_storage_commit` | Broken uploads on boards that keep their slots in flash only. |
 | `test_port_storage` | An upload to every slot through the port in `ports/template`. |
 | `test_event_recorder` | The event recorder from the circuit file to the downloaded rows: kept signals, triggers, memory limits, and the serial protocol. |
+| `test_ser` | The sequence of events from the circuit file to the changes that a host reads, also while scans run on another thread. |

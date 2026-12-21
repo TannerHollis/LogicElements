@@ -1155,6 +1155,7 @@ bool CompilerCore::validate_board_limits(
     size_t total_bin_size,
     bool uses_event_recorder,
     uint32_t record_bytes,
+    uint32_t ser_bytes,
     std::vector<std::string>& out_errors)
 {
     bool board_valid = true;
@@ -1292,13 +1293,14 @@ bool CompilerCore::validate_board_limits(
             total_state_bytes += (int)sz * sit->second;
         }
 
-        uint32_t total_ram_needed = arena_bytes + static_cast<uint32_t>(total_state_bytes) + record_bytes;
+        uint32_t total_ram_needed = arena_bytes + static_cast<uint32_t>(total_state_bytes) + record_bytes + ser_bytes;
         if (total_ram_needed > static_cast<uint32_t>(workspace_bytes)) {
             board_valid = false;
             out_errors.push_back("Board Validation Error: Circuit requires " + std::to_string(total_ram_needed) +
                 " bytes of RAM (" + std::to_string(arena_bytes) + " bytes packed registers + " +
                 std::to_string(total_state_bytes) + " bytes element state" +
-                (record_bytes > 0 ? " + " + std::to_string(record_bytes) + " bytes event recorder samples" : "") + "), but target board '" + dev_name +
+                (record_bytes > 0 ? " + " + std::to_string(record_bytes) + " bytes event recorder samples" : "") +
+                (ser_bytes > 0 ? " + " + std::to_string(ser_bytes) + " bytes sequence of events" : "") + "), but target board '" + dev_name +
                 "' has a " + std::to_string(workspace_bytes) + "-byte RAM workspace.");
         }
 
@@ -1920,6 +1922,7 @@ int CompilerCore::compile_ex(const std::string& circuit_json_str,
     warning_list.insert(warning_list.end(), cb_result.warnings.begin(), cb_result.warnings.end());
     warning_list.insert(warning_list.end(), oscillator_warnings.begin(), oscillator_warnings.end());
     warning_list.insert(warning_list.end(), recorder.warnings().begin(), recorder.warnings().end());
+    const size_t early_warnings = recorder.warnings().size();
 
     for (const auto& el : elements) {
         if (!el.is_object()) continue;
@@ -3773,6 +3776,8 @@ if (type == "FREQ_EST") {
         std::strcpy(out_result->error_message, recorder.error().c_str());
         return -1;
     }
+    warning_list.insert(warning_list.end(), recorder.warnings().begin() + static_cast<std::ptrdiff_t>(early_warnings),
+                        recorder.warnings().end());
 
     // Step 5: Pack Binary Payload
     size_t payload_bytes = instructions.size() * sizeof(le_instruction_t);
@@ -4122,9 +4127,11 @@ if (type == "FREQ_EST") {
         size_t pbprp_size = bprp_chunk.size();
         std::vector<uint8_t> evrc_chunk;
         if (recorder.active()) evrc_chunk = recorder.serialize();
+        std::vector<uint8_t> serc_chunk;
+        if (recorder.ser_active()) serc_chunk = recorder.serialize_ser();
         std::vector<uint8_t> safe_chunk(safe_outputs.size() * sizeof(le_safe_output_t));
         if (!safe_outputs.empty()) std::memcpy(safe_chunk.data(), safe_outputs.data(), safe_chunk.size());
-        size_t max_chunked = total_bin_size + primg_size + pbprp_size + evrc_chunk.size() + safe_chunk.size() + 4096;
+        size_t max_chunked = total_bin_size + primg_size + pbprp_size + evrc_chunk.size() + serc_chunk.size() + safe_chunk.size() + 4096;
         std::vector<uint8_t> chunked_bin(max_chunked);
         size_t chunked_size = 0;
         le_rate_desc_t rate_desc;
@@ -4142,6 +4149,10 @@ if (type == "FREQ_EST") {
         if (cst == LE_OK && !evrc_chunk.empty()) {
             cst = le_loader_append_chunk(chunked_bin.data(), &chunked_size, max_chunked,
                                          LE_CHUNK_TAG_EVRC, evrc_chunk.data(), evrc_chunk.size());
+        }
+        if (cst == LE_OK && !serc_chunk.empty()) {
+            cst = le_loader_append_chunk(chunked_bin.data(), &chunked_size, max_chunked,
+                                         LE_CHUNK_TAG_SERC, serc_chunk.data(), serc_chunk.size());
         }
         if (cst == LE_OK && !safe_chunk.empty()) {
             cst = le_loader_append_chunk(chunked_bin.data(), &chunked_size, max_chunked,
@@ -4175,7 +4186,8 @@ if (type == "FREQ_EST") {
         aout_map.size(), max_aout_idx,
         total_bool_regs, total_float_regs, total_int_regs, total_complex_regs,
         state_descs, uses_protection, uses_serial_bus, uses_dsp,
-        total_bin_size, recorder.active(), recorder.sample_bytes(), validation_errors);
+        total_bin_size, recorder.active() || recorder.ser_active(),
+        recorder.sample_bytes(), recorder.ser_bytes(), validation_errors);
 
     /* Fixed-rate achievability (circuit-owned scan rate): the estimated worst-case
      * scan (compiler cost x board ns/cycle x safety margin) must fit inside the

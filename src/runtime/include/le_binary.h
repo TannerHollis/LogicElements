@@ -44,6 +44,7 @@ extern "C" {
 #define LE_CHUNK_TAG_BPRP       LE_FOURCC('B', 'P', 'R', 'P')
 #define LE_CHUNK_TAG_EVRC       LE_FOURCC('E', 'V', 'R', 'C')
 #define LE_CHUNK_TAG_SAFE       LE_FOURCC('S', 'A', 'F', 'E')
+#define LE_CHUNK_TAG_SERC       LE_FOURCC('S', 'E', 'R', 'C')
 
 /* Program Header Flags */
 #define LE_FLAG_AUTOSTART       (1U << 0)
@@ -198,6 +199,18 @@ typedef struct {
     uint16_t channel_count;     /**< Number of channel addresses that follow */
 } le_evrc_level_t;
 
+/** @brief Layout version of the sequence of events chunk (SERC). */
+#define LE_SERC_VERSION 1
+
+/**
+ * @brief Start of the sequence of events chunk (SERC). The channels (le_ser_channel_t) follow.
+ */
+typedef struct {
+    uint8_t  version;           /**< LE_SERC_VERSION */
+    uint8_t  channel_count;     /**< Number of channels that follow */
+    uint16_t capacity;          /**< Changes to keep */
+} le_serc_header_t;
+
 /**
  * @brief Safe value of one output. The chunk SAFE is a list of these.
  */
@@ -287,6 +300,8 @@ typedef struct {
     uint32_t                     bprp_len;
     const uint8_t*               evrc;
     uint32_t                     evrc_len;
+    const uint8_t*               serc;
+    uint32_t                     serc_len;
     const uint8_t*               safe;
     uint32_t                     safe_len;
 } le_chunked_view_t;

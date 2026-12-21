@@ -295,7 +295,7 @@ extern "C" {
 
 /* The recorder's bookkeeping takes several hundred bytes of RAM on top of the samples. */
 #ifndef LE_ENABLE_EVENT_REC
-#define LE_ENABLE_EVENT_REC             1       /**< Record waveforms around a trigger during the scan */
+#define LE_ENABLE_EVENT_REC             1       /**< Record waveforms around a trigger, and list the changes of signals (SER) */
 #endif
 
 #ifndef LE_ENABLE_SERIAL_BUS

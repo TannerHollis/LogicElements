@@ -15,6 +15,7 @@ circuit compiles into expected bytecode/state.
 | Compiler | `test_compiler.cpp` | 80 tests | JSON -> bytecode pipeline, optimizer, aliases, code blocks, FMA/FMS fusion, container |
 | Assembly | `test_element_assembly.c` | 83 oracle rows | element -> opcode emission parity |
 | Event recorder | `test_event_recorder.cpp` | 2424 | compile -> load -> scan -> download; kept signals at every `-O` level, triggers, memory limits, damaged packets |
+| Sequence of events | `test_ser.cpp` | 383 | compile -> load -> scan -> read; every change at every `-O` level, a full list, clearing, reset, load, and swap, memory limits, reading while scans run on another thread |
 | Safe outputs | `test_safe_outputs.cpp` | 82 | safe values after a stop, a failed scan, a reset, a load, and a swap; pulses; damaged chunks; a load clears the old registers |
 | Host Comms | `test_host_comms.c` | Full pass | host framing, CCITT CRC16, packet serialization |
 | Storage commit | `test_storage_commit.c` | 15 per mode | built in `SINGLE_CACHE` and `ZERO_RAM`: a halfway transfer, a wrong byte, a damaged container header, garbage, and a short upload are refused before the target slot is erased |

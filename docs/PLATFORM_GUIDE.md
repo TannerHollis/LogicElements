@@ -322,7 +322,7 @@ Operational NVRAM persists:
 2. **Sequence of Events (SER)**: High-resolution timestamped digital transitions logged to a circular journal.
 3. **Event Recorder**: Pre-trigger and post-trigger waveform sample captures during electrical protection trips or fault events.
 
-> **Event records stay in RAM for now.** The recorder that a circuit configures keeps its samples in the RAM workspace, so a record is lost with the power. Writing a record to flash could stop the scan for longer than its period. The NVRAM region below is only used by firmware that calls `le_event_rec_init` itself.
+> **Event records and the sequence of events stay in RAM for now.** What a circuit configures is kept in the RAM workspace, so it is lost with the power. Writing it to flash could stop the scan for longer than its period. The NVRAM regions below are only used by firmware that calls `le_event_rec_init` or `le_ser_init` itself.
 
 ### Circuit-Driven Dynamic NVRAM Allocation
 

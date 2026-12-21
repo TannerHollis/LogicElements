@@ -386,7 +386,7 @@ int le_host_get_image(
 }
 
 /** Sends a recorder command and checks that the answer is the one expected. */
-static int event_request(le_host_comms_t* client, uint8_t cmd, const uint8_t* payload, uint16_t len,
+static int board_request(le_host_comms_t* client, uint8_t cmd, const uint8_t* payload, uint16_t len,
                          uint8_t expected, uint8_t* reply, uint16_t max_len, uint16_t* reply_len, uint32_t timeout_ms)
 {
     if (!client || le_host_send_packet(client, cmd, payload, len) != 0) return -1;
@@ -405,7 +405,7 @@ int le_host_event_status(le_host_comms_t* client, uint8_t index, le_event_rec_st
     if (!out_status) return -1;
     uint8_t reply[LE_COMMS_MAX_PAYLOAD];
     uint16_t reply_len = 0;
-    int res = event_request(client, LE_CMD_GET_EVENT_STATUS, &index, 1, LE_CMD_EVENT_STATUS,
+    int res = board_request(client, LE_CMD_GET_EVENT_STATUS, &index, 1, LE_CMD_EVENT_STATUS,
                             reply, sizeof(reply), &reply_len, timeout_ms);
     if (res != 0) return res;
     if (reply_len < sizeof(*out_status) || reply[0] != LE_EVENT_REC_STATUS_VERSION) return -2;
@@ -436,7 +436,7 @@ int le_host_event_read(le_host_comms_t* client, const le_event_rec_status_t* sta
         uint16_t reply_len = 0;
         int res = -1;
         for (int attempt = 0; attempt < 3; attempt++) { /* a damaged packet can be asked for again */
-            res = event_request(client, LE_CMD_READ_EVENT, request, sizeof(request), LE_CMD_EVENT_DATA,
+            res = board_request(client, LE_CMD_READ_EVENT, request, sizeof(request), LE_CMD_EVENT_DATA,
                                 reply, sizeof(reply), &reply_len, timeout_ms);
             if (res == 0 && (reply_len <= LE_EVENT_DATA_HEADER || memcmp(reply, request, sizeof(request)) != 0)) res = -2;
             if (res == 0 || res == -3 || res == -4) break;
@@ -455,7 +455,7 @@ int le_host_event_arm(le_host_comms_t* client, uint8_t index, uint32_t timeout_m
 {
     uint8_t reply[8];
     uint16_t reply_len = 0;
-    return event_request(client, LE_CMD_ARM_EVENT, &index, 1, LE_CMD_ACK, reply, sizeof(reply), &reply_len, timeout_ms);
+    return board_request(client, LE_CMD_ARM_EVENT, &index, 1, LE_CMD_ACK, reply, sizeof(reply), &reply_len, timeout_ms);
 }
 
 bool le_host_event_value(const le_event_rec_status_t* status, const uint8_t* record, uint16_t row, uint16_t channel,
@@ -495,6 +495,78 @@ bool le_host_event_value(const le_event_rec_status_t* status, const uint8_t* rec
         }
         return true;
     }
+}
+
+/** Sends a request that may be repeated, because the answer doesn't change anything on the board. */
+static int read_request(le_host_comms_t* client, uint8_t cmd, const uint8_t* payload, uint16_t len,
+                        uint8_t expected, uint8_t* reply, uint16_t* reply_len, uint32_t timeout_ms)
+{
+    int res = -1;
+    for (int attempt = 0; attempt < 3; attempt++) { /* a damaged packet can be asked for again */
+        res = board_request(client, cmd, payload, len, expected, reply, LE_COMMS_MAX_PAYLOAD, reply_len, timeout_ms);
+        if (res == 0 && (*reply_len < len || (len > 0 && memcmp(reply, payload, len) != 0))) res = -2;
+        if (res == 0 || res == -3 || res == -4) break;
+    }
+    return res;
+}
+
+int le_host_ser_status(le_host_comms_t* client, le_ser_status_t* out_status, uint32_t timeout_ms)
+{
+    if (!out_status) return -1;
+    uint8_t reply[LE_COMMS_MAX_PAYLOAD];
+    uint16_t reply_len = 0;
+    int res = read_request(client, LE_CMD_GET_SER_STATUS, NULL, 0, LE_CMD_SER_STATUS, reply, &reply_len, timeout_ms);
+    if (res != 0) return res;
+    if (reply_len < sizeof(*out_status) || reply[0] != LE_SER_STATUS_VERSION) return -2;
+    memcpy(out_status, reply, sizeof(*out_status));
+    return out_status->channel_count <= LE_SER_MAX_CHANNELS ? 0 : -2;
+}
+
+int le_host_ser_channels(le_host_comms_t* client, le_ser_channel_t* out_channels, uint8_t count, uint32_t timeout_ms)
+{
+    if (!out_channels && count > 0) return -1;
+    uint8_t first = 0;
+    while (first < count) {
+        uint8_t reply[LE_COMMS_MAX_PAYLOAD];
+        uint16_t reply_len = 0;
+        int res = read_request(client, LE_CMD_GET_SER_CHANNELS, &first, 1, LE_CMD_SER_CHANNELS, reply, &reply_len, timeout_ms);
+        if (res != 0) return res;
+        size_t got = (size_t)(reply_len - 1) / sizeof(le_ser_channel_t);
+        if (got == 0 || got > (size_t)(count - first)) return -2;
+        memcpy(out_channels + first, reply + 1, got * sizeof(le_ser_channel_t));
+        first = (uint8_t)(first + got);
+    }
+    return 0;
+}
+
+int le_host_ser_read(le_host_comms_t* client, uint32_t after_id, le_ser_event_t* out_events, size_t max_count,
+                     uint32_t timeout_ms)
+{
+    if (!out_events) return -1;
+    size_t total = 0;
+    while (total < max_count) {
+        uint8_t request[4], reply[LE_COMMS_MAX_PAYLOAD];
+        uint16_t reply_len = 0;
+        memcpy(request, &after_id, sizeof(request));
+        int res = read_request(client, LE_CMD_READ_SER, request, sizeof(request), LE_CMD_SER_DATA, reply, &reply_len, timeout_ms);
+        if (res != 0) return res;
+        size_t got = (size_t)(reply_len - 4) / sizeof(le_ser_event_t);
+        if (got == 0) break;
+        if (got > max_count - total) got = max_count - total;
+        memcpy(out_events + total, reply + 4, got * sizeof(le_ser_event_t));
+        total += got;
+        after_id = out_events[total - 1].sequence_id;
+    }
+    return (int)total;
+}
+
+int le_host_ser_clear(le_host_comms_t* client, uint32_t through_id, uint32_t timeout_ms)
+{
+    uint8_t request[4], reply[8];
+    uint16_t reply_len = 0;
+    memcpy(request, &through_id, sizeof(request));
+    return board_request(client, LE_CMD_CLEAR_SER, request, sizeof(request), LE_CMD_ACK, reply, sizeof(reply),
+                         &reply_len, timeout_ms);
 }
 
 int le_host_upload_program(

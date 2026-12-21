@@ -52,6 +52,7 @@ A file holds only the chunks that its circuit needs. The following table lists t
 | `RATE` | Which instructions run less often | With [multi-rate execution](10-timing.md#multi-rate) |
 | `NVMD` | Registers to keep when the power goes off | With [retained values](14-storage-and-swaps.md#retained) |
 | `EVRC` | What to record, and when | With an [event recorder](15-communicate.md#records) |
+| `SERC` | Which changes to list | With a [list of changes](15-communicate.md#changes) |
 | `SAFE` | Safe values of outputs | With a [`safe_state` or `safe_value`](04-circuits-and-elements.md#safe) |
 | `BPRP` | Settings for the firmware of the board | With board properties |
 | `SIGN` | A signature | After signing |

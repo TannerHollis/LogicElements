@@ -242,6 +242,47 @@ bool le_host_event_value(const le_event_rec_status_t* status, const uint8_t* rec
                          uint64_t* out_time_us, double* out_value, double* out_imag);
 
 /**
+ * @brief Reads the state of the board's list of changes (SER).
+ *
+ * @param client Pointer to an active client context.
+ * @param out_status Receives the status. channel_count is 0 if the program watches nothing.
+ * @param timeout_ms Response timeout in milliseconds.
+ * @return 0 on success, -3 if the board has no such list, or another negative error code.
+ */
+int le_host_ser_status(le_host_comms_t* client, le_ser_status_t* out_status, uint32_t timeout_ms);
+
+/**
+ * @brief Reads which signals the list watches, in the order of the circuit file.
+ *
+ * @param client Pointer to an active client context.
+ * @param out_channels Receives the channels.
+ * @param count Channels to read: channel_count of the status.
+ * @param timeout_ms Response timeout in milliseconds, for each packet.
+ * @return 0 on success, or a negative error code.
+ */
+int le_host_ser_channels(le_host_comms_t* client, le_ser_channel_t* out_channels, uint8_t count, uint32_t timeout_ms);
+
+/**
+ * @brief Reads the changes after a number, oldest first.
+ *
+ * @param client Pointer to an active client context.
+ * @param after_id Last change that the host already has (0 = none).
+ * @param out_events Receives the changes. If the first sequence_id isn't after_id + 1, the
+ *                   changes in between were lost or cleared.
+ * @param max_count Size of @p out_events.
+ * @param timeout_ms Response timeout in milliseconds, for each packet.
+ * @return Number of changes, or a negative error code (-3 if the board has no such list).
+ */
+int le_host_ser_read(le_host_comms_t* client, uint32_t after_id, le_ser_event_t* out_events, size_t max_count,
+                     uint32_t timeout_ms);
+
+/**
+ * @brief Drops the changes up to a number, usually the last one that was read.
+ * @return 0 on success, or a negative error code.
+ */
+int le_host_ser_clear(le_host_comms_t* client, uint32_t through_id, uint32_t timeout_ms);
+
+/**
  * @brief Streams and uploads a compiled .lebin program to the target microcontroller.
  *
  * @param client Host comms context.

@@ -147,7 +147,7 @@ The compiler then refuses circuits that don't fit. The following list shows mess
 - `Circuit uses 1 digital inputs (%IN), but target board 'STM32F401RE-Nucleo' only supports up to 16.` The circuit has only one input, but on pin 40. The message doesn't name the pin.
 - `Circuit requires 3508 bytes of RAM … but target board … has a 2048-byte RAM workspace.` This one had 250 timers.
 - `Compiled binary size (610 bytes) exceeds slot storage capacity (512 bytes) of target board 'Small board'.` This is the feeder relay with the profile `docs/guide/examples/small_board.leconfig`. The same message adds that the board has protection disabled.
-- `Circuit requires … bytes element state + … bytes event recorder samples …`, if a [record](15-communicate.md#records) is too long.
+- `Circuit requires … bytes element state + … bytes event recorder samples …`, if a [record](15-communicate.md#records) is too long. A [list of changes](15-communicate.md#changes) shows up as `… bytes sequence of events`.
 - `Timing Error …`, if a scan [takes too long](10-timing.md#budget).
 
 Always pass a profile when you compile for hardware. With a profile, the program also reserves all pins of the board and not only the ones it uses. The pump then has 417 bytes instead of 293.
