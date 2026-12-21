@@ -492,7 +492,7 @@ LE_ALWAYS_INLINE void le_pi_set_int_fast(le_process_image_t* img, uint16_t addr,
 }
 
 /**
- * @brief Fast 32-bit word getter for bit-parallel operations across %N, %IN, %OUT, %B.
+ * @brief Fast 32-bit word getter for bit-parallel operations across %N, %DIN, %DOUT, %B.
  */
 LE_ALWAYS_INLINE uint32_t le_pi_get_word32_fast(const le_process_image_t* img, uint16_t addr)
 {
@@ -533,7 +533,7 @@ LE_ALWAYS_INLINE uint32_t le_pi_get_word32_fast(const le_process_image_t* img, u
 }
 
 /**
- * @brief Fast 32-bit word setter for bit-parallel operations across %N, %IN, %OUT, %B.
+ * @brief Fast 32-bit word setter for bit-parallel operations across %N, %DIN, %DOUT, %B.
  */
 LE_ALWAYS_INLINE void le_pi_set_word32_fast(le_process_image_t* img, uint16_t addr, uint32_t val)
 {

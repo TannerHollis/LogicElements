@@ -2,9 +2,9 @@
 
     from bench import Bench, compile_file
     bench = Bench(compile_file("pump.json"))
-    bench["%IN0"] = True
+    bench["%DIN0"] = True
     bench.run(seconds=0.1)
-    print(bench["%OUT0"])
+    print(bench["%DOUT0"])
 
 The virtual machine is the C code that runs on a board. Build it once, from the top of the repository:
 
@@ -27,7 +27,7 @@ TOOLS = Path(os.environ.get("LE_GUIDE_TOOLS", ROOT / "build" / "guide" / "tools"
 sys.path.insert(0, str(ROOT / "tools" / "compiler"))
 import le_compiler  # noqa: E402
 
-REGIONS = {"IN": 0x0000, "OUT": 0x1000, "AIN": 0x2000, "AOUT": 0x3000, "B": 0x4000, "N": 0x6000, "F": 0x8000, "C": 0xA000}
+REGIONS = {"DIN": 0x0000, "DOUT": 0x1000, "AIN": 0x2000, "AOUT": 0x3000, "B": 0x4000, "N": 0x6000, "F": 0x8000, "C": 0xA000}
 
 
 def library(name: str) -> Path:
@@ -103,8 +103,8 @@ class Bench:
             raise RuntimeError(f"{what} returned status {status}")
 
     def address(self, name: str) -> int:
-        """The 16-bit address of %IN0, %F3 and so on, or of an alias such as %PUMP."""
-        match = re.fullmatch(r"%(AIN|AOUT|IN|OUT|B|N|F|C)(\d+)", name)
+        """The 16-bit address of %DIN0, %F3 and so on, or of an alias such as %PUMP."""
+        match = re.fullmatch(r"%(AIN|AOUT|DIN|DOUT|B|N|F|C)(\d+)", name)
         if match:
             return REGIONS[match[1]] + int(match[2])
         found = self.lib.bench_lookup(name.lstrip("%").encode())

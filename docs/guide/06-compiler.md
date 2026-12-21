@@ -46,8 +46,8 @@ Each intermediate result needs a place, but only until the last element has read
 ```output
 [0001]  CMP_GT         0x00      %F[1]        %F[0]        -> %B[2]
 [0002]  TON            #0        %B[2]        -            -> %B[2]
-[0003]  SR             0x00      %B[2]        %IN[0]       -> %B[1]
-[0004]  OR             0x00      %IN[1]       %B[2]        -> %B[2]
+[0003]  SR             0x00      %B[2]        %DIN[0]       -> %B[1]
+[0004]  OR             0x00      %DIN[1]       %B[2]        -> %B[2]
 ```
 
 This is safe, because line 3 is the last one that needs the timer on its own, and line 4 reads `%B[2]` before it writes it.
@@ -144,7 +144,7 @@ build/guide/tools/le.exe compile docs/guide/examples/pump.json `
 
 The compiler then refuses circuits that don't fit. The following list shows messages for circuits that are too much for a board:
 
-- `Circuit uses 1 digital inputs (%IN), but target board 'STM32F401RE-Nucleo' only supports up to 16.` The circuit has only one input, but on pin 40. The message doesn't name the pin.
+- `Circuit uses 1 digital inputs (%DIN), but target board 'STM32F401RE-Nucleo' only supports up to 16.` The circuit has only one input, but on pin 40. The message doesn't name the pin.
 - `Circuit requires 3508 bytes of RAM … but target board … has a 2048-byte RAM workspace.` This one had 250 timers.
 - `Compiled binary size (610 bytes) exceeds slot storage capacity (512 bytes) of target board 'Small board'.` This is the feeder relay with the profile `docs/guide/examples/small_board.leconfig`. The same message adds that the board has protection disabled.
 - `Circuit requires … bytes element state + … bytes event recorder samples …`, if a [record](15-communicate.md#records) is too long. A [list of changes](15-communicate.md#changes) shows up as `… bytes sequence of events`.

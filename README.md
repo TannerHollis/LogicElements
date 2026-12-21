@@ -29,11 +29,11 @@ The pump at the top takes eight instructions:
 SCALE_F   %AIN[0]  SCL[0]   ->  %F[1]
 CMP_GT    %F[1]    %F[0]    ->  %B[2]
 TON       %B[2]             ->  %B[2]
-SR        %B[2]    %IN[0]   ->  %B[1]
-OR        %IN[1]   %B[2]    ->  %B[2]
-MOVE      %B[1]             ->  %OUT[1]
-RS        %IN[0]   %B[2]    ->  %B[0]
-MOVE      %B[0]             ->  %OUT[0]
+SR        %B[2]    %DIN[0]   ->  %B[1]
+OR        %DIN[1]   %B[2]    ->  %B[2]
+MOVE      %B[1]             ->  %DOUT[1]
+RS        %DIN[0]   %B[2]    ->  %B[0]
+MOVE      %B[0]             ->  %DOUT[0]
 ```
 
 ## From interlocks to relays

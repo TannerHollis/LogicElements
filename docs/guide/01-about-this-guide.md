@@ -53,7 +53,7 @@ The guide uses the following styles:
 
 | Style | Meaning | Example |
 | --- | --- | --- |
-| `Code` | Names of elements, ports, files, and functions | `TON`, `le_vm.c`, `%OUT0` |
+| `Code` | Names of elements, ports, files, and functions | `TON`, `le_vm.c`, `%DOUT0` |
 | *Italic* | A term where it's defined | One pass over all instructions is a *scan*. |
 | `0x` | A hexadecimal number | `0x1000` |
 
@@ -86,9 +86,9 @@ A script uses the bench like this:
 from bench import Bench, compile_file
 
 bench = Bench(compile_file("pump.json"))  # compile, and load into the virtual machine
-bench["%IN0"] = True                      # set an input
+bench["%DIN0"] = True                      # set an input
 bench.run(0.1)                            # let 0.1 s pass, one scan at a time
-print(bench["%OUT0"])                     # read an output
+print(bench["%DOUT0"])                     # read an output
 ```
 
 The number in the name of a script is the chapter that it belongs to.

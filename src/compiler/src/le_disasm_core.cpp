@@ -23,8 +23,8 @@ std::string format_address(uint16_t addr, int user_bool_count, int user_float_co
     uint16_t region = addr & LE_ADDR_REGION_MASK;
     uint16_t idx = addr & LE_ADDR_INDEX_MASK;
 
-    if (region == LE_REGION_DIN) return "%IN[" + std::to_string(idx) + "]";
-    if (region == LE_REGION_DOUT) return "%OUT[" + std::to_string(idx) + "]";
+    if (region == LE_REGION_DIN) return "%DIN[" + std::to_string(idx) + "]";
+    if (region == LE_REGION_DOUT) return "%DOUT[" + std::to_string(idx) + "]";
     if (region == LE_REGION_AIN) return "%AIN[" + std::to_string(idx) + "]";
     if (region == LE_REGION_AOUT) return "%AOUT[" + std::to_string(idx) + "]";
     if ((addr & 0xE000) == LE_REGION_BOOL_REG) {

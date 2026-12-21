@@ -32,7 +32,7 @@ void    le_sim_capture_tx_reset(void);
 size_t  le_sim_capture_tx_len(void);
 void    le_sim_capture_tx_get(uint8_t* out, size_t cap);
 
-/* The self-contained 4-instruction example program (OR->%OUT0, AND->%OUT1)
+/* The self-contained 4-instruction example program (OR->%DOUT0, AND->%DOUT1)
  * previously shipped in example_configs/example_embedded.h. It is embedded here
  * so the runtime tests carry no external config dependency. Version 11 adds the
  * PHASOR_1P frequency-adaptive support (header/timing layout unchanged vs v10). */
@@ -273,10 +273,10 @@ void test_embedded_binary_execution(void)
     TEST_ASSERT(vm.running, "VM autostarted from header flag");
 
     /* The example circuit logic:
-     * %B[0] = %IN[0] OR %IN[1]
-     * %B[1] = %IN[0] AND %IN[1]
-     * %OUT[0] = %B[0]  (OR output)
-     * %OUT[1] = %B[1]  (AND output)
+     * %B[0] = %DIN[0] OR %DIN[1]
+     * %B[1] = %DIN[0] AND %DIN[1]
+     * %DOUT[0] = %B[0]  (OR output)
+     * %DOUT[1] = %B[1]  (AND output)
      */
 
     /* Case 1: IN0 = 0, IN1 = 0 */
@@ -844,8 +844,8 @@ void test_storage_and_terminal_cli(void)
     TEST_ASSERT(cli.mode == LE_CLI_MODE_NORMAL, "CLI remains in normal mode after info/status/slots");
 
     /* Set a signal via CLI */
-    feed_str_to_cli(&cli, "set %IN0 1\r\n");
-    TEST_ASSERT(le_process_image_get_bool(&vm.image, LE_ADDR_MAKE_DIN(0)), "CLI 'set %IN0 1' set DIN 0 to true");
+    feed_str_to_cli(&cli, "set %DIN0 1\r\n");
+    TEST_ASSERT(le_process_image_get_bool(&vm.image, LE_ADDR_MAKE_DIN(0)), "CLI 'set %DIN0 1' set DIN 0 to true");
 
     feed_str_to_cli(&cli, "run\r\n");
     TEST_ASSERT(vm.running, "CLI 'run' started VM");
@@ -2142,7 +2142,7 @@ void test_overcurrent(void)
     ocs->curve_type = LE_CURVE_IEC_VERY;
     ocs->a_coeff = 13.5f; ocs->b_coeff = 0.0f; ocs->p_coeff = 1.0f;
 
-    /* Block descriptor: args = [i_c (complex phasor %C0), enable (%B0), out (%OUT0)] */
+    /* Block descriptor: args = [i_c (complex phasor %C0), enable (%B0), out (%DOUT0)] */
     uint8_t blk_buf[LE_BLOCK_DESC_HEADER_BYTES + 3 * sizeof(uint16_t)];
     le_block_desc_t* bd = (le_block_desc_t*)blk_buf;
     bd->in_count = 2; bd->out_count = 1; bd->flags = 0; bd->reserved = 0;
@@ -2901,10 +2901,10 @@ void test_cli_new_surface(void)
     le_cli_init(&cli, &vm, &storage);
 
     /* Each kind of address, and old names that must not change anything */
-    feed_str_to_cli(&cli, "set %IN0 1\r\n");
-    TEST_ASSERT(le_process_image_get_bool(&vm.image, LE_ADDR_MAKE_DIN(0)), "CLI 'set %IN0 1'");
-    feed_str_to_cli(&cli, "set in0 0\r\n");
-    TEST_ASSERT(!le_process_image_get_bool(&vm.image, LE_ADDR_MAKE_DIN(0)), "CLI 'set in0 0'");
+    feed_str_to_cli(&cli, "set %DIN0 1\r\n");
+    TEST_ASSERT(le_process_image_get_bool(&vm.image, LE_ADDR_MAKE_DIN(0)), "CLI 'set %DIN0 1'");
+    feed_str_to_cli(&cli, "set din0 0\r\n");
+    TEST_ASSERT(!le_process_image_get_bool(&vm.image, LE_ADDR_MAKE_DIN(0)), "CLI 'set din0 0'");
     feed_str_to_cli(&cli, "set %B3 1\r\n");
     TEST_ASSERT(le_process_image_get_bool(&vm.image, LE_ADDR_MAKE_BOOL_REG(3)), "CLI 'set %B3 1'");
     feed_str_to_cli(&cli, "set %B[3] 0\r\n");
@@ -2920,8 +2920,8 @@ void test_cli_new_surface(void)
     feed_str_to_cli(&cli, "set 0x1001 1\r\n");
     TEST_ASSERT(le_process_image_get_bool(&vm.image, LE_ADDR_MAKE_DOUT(1)), "CLI 'set 0x1001 1'");
 
-    static const char* const WRONG[] = {"set %I0 1\r\n", "set din0 1\r\n", "set bool0 1\r\n", "set %Q0 1\r\n",
-                                        "set nonsense 1\r\n", "set %IN 1\r\n", "set %IN0x 1\r\n", "set %IN4096 1\r\n"};
+    static const char* const WRONG[] = {"set %I0 1\r\n", "set in0 1\r\n", "set %IN0 1\r\n", "set %OUT0 1\r\n", "set bool0 1\r\n", "set %Q0 1\r\n",
+                                        "set nonsense 1\r\n", "set %DIN 1\r\n", "set %DIN0x 1\r\n", "set %DIN4096 1\r\n"};
     for (size_t i = 0; i < sizeof(WRONG) / sizeof(WRONG[0]); i++) {
         feed_str_to_cli(&cli, WRONG[i]);
         TEST_ASSERT(!le_process_image_get_bool(&vm.image, LE_ADDR_MAKE_DIN(0)) && !le_process_image_get_bool(&vm.image, LE_ADDR_MAKE_DOUT(0)) &&
@@ -3704,7 +3704,7 @@ void test_word_and_int_opcodes(void)
     le_exec_instruction(&inst_wnot, &img, 0);
     TEST_ASSERT(le_pi_get_word32_fast(&img, i2) == 0x55555555u, "WORD_NOT ~0xAA.. = 0x55..");
 
-    /* 3. Bit-Parallel Word Logic directly on %IN -> %OUT bit arrays */
+    /* 3. Bit-Parallel Word Logic directly on %DIN -> %DOUT bit arrays */
     uint16_t din_w = LE_ADDR_MAKE_DIN(0);
     uint16_t dout_w = LE_ADDR_MAKE_DOUT(0);
     le_pi_set_word32_fast(&img, din_w, 0x12345678u);
@@ -3857,7 +3857,7 @@ void test_chunked_container(void)
     TEST_ASSERT(vm.instruction_count == 4, "VM loaded 4 instructions");
     TEST_ASSERT(vm.running == true, "VM autostarts from chunked container");
 
-    /* Run one scan and check execution (%IN[0] OR -> T_B[0], MOVE -> %OUT[0]) */
+    /* Run one scan and check execution (%DIN[0] OR -> T_B[0], MOVE -> %DOUT[0]) */
     le_process_image_set_bool(&vm.image, LE_ADDR_MAKE_DIN(0), true);
     le_vm_step(&vm, 0);
     TEST_ASSERT(le_process_image_get_bool(&vm.image, LE_ADDR_MAKE_DOUT(0)) == true,
@@ -3868,12 +3868,12 @@ void test_chunked_container(void)
     status = le_loader_swap_online(&vm, le_default_program, sizeof(le_default_program));
     TEST_ASSERT(status == LE_OK, "Online swap from chunked v13 to flat v12 succeeds");
     TEST_ASSERT(le_process_image_get_bool(&vm.image, LE_ADDR_MAKE_DOUT(1)) == true,
-                "Output %OUT[1] preserved during swap from chunked to flat");
+                "Output %DOUT[1] preserved during swap from chunked to flat");
 
     status = le_loader_swap_online(&vm, chunked_buf, chunked_size);
     TEST_ASSERT(status == LE_OK, "Online swap from flat v12 to chunked v13 succeeds");
     TEST_ASSERT(le_process_image_get_bool(&vm.image, LE_ADDR_MAKE_DOUT(1)) == true,
-                "Output %OUT[1] preserved during swap from flat to chunked");
+                "Output %DOUT[1] preserved during swap from flat to chunked");
 }
 
 static void test_crypto_authentication(void)

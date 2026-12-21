@@ -8,7 +8,7 @@ Notation used in example disassembly:
 
 - `T_B[n]` / `T_F[n]` / `T_N[n]` — transient (compiler-allocated) temp registers.
 - `%B[n]` / `%F[n]` / `%N[n]` — user registers.
-- `%IN[n]` / `%OUT[n]` — digital input/output pins.
+- `%DIN[n]` / `%DOUT[n]` — digital input/output pins.
 - `%AIN[n]` / `%AOUT[n]` — analog input/output pins.
 - `%C[n]` / `T_C[n]` — complex phasor registers.
 - `BLK[i] fn:0x.. -> in->out [args | outs]` — a variable-arity block call.
@@ -147,11 +147,11 @@ the block parameters themselves come from the circuit.
 A physical digital input pin. Produces **no instruction** — it only defines an
 address that consumer elements reference.
 
-- Properties: `address` (`%IN0`, `%IN1`, ...).
+- Properties: `address` (`%DIN0`, `%DIN1`, ...).
 - Output port: `out`.
 
 ```json
-{ "name": "IN0", "type": "DIGITALINPUT", "address": "%IN0" }
+{ "name": "IN0", "type": "DIGITALINPUT", "address": "%DIN0" }
 ```
 ```
 (no instruction emitted)
@@ -160,14 +160,14 @@ address that consumer elements reference.
 ### `DIGITALOUTPUT`
 A physical digital output pin. Lowers to a `MOVE` from its source.
 
-- Properties: `address` (`%OUT0`, `%OUT1`, ...), and optionally `safe_state` (0 or 1): the value that the output takes when the program stops or a scan fails. Without it, the output keeps its last value.
+- Properties: `address` (`%DOUT0`, `%DOUT1`, ...), and optionally `safe_state` (0 or 1): the value that the output takes when the program stops or a scan fails. Without it, the output keeps its last value.
 - Input port: `in`.
 
 ```json
-{ "name": "OUT0", "type": "DIGITALOUTPUT", "address": "%OUT0" }
+{ "name": "OUT0", "type": "DIGITALOUTPUT", "address": "%DOUT0" }
 ```
 ```
-[0000]  MOVE           %IN[0]       -            -> %OUT[0]
+[0000]  MOVE           %DIN[0]       -            -> %DOUT[0]
 ```
 
 ### `BOOLREGISTER`
@@ -180,7 +180,7 @@ A named boolean register (`%B`). Lowers to a `MOVE`.
 { "name": "B0", "type": "BOOLREGISTER" }
 ```
 ```
-[0000]  MOVE           %IN[0]       -            -> %B[0]
+[0000]  MOVE           %DIN[0]       -            -> %B[0]
 ```
 
 ### `FLOATREGISTER`
@@ -206,7 +206,7 @@ A named integer register (`%N`). Lowers to a `MOVE`.
 { "name": "N0", "type": "INTREGISTER" }
 ```
 ```
-[0000]  MOVE           %IN[0]       -            -> %N[0]
+[0000]  MOVE           %DIN[0]       -            -> %N[0]
 ```
 
 ### `ANALOGINPUT`
@@ -301,7 +301,7 @@ Selects between two inputs by a selector. Emitted as a **3-in / 1-out block**.
 
 - Inputs: `sel`, `in0`, `in1`. Output = `sel ? in1 : in0`.
 ```
-[0000]  MUX            BLK[0]       fn:0x01      -> 3->1 [%IN[2] %IN[0] %IN[1] | %OUT[0]]
+[0000]  MUX            BLK[0]       fn:0x01      -> 3->1 [%DIN[2] %DIN[0] %DIN[1] | %DOUT[0]]
 ```
 ---
 
@@ -1072,7 +1072,7 @@ so a full tag flow lowers to a single `MOVE`.
 { "name": "TR1", "type": "TAG", "direction": "receive", "tag_name": "T1" }
 ```
 ```
-[0000]  MOVE           %IN[0]       -            -> %OUT[0]
+[0000]  MOVE           %DIN[0]       -            -> %DOUT[0]
 ```
 
 ### `CUSTOM` (variable-arity block)

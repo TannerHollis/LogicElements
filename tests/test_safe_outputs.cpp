@@ -20,10 +20,10 @@ static int g_passed = 0, g_failed = 0;
 #define CHECK(cond) do { if (cond) g_passed++; else { g_failed++; std::printf("  [FAIL] line %d: %s\n", __LINE__, #cond); } } while (0)
 
 static const char* const ELEMENTS =
-    R"({"name":"IN0","type":"DIGITALINPUT","address":"%IN0"},{"name":"LEVEL","type":"ANALOGINPUT","channel":0,"mode":"float","raw_min":0,"raw_max":128,"scale_min":0,"scale_max":128},)"
-    R"({"name":"MOTOR","type":"DIGITALOUTPUT","address":"%OUT0","safe_state":0},)"
-    R"({"name":"BRAKE","type":"DIGITALOUTPUT","address":"%OUT1","safe_state":1},)"
-    R"({"name":"LAMP","type":"DIGITALOUTPUT","address":"%OUT2"},)"
+    R"({"name":"IN0","type":"DIGITALINPUT","address":"%DIN0"},{"name":"LEVEL","type":"ANALOGINPUT","channel":0,"mode":"float","raw_min":0,"raw_max":128,"scale_min":0,"scale_max":128},)"
+    R"({"name":"MOTOR","type":"DIGITALOUTPUT","address":"%DOUT0","safe_state":0},)"
+    R"({"name":"BRAKE","type":"DIGITALOUTPUT","address":"%DOUT1","safe_state":1},)"
+    R"({"name":"LAMP","type":"DIGITALOUTPUT","address":"%DOUT2"},)"
     R"({"name":"VALVE","type":"ANALOGOUTPUT","channel":0,"safe_value":"HALF * 5"},)"
     R"({"name":"METER","type":"ANALOGOUTPUT","channel":1},)"
     R"({"name":"HOLD","type":"OR"},{"name":"OFF","type":"NOT"})";
@@ -128,8 +128,8 @@ static void test_reset()
 /** An output that the circuit reads back must not take its safe value for one of its own. */
 static void test_output_that_holds_itself()
 {
-    const std::string json = R"({"name":"T","elements":[{"name":"IN0","type":"DIGITALINPUT","address":"%IN0"},)"
-        R"({"name":"HOLD","type":"OR"},{"name":"MOTOR","type":"DIGITALOUTPUT","address":"%OUT0","safe_state":1}],"nets":[)" +
+    const std::string json = R"({"name":"T","elements":[{"name":"IN0","type":"DIGITALINPUT","address":"%DIN0"},)"
+        R"({"name":"HOLD","type":"OR"},{"name":"MOTOR","type":"DIGITALOUTPUT","address":"%DOUT0","safe_state":1}],"nets":[)" +
         net("IN0", "HOLD", "in_0") + "," + net("MOTOR", "HOLD", "in_1") + "," + net("HOLD", "MOTOR", "in") + "]}";
     Bench b;
     CHECK(b.compile(json) && b.load() && b.out(0));
@@ -215,8 +215,8 @@ static void test_values_survive_the_program_file()
 static void test_load_starts_clean()
 {
     Bench b;
-    std::string plain = R"({"name":"T","elements":[{"name":"IN0","type":"DIGITALINPUT","address":"%IN0"},)"
-        R"({"name":"MEMO","type":"LATCH"},{"name":"O","type":"DIGITALOUTPUT","address":"%OUT0"}],"nets":[)" +
+    std::string plain = R"({"name":"T","elements":[{"name":"IN0","type":"DIGITALINPUT","address":"%DIN0"},)"
+        R"({"name":"MEMO","type":"LATCH"},{"name":"O","type":"DIGITALOUTPUT","address":"%DOUT0"}],"nets":[)" +
         net("IN0", "MEMO", "set") + "," + net("MEMO", "O", "in") + "]}";
     CHECK(b.compile(plain) && b.load());
     for (uint32_t i = 0; i < b.vm.regs_len; i++) b.vm.ram_workspace[i] = 0xFF;
@@ -250,7 +250,7 @@ static void test_circuit_errors_and_listing()
 static void test_damaged_chunk_is_refused()
 {
     Bench b;
-    CHECK(b.compile(R"({"name":"T","elements":[{"name":"IN0","type":"DIGITALINPUT","address":"%IN0"},{"name":"O","type":"DIGITALOUTPUT","address":"%OUT0"}],"nets":[)" +
+    CHECK(b.compile(R"({"name":"T","elements":[{"name":"IN0","type":"DIGITALINPUT","address":"%DIN0"},{"name":"O","type":"DIGITALOUTPUT","address":"%DOUT0"}],"nets":[)" +
                     net("IN0", "O", "in") + "]}"));
     auto refused = [&](const std::vector<uint8_t>& payload) {
         std::vector<uint8_t> file = b.program;

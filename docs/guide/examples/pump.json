@@ -3,8 +3,8 @@
   "scan_rate_hz": 100,
   "variables": { "TRIP_DELAY_S": 2.0 },
   "elements": [
-    { "name": "START",    "type": "DIGITALINPUT", "address": "%IN0" },
-    { "name": "STOP",     "type": "DIGITALINPUT", "address": "%IN1" },
+    { "name": "START",    "type": "DIGITALINPUT", "address": "%DIN0" },
+    { "name": "STOP",     "type": "DIGITALINPUT", "address": "%DIN1" },
     { "name": "AMPS",     "type": "ANALOGINPUT", "channel": 0, "mode": "scaled",
       "raw_min": 0, "raw_max": 4095, "scale_min": 0.0, "scale_max": 200.0 },
     { "name": "MAX_AMPS", "type": "CONSTANT", "dataType": "Float", "value": 120.0 },
@@ -13,8 +13,8 @@
     { "name": "HALT",     "type": "OR" },
     { "name": "RUN",      "type": "RS" },
     { "name": "ALARM",    "type": "SR" },
-    { "name": "PUMP",     "type": "DIGITALOUTPUT", "address": "%OUT0" },
-    { "name": "LAMP",     "type": "DIGITALOUTPUT", "address": "%OUT1" }
+    { "name": "PUMP",     "type": "DIGITALOUTPUT", "address": "%DOUT0" },
+    { "name": "LAMP",     "type": "DIGITALOUTPUT", "address": "%DOUT1" }
   ],
   "nets": [
     { "output": { "name": "AMPS", "port": "out" },     "inputs": [ { "name": "HIGH", "port": "a" } ] },

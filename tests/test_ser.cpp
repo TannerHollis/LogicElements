@@ -8,9 +8,9 @@
 #include <thread>
 
 static const std::string INPUTS =
-    "{\"name\":\"IN0\",\"type\":\"DIGITALINPUT\",\"address\":\"%IN0\"},"
-    "{\"name\":\"IN1\",\"type\":\"DIGITALINPUT\",\"address\":\"%IN1\"},"
-    "{\"name\":\"OUT0\",\"type\":\"DIGITALOUTPUT\",\"address\":\"%OUT0\"},"
+    "{\"name\":\"IN0\",\"type\":\"DIGITALINPUT\",\"address\":\"%DIN0\"},"
+    "{\"name\":\"IN1\",\"type\":\"DIGITALINPUT\",\"address\":\"%DIN1\"},"
+    "{\"name\":\"OUT0\",\"type\":\"DIGITALOUTPUT\",\"address\":\"%DOUT0\"},"
     "{\"name\":\"A\",\"type\":\"AND\"},{\"name\":\"N\",\"type\":\"NOT\"}";
 
 /** A = IN0 and IN1, N = not A, OUT0 = N */
@@ -207,7 +207,7 @@ static void test_circuit_errors()
         return ok;
     };
     CHECK(rejects(R"({"channels":["NOPE"]})", "no signal named 'NOPE'"));
-    CHECK(rejects(R"({"channels":["%OUT9"]})", "doesn't use '%OUT9'"));
+    CHECK(rejects(R"({"channels":["%DOUT9"]})", "doesn't use '%DOUT9'"));
     CHECK(rejects(R"({"channels":["%B3"]})", "Use the name of the element"));
     CHECK(rejects(R"({"channels":[{"address":"IN0","trigger":"up"}]})", "'up'"));
     CHECK(rejects(R"({"capacity":0,"channels":["IN0"]})", "\"capacity\""));
@@ -216,7 +216,7 @@ static void test_circuit_errors()
     CHECK(b.error_has("'AI' isn't a digital signal"));
 
     /* An output that isn't connected yet is a warning, so that a half-finished circuit still runs */
-    REQUIRE(b.compile(circuit(R"({"channels":["OUT1","IN0"]})", R"(,{"name":"OUT1","type":"DIGITALOUTPUT","address":"%OUT1"})")));
+    REQUIRE(b.compile(circuit(R"({"channels":["OUT1","IN0"]})", R"(,{"name":"OUT1","type":"DIGITALOUTPUT","address":"%DOUT1"})")));
     REQUIRE(b.load());
     CHECK(status(b).channel_count == 2);
     b.step();

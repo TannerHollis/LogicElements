@@ -148,25 +148,13 @@ public:
     int build_variables(const JsonValue& circuit_doc);
 
     /**
-     * @brief Parses the name of a signal, such as `%IN3`, `%OUT0`, `%F2`, or `%B[4]`.
+     * @brief Parses the name of a signal, such as `%DIN3`, `%DOUT0`, `%F2`, or `%B[4]`.
      *
      * @param[in] in Name of the signal.
      * @param[out] out Receives the address in the process image.
      * @return `true` if the region and the number are valid.
      */
     [[nodiscard]] static bool parse_register_addr(const std::string& in, uint16_t* out);
-
-    /**
-     * @brief Returns the current spelling of an address with a name that isn't used any more, such as `%OUT0` for `%Q0`.
-     *
-     * @param[in] address Address as written in a circuit or a board profile.
-     * @param[in] name_for_i What `%I` stands for, since it was used for inputs and for integers.
-     * @return The new spelling, or an empty string if @p address isn't an old one.
-     */
-    [[nodiscard]] static std::string renamed_address(const std::string& address, const std::string& name_for_i = "IN");
-
-    /** @brief Returns " Write '%OUT0'." for `%Q0`, and an empty string if @p address isn't an old name. */
-    [[nodiscard]] static std::string old_address_hint(const std::string& address);
 
     /** @brief Says what is wrong with the `function_id` of a custom node, or returns an empty string. */
     [[nodiscard]] static std::string custom_function_error(const JsonValue& node);

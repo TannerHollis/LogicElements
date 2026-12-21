@@ -98,7 +98,7 @@ LogicElements turns any microcontroller into a field-programmable PLC where:
 │   ┌──────────────────────────────────────────────────────────────────────┐  │
 │   │ Virtual Machine Activation (le_vm.c):                                │  │
 │   │   • le_storage_activate_slot() -> Points VM to Flash (XIP) or RAM   │  │
-│   │   • Initializes Process Image (%IN, %OUT, %B, %F, Timers)           │  │
+│   │   • Initializes Process Image (%DIN, %DOUT, %B, %F, Timers)           │  │
 │   │   • Resumes deterministic PLC execution loop (le_vm_step)            │  │
 │   └──────────────────────────────────────────────────────────────────────┘  │
 └─────────────────────────────────────────────────────────────────────────────┘
@@ -561,9 +561,9 @@ Allows technicians to use any standard serial terminal (such as PuTTY, TeraTerm,
 | `select <slot>` | Switch active slot and reload VM on the fly | `select 1` |
 | `swap <slot>` | Bump-free online program swap preserving live register state | `swap 1` |
 | `run` / `stop` | Start or pause PLC scan execution | `run` |
-| `reset` | Clear process image memory (`%IN`, `%OUT`, `%B`, `%F`) | `reset` |
+| `reset` | Clear process image memory (`%DIN`, `%DOUT`, `%B`, `%F`) | `reset` |
 | `io` | Print live table of digital inputs, outputs, and coils | `io` |
-| `set <addr> <v>`| Set a signal once. The program can change it in the next scan | `set %IN0 1` |
+| `set <addr> <v>`| Set a signal once. The program can change it in the next scan | `set %DIN0 1` |
 | `upload <s> [xmodem]`| Upload `.lebin` using secure XMODEM-CRC transfer | `upload 0 xmodem` |
 | `upload <s> hex` | Upload `.lebin` by pasting ASCII hexadecimal string | `upload 0 hex` |
 
@@ -806,8 +806,8 @@ Adopters can fine-tune memory limits, core topology, and feature switches to mat
 #define LE_SLOT_SIZE_BYTES      2048    /* 2 KB per slot */
 
 /* Physical board hardware pin capacities */
-#define LE_MAX_DIGITAL_IN       64      /* %IN */
-#define LE_MAX_DIGITAL_OUT      64      /* %OUT */
+#define LE_MAX_DIGITAL_IN       64      /* %DIN */
+#define LE_MAX_DIGITAL_OUT      64      /* %DOUT */
 #define LE_MAX_ANALOG_IN        16      /* %AIN */
 #define LE_MAX_ANALOG_OUT       16      /* %AOUT */
 
@@ -875,12 +875,12 @@ Example `my_board.leconfig`:
   ],
   "pin_map": {
     "inputs": {
-      "%IN0": { "pin": "PA0", "alias": "ESTOP_BUTTON", "desc": "Emergency Stop Contact" },
-      "%IN1": { "pin": "PA1", "alias": "START_PB", "desc": "Start Pushbutton" }
+      "%DIN0": { "pin": "PA0", "alias": "ESTOP_BUTTON", "desc": "Emergency Stop Contact" },
+      "%DIN1": { "pin": "PA1", "alias": "START_PB", "desc": "Start Pushbutton" }
     },
     "outputs": {
-      "%OUT0": { "pin": "PB0", "alias": "MOTOR_CONTACTOR", "desc": "Main Motor Contactor" },
-      "%OUT1": { "pin": "PB7", "alias": "FAULT_PILOT", "desc": "Red Fault Warning Strobe" }
+      "%DOUT0": { "pin": "PB0", "alias": "MOTOR_CONTACTOR", "desc": "Main Motor Contactor" },
+      "%DOUT1": { "pin": "PB7", "alias": "FAULT_PILOT", "desc": "Red Fault Warning Strobe" }
     }
   }
 }
@@ -897,7 +897,7 @@ le_compile circuit.json -b my_board.leconfig -o circuit.lebin
 py tools/compiler/le_compiler.py circuit.json -b my_board.leconfig -o circuit.lebin
 ```
 
-- **Pin aliases**: The schematic can use symbolic names (`ESTOP_BUTTON`, `MOTOR_CONTACTOR`), and the compiler maps them to `%IN0` and `%OUT0`.
+- **Pin aliases**: The schematic can use symbolic names (`ESTOP_BUTTON`, `MOTOR_CONTACTOR`), and the compiler maps them to `%DIN0` and `%DOUT0`.
 - **Constraint checks**: Rejects circuits using more I/O than the board possesses or referencing opcodes not enabled on the board.
 - **Custom node resolution**: Resolves schematic blocks of type `BOARD_PWM` into `LE_OP_BLOCK` calls of the function with that number. Functions count from 0.
 

@@ -4,7 +4,7 @@
     {
       "name": "IN1",
       "type": "DIGITALINPUT",
-      "address": "%IN0"
+      "address": "%DIN0"
     }
   ],
   "nets": []

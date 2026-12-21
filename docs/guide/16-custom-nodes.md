@@ -77,8 +77,8 @@ The function runs inside the scan, so follow these rules:
 The simulated board already has this node as function 3, after a square root (0) and two more. The script `ch16_custom.py` describes it in a profile, compiles a circuit, and tries all eight combinations:
 
 ```output
-[0000]  BLOCK          custom 3  BLK[0]       -            -> 3->1 [%IN[0] %IN[1] %IN[2] | T_B[0]]
-[0001]  MOVE           0x00      T_B[0]       -            -> %OUT[0]
+[0000]  BLOCK          custom 3  BLK[0]       -            -> 3->1 [%DIN[0] %DIN[1] %DIN[2] | T_B[0]]
+[0001]  MOVE           0x00      T_B[0]       -            -> %DOUT[0]
 0 0 0 -> 0
 0 0 1 -> 0
 0 1 0 -> 0

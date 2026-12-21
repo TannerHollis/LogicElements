@@ -81,8 +81,8 @@ typedef struct {
 
     /* Resource allocation statistics */
     int instruction_count;     /**< Total number of virtual machine instructions emitted. */
-    int din_count;             /**< Total number of physical digital input channels mapped (%IN). */
-    int dout_count;            /**< Total number of physical digital output channels mapped (%OUT). */
+    int din_count;             /**< Total number of physical digital input channels mapped (%DIN). */
+    int dout_count;            /**< Total number of physical digital output channels mapped (%DOUT). */
     int ain_count;             /**< Total number of physical analog input channels mapped (%AIN). */
     int aout_count;            /**< Total number of physical analog output channels mapped (%AOUT). */
     int bool_reg_count;        /**< Total number of boolean memory registers allocated (%B). */

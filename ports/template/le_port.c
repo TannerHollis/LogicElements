@@ -66,18 +66,18 @@ typedef struct {
 } le_pin_map_t;
 
 static const le_pin_map_t INPUT_MAP[] = {
-    { 0, 0 }, /* %IN[0] -> Port 0, Pin 0 */
-    { 0, 1 }, /* %IN[1] -> Port 0, Pin 1 */
-    { 0, 2 }, /* %IN[2] -> Port 0, Pin 2 */
-    { 0, 3 }, /* %IN[3] -> Port 0, Pin 3 */
+    { 0, 0 }, /* %DIN[0] -> Port 0, Pin 0 */
+    { 0, 1 }, /* %DIN[1] -> Port 0, Pin 1 */
+    { 0, 2 }, /* %DIN[2] -> Port 0, Pin 2 */
+    { 0, 3 }, /* %DIN[3] -> Port 0, Pin 3 */
 };
 #define NUM_INPUTS (sizeof(INPUT_MAP) / sizeof(INPUT_MAP[0]))
 
 static const le_pin_map_t OUTPUT_MAP[] = {
-    { 1, 0 }, /* %OUT[0] -> Port 1, Pin 0 */
-    { 1, 1 }, /* %OUT[1] -> Port 1, Pin 1 */
-    { 1, 2 }, /* %OUT[2] -> Port 1, Pin 2 */
-    { 1, 3 }, /* %OUT[3] -> Port 1, Pin 3 */
+    { 1, 0 }, /* %DOUT[0] -> Port 1, Pin 0 */
+    { 1, 1 }, /* %DOUT[1] -> Port 1, Pin 1 */
+    { 1, 2 }, /* %DOUT[2] -> Port 1, Pin 2 */
+    { 1, 3 }, /* %DOUT[3] -> Port 1, Pin 3 */
 };
 #define NUM_OUTPUTS (sizeof(OUTPUT_MAP) / sizeof(OUTPUT_MAP[0]))
 
@@ -117,7 +117,7 @@ void le_port_write_outputs(const le_process_image_t* img)
 {
     if (!img) return;
 
-    /* 1. Flush Digital Outputs (%OUT) to physical pins */
+    /* 1. Flush Digital Outputs (%DOUT) to physical pins */
     for (uint8_t i = 0; i < NUM_OUTPUTS; i++)
     {
         bool state = le_process_image_get_bool(img, LE_ADDR_MAKE_DOUT(i));

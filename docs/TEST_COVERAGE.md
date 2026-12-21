@@ -88,7 +88,7 @@ circuit compiles into expected bytecode/state.
 | Alias validation | test_alias_error_paths (name length, unresolvable target, 33-alias table resolves) |
 | Determinism | test_binary_determinism (byte-identical repeat compiles) |
 | Header format | test_binary_header_fields (40-byte header, all count fields, rsvd==0) |
-| Disassembly | test_disasm_content (%IN/%OUT/%F mnemonics + alias table) |
+| Disassembly | test_disasm_content (%DIN/%DOUT/%F mnemonics + alias table) |
 | Optimizer guards | test_dce_preserves_stateful + test_inversion_combinations |
 | Full pipeline | test_integrated_pipeline_step (multi-scan DIN->TON->AND->DOUT + float->CMP->DOUT) |
 | Capacity contract | test_register_limits_load_reject (compile ok, loader LE_ERR_CAPACITY) |

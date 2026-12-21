@@ -234,11 +234,11 @@ extern "C" {
 /* ========================================================================== */
 
 #ifndef LE_MAX_DIGITAL_IN
-#define LE_MAX_DIGITAL_IN               64      /**< Max physical digital inputs (%IN) */
+#define LE_MAX_DIGITAL_IN               64      /**< Max physical digital inputs (%DIN) */
 #endif
 
 #ifndef LE_MAX_DIGITAL_OUT
-#define LE_MAX_DIGITAL_OUT              64      /**< Max physical digital outputs (%OUT) */
+#define LE_MAX_DIGITAL_OUT              64      /**< Max physical digital outputs (%DOUT) */
 #endif
 
 #ifndef LE_MAX_ANALOG_IN

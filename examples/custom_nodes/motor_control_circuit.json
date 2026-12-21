@@ -4,17 +4,17 @@
     {
       "name": "START_BTN",
       "type": "DIGITALINPUT",
-      "address": "%IN0"
+      "address": "%DIN0"
     },
     {
       "name": "STOP_BTN",
       "type": "DIGITALINPUT",
-      "address": "%IN1"
+      "address": "%DIN1"
     },
     {
       "name": "RESET_INDEX",
       "type": "DIGITALINPUT",
-      "address": "%IN2"
+      "address": "%DIN2"
     },
     {
       "name": "SPEED_POT",
@@ -39,12 +39,12 @@
     {
       "name": "RUN_CONTACTOR",
       "type": "DIGITALOUTPUT",
-      "address": "%OUT0"
+      "address": "%DOUT0"
     },
     {
       "name": "STATUS_LED",
       "type": "DIGITALOUTPUT",
-      "address": "%OUT1"
+      "address": "%DOUT1"
     }
   ],
   "nets": [

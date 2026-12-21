@@ -72,14 +72,14 @@ The middle of its output lists the instructions, in the order in which every sca
 [0000]  SCALE_F        #0        %AIN[0]      SCL[0]       -> %F[1]
 [0001]  CMP_GT         0x00      %F[1]        %F[0]        -> %B[2]
 [0002]  TON            #0        %B[2]        -            -> %B[2]
-[0003]  SR             0x00      %B[2]        %IN[0]       -> %B[1]
-[0004]  OR             0x00      %IN[1]       %B[2]        -> %B[2]
-[0005]  MOVE           0x00      %B[1]        -            -> %OUT[1]
-[0006]  RS             0x00      %IN[0]       %B[2]        -> %B[0]
-[0007]  MOVE           0x00      %B[0]        -            -> %OUT[0]
+[0003]  SR             0x00      %B[2]        %DIN[0]       -> %B[1]
+[0004]  OR             0x00      %DIN[1]       %B[2]        -> %B[2]
+[0005]  MOVE           0x00      %B[1]        -            -> %DOUT[1]
+[0006]  RS             0x00      %DIN[0]       %B[2]        -> %B[0]
+[0007]  MOVE           0x00      %B[0]        -            -> %DOUT[0]
 ```
 
-Names such as `%AIN[0]`, `%IN[1]`, and `%OUT[0]` are pins, and `%B` and `%F` are places in memory, for bits and for numbers. [Chapter 8](08-scan-cycle.md#image) describes them all.
+Names such as `%AIN[0]`, `%DIN[1]`, and `%DOUT[0]` are pins, and `%B` and `%F` are places in memory, for bits and for numbers. [Chapter 8](08-scan-cycle.md#image) describes them all.
 
 The first line scales the reading of the sensor to amperes, and stores it in `%F[1]`. The second one compares it with `%F[0]`, which holds 120. In `%B[2]` you can see the compiler save memory:
 three signals use it one after the other, because none of them is needed any longer when the next one arrives.
@@ -92,7 +92,7 @@ The script `ch03_pump.py` plays the part of the people and the pump. The followi
 
 ```python
 amps(150)
-trip = bench.run_until("%OUT0", False)
+trip = bench.run_until("%DOUT0", False)
 show(f"150 A: stopped after {trip:.2f} s")
 ```
 
@@ -119,7 +119,7 @@ The pump keeps running after the button, ignores 80 A, stops after two seconds o
 A delay of two seconds might be too short for a large motor. Set `TRIP_DELAY_S` to 5.0 in the file, and compile again. The instructions stay the same, and the file has the same size. Only the setting of the timer changes, and
 [chapter 6](06-compiler.md#example-settings) shows you where it is.
 
-> **Try it:** Press STOP and START at the same time. Which one wins? Look at the type of `RUN`, predict the answer, and check it by setting `%IN0` and `%IN1` in a copy of the script.
+> **Try it:** Press STOP and START at the same time. Which one wins? Look at the type of `RUN`, predict the answer, and check it by setting `%DIN0` and `%DIN1` in a copy of the script.
 
 ## What to remember
 

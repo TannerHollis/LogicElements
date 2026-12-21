@@ -105,7 +105,7 @@ Open it with `le term -p COM3`, or with `le sim -i` without a board. To leave it
 | `swap <slot>` | [Replaces the program](14-storage-and-swaps.md#swap) between two scans, and keeps the state |
 | `run`, `stop` | Starts or stops the virtual machine |
 | `io` | Shows inputs and outputs |
-| `set <address> <value>` | [Sets a signal once](08-scan-cycle.md#set), such as `set %IN0 1` |
+| `set <address> <value>` | [Sets a signal once](08-scan-cycle.md#set), such as `set %DIN0 1` |
 | `pulse <alias> <seconds>` | Turns a signal on for a time, 1 s by default |
 | `upload <slot>` | Receives a program, with XMODEM or as hexadecimal text |
 | `reset` | [Starts the program over](15-communicate.md#reset) |

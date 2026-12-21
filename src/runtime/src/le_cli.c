@@ -74,8 +74,8 @@ static void cmd_help(void)
     cli_print("  run                     Start logic execution\r\n");
     cli_print("  stop                    Pause logic execution\r\n");
     cli_print("  reset                   Reset process image memory\r\n");
-    cli_print("  io                      Print live Process Image (%IN, %OUT, %AIN, %AOUT, %B)\r\n");
-    cli_print("  set <addr> <val>        Set a signal once (e.g. 'set %IN0 1' or 'set %B0 1')\r\n");
+    cli_print("  io                      Print live Process Image (%DIN, %DOUT, %AIN, %AOUT, %B)\r\n");
+    cli_print("  set <addr> <val>        Set a signal once (e.g. 'set %DIN0 1' or 'set %B0 1')\r\n");
     cli_print("  pulse <name> [sec]      Pulse an alias for N seconds (default 1 s), e.g. \"pulse TRIP 2\"\r\n");
     cli_print("  upload <slot> [xmodem]  Upload .lebin via secure XMODEM-CRC\r\n");
     cli_print("  upload <slot> hex       Upload .lebin by pasting Hex string\r\n");
@@ -281,12 +281,12 @@ static void cmd_io(le_cli_t* cli)
 
     cli_print("  Digital Inputs:\r\n    ");
     for (int i = 0; i < 8 && i < LE_MAX_DIGITAL_IN; i++) {
-        snprintf(buf, sizeof(buf), "%%IN[%d]=%d  ", i, le_process_image_get_bool(&cli->vm->image, LE_ADDR_MAKE_DIN(i)));
+        snprintf(buf, sizeof(buf), "%%DIN[%d]=%d  ", i, le_process_image_get_bool(&cli->vm->image, LE_ADDR_MAKE_DIN(i)));
         cli_print(buf);
     }
     cli_print("\r\n  Digital Outputs:\r\n    ");
     for (int i = 0; i < 8 && i < LE_MAX_DIGITAL_OUT; i++) {
-        snprintf(buf, sizeof(buf), "%%OUT[%d]=%d  ", i, le_process_image_get_bool(&cli->vm->image, LE_ADDR_MAKE_DOUT(i)));
+        snprintf(buf, sizeof(buf), "%%DOUT[%d]=%d  ", i, le_process_image_get_bool(&cli->vm->image, LE_ADDR_MAKE_DOUT(i)));
         cli_print(buf);
     }
     cli_print("\r\n  Analog Inputs:\r\n    ");
@@ -315,13 +315,13 @@ static void cmd_set(le_cli_t* cli, const char* args)
     char addr_str[32] = {0};
     int val = 0;
     if (sscanf(args, "%31s %d", addr_str, &val) < 2) {
-        cli_print("Usage: set <addr> <val> (e.g. 'set %IN0 1', 'set %AIN0 1024', 'set %B0 1' or 'set 0x0000 1')\r\n");
+        cli_print("Usage: set <addr> <val> (e.g. 'set %DIN0 1', 'set %AIN0 1024', 'set %B0 1' or 'set 0x0000 1')\r\n");
         return;
     }
 
-    /* A name and a number, such as %IN3 or %IN[3], or a number such as 0x1003 */
+    /* A name and a number, such as %DIN3 or %DIN[3], or a number such as 0x1003 */
     static const struct { const char* name; uint16_t region; } REGIONS[] = {
-        {"IN", LE_REGION_DIN}, {"OUT", LE_REGION_DOUT}, {"AIN", LE_REGION_AIN}, {"AOUT", LE_REGION_AOUT},
+        {"DIN", LE_REGION_DIN}, {"DOUT", LE_REGION_DOUT}, {"AIN", LE_REGION_AIN}, {"AOUT", LE_REGION_AOUT},
         {"B", LE_REGION_BOOL_REG}, {"N", LE_REGION_INT_REG}, {"F", LE_REGION_FLOAT},
 #if LE_ENABLE_COMPLEX
         {"C", LE_REGION_CMPLX},
@@ -353,7 +353,7 @@ static void cmd_set(le_cli_t* cli, const char* args)
     const unsigned long number = strtoul(digits, &end, length > 0 ? 10 : 0);
     if (bracket && end && *end == ']') end++;
     if (!known || digits[0] < '0' || digits[0] > '9' || !end || *end != '\0' || number > last) {
-        cli_print("Error: No such address. Write it like %IN0, %OUT0, %AIN0, %AOUT0, %B0, %N0, %F0, %C0, or 0x1000.\r\n");
+        cli_print("Error: No such address. Write it like %DIN0, %DOUT0, %AIN0, %AOUT0, %B0, %N0, %F0, %C0, or 0x1000.\r\n");
         return;
     }
     addr += (uint32_t)number;

@@ -5,8 +5,8 @@ from bench import Bench, compile_circuit
 
 
 def one(element: dict, digital_out: bool = False, digital_in: bool = False, scan_rate: int = 100) -> dict:
-    source = {"name": "X", "type": "DIGITALINPUT", "address": "%IN0"} if digital_in else {"name": "X", "type": "ANALOGINPUT", "channel": 0, "mode": "raw"}
-    sink = {"name": "Y", "type": "DIGITALOUTPUT", "address": "%OUT0"} if digital_out else {"name": "Y", "type": "ANALOGOUTPUT", "channel": 0}
+    source = {"name": "X", "type": "DIGITALINPUT", "address": "%DIN0"} if digital_in else {"name": "X", "type": "ANALOGINPUT", "channel": 0, "mode": "raw"}
+    sink = {"name": "Y", "type": "DIGITALOUTPUT", "address": "%DOUT0"} if digital_out else {"name": "Y", "type": "ANALOGOUTPUT", "channel": 0}
     return {"name": "One", "scan_rate_hz": scan_rate, "elements": [source, {"name": "E", **element}, sink],
             "nets": [{"output": {"name": "X", "port": "out"}, "inputs": [{"name": "E", "port": "in"}]},
                      {"output": {"name": "E", "port": "out"}, "inputs": [{"name": "Y", "port": "in"}]}]}
@@ -15,9 +15,9 @@ def one(element: dict, digital_out: bool = False, digital_in: bool = False, scan
 def timer(kind: str) -> str:
     bench, line = Bench(compile_circuit(one({"type": kind, "preset_ms": 50}, True, True))), ""
     for scan in range(24):
-        bench["%IN0"] = 3 <= scan < 13
+        bench["%DIN0"] = 3 <= scan < 13
         bench.step()
-        line += "#" if bench["%OUT0"] else "."
+        line += "#" if bench["%DOUT0"] else "."
     return line
 
 

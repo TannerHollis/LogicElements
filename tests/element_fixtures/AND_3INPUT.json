@@ -2,10 +2,10 @@
   "name": "Element_AND_3INPUT",
   "elements": [
     { "name": "AND3", "type": "AND" },
-    { "name": "IN1", "type": "DIGITALINPUT", "address": "%IN0" },
-    { "name": "IN2", "type": "DIGITALINPUT", "address": "%IN1" },
-    { "name": "IN3", "type": "DIGITALINPUT", "address": "%IN2" },
-    { "name": "OUT", "type": "DIGITALOUTPUT", "address": "%OUT0" }
+    { "name": "IN1", "type": "DIGITALINPUT", "address": "%DIN0" },
+    { "name": "IN2", "type": "DIGITALINPUT", "address": "%DIN1" },
+    { "name": "IN3", "type": "DIGITALINPUT", "address": "%DIN2" },
+    { "name": "OUT", "type": "DIGITALOUTPUT", "address": "%DOUT0" }
   ],
   "nets": [
     { "output": { "name": "IN1", "port": "out" }, "inputs": [ { "name": "AND3", "port": "in_a" } ] },

@@ -29,7 +29,7 @@ extern "C" {
 /* Packed, because the program file holds the channels at any address */
 #pragma pack(push, 1)
 typedef struct {
-    uint16_t address;       /**< Process-image virtual address (%IN, %OUT, %B) */
+    uint16_t address;       /**< Process-image virtual address (%DIN, %DOUT, %B) */
     uint8_t  trigger_mode;  /**< LE_SER_EDGE_RISING, LE_SER_EDGE_FALLING, or LE_SER_EDGE_BOTH */
     uint8_t  reserved;
 } le_ser_channel_t;

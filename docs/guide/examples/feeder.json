@@ -2,16 +2,16 @@
   "name": "Feeder",
   "scan_rate_hz": 960,
   "variables": { "PICKUP_RMS": 5.0 },
-  "aliases": { "TRIP": "%OUT0", "AMPS": "AMPS", "RESET": "%IN0" },
+  "aliases": { "TRIP": "%DOUT0", "AMPS": "AMPS", "RESET": "%DIN0" },
   "elements": [
-    { "name": "RESET",   "type": "DIGITALINPUT", "address": "%IN0" },
+    { "name": "RESET",   "type": "DIGITALINPUT", "address": "%DIN0" },
     { "name": "SAMPLE",  "type": "ANALOGINPUT", "channel": 0, "mode": "raw" },
     { "name": "AMPS",    "type": "FLOATREGISTER" },
     { "name": "CURRENT", "type": "PHASOR_1P", "samples_per_cycle": 16, "self_sync": true },
     { "name": "POLAR",   "type": "COMPLEX2POLAR" },
     { "name": "OC51",    "type": "OVERCURRENT_51", "pickup": "%PICKUP_RMS% * sqrt(2)", "time_dial": 0.5, "curve_type": "IEC_VERY" },
     { "name": "SEAL",    "type": "SR" },
-    { "name": "TRIP",    "type": "DIGITALOUTPUT", "address": "%OUT0" }
+    { "name": "TRIP",    "type": "DIGITALOUTPUT", "address": "%DOUT0" }
   ],
   "nets": [
     { "output": { "name": "SAMPLE", "port": "out" },     "inputs": [ { "name": "CURRENT", "port": "sample" } ] },

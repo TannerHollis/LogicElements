@@ -31,8 +31,8 @@ before = signal;
 The compiler makes two instructions from it. No trace of the block is left at run time:
 
 ```output
-[0000]  AND            ~B        %IN[0]       %B[0]        -> %OUT[0]
-[0001]  MOVE           0x00      %IN[0]       -            -> %B[0]
+[0000]  AND            ~B        %DIN[0]       %B[0]        -> %DOUT[0]
+[0001]  MOVE           0x00      %DIN[0]       -            -> %B[0]
 ```
 
 The `~B` means that `AND` inverts its second input. So the first line is `signal && !before`, and the second one stores the signal for the next scan. The script `ch05_hdl.py` feeds it six scans:

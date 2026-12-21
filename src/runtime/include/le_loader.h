@@ -62,7 +62,7 @@ le_status_t le_loader_load(le_vm_t* vm, const uint8_t* buffer, size_t size);
  * @brief Performs a bump-free online program swap into a running virtual machine.
  *
  * Validates the candidate program in @p buffer without modifying @p vm.
- * If valid, captures live outputs (%OUT, %AOUT), common direct registers (%B, %F, %N, %C),
+ * If valid, captures live outputs (%DOUT, %AOUT), common direct registers (%B, %F, %N, %C),
  * re-mapped symbolic alias values, and live internal state blocks (timers, counters, filters, PID),
  * loads the new bytecode program, and restores live state so execution continues seamlessly
  * without physical terminal glitches or dropping state.

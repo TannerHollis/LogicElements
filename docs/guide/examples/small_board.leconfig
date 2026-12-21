@@ -9,8 +9,8 @@
   "features": { "protection": false, "complex": false, "analog": true, "dsp": true, "serial_bus": false },
   "pin_map": {
     "digital": {
-      "inputs": { "%IN0": {}, "%IN1": {}, "%IN2": {}, "%IN3": {} },
-      "outputs": { "%OUT0": {}, "%OUT1": {} }
+      "inputs": { "%DIN0": {}, "%DIN1": {}, "%DIN2": {}, "%DIN3": {} },
+      "outputs": { "%DOUT0": {}, "%DOUT1": {} }
     },
     "analog": { "inputs": { "%AIN0": {} }, "outputs": {} }
   }

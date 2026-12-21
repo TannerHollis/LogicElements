@@ -170,7 +170,7 @@ int le_host_force_io(le_host_comms_t* client, uint16_t addr, uint8_t value, uint
 int le_host_pulse(le_host_comms_t* client, uint16_t addr, uint32_t duration_ms, uint32_t timeout_ms);
 
 /**
- * @brief Requests a live snapshot of the MCU process image (%IN, %OUT, %B).
+ * @brief Requests a live snapshot of the MCU process image (%DIN, %DOUT, %B).
  *
  * @param client Host comms context.
  * @param out_buf Buffer to receive raw bitfield payload.

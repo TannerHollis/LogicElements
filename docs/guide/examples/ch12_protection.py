@@ -14,7 +14,7 @@ def feeder_trip(multiple: float, limit: float = 60.0) -> tuple[float | None, flo
     for k in range(round(limit * 960)):
         bench["%AIN0"] = peak * math.sin(2 * math.pi * 60 * k / 960)
         bench.step()
-        if bench["%OUT0"]:
+        if bench["%DOUT0"]:
             return bench.seconds, bench["%AMPS"]
     return None, bench["%AMPS"]
 
@@ -30,7 +30,7 @@ def wire(source: str, target: str, port: str, out: str = "out") -> dict:
 def two_phasors(element: dict, first: str, second: str) -> dict:
     """An element with two phasor inputs, each made from two analog inputs."""
     return {"name": "Two", "elements": [*pins(4), {"name": "P", "type": "RECT2COMPLEX"}, {"name": "Q", "type": "RECT2COMPLEX"},
-                                        {"name": "E", **element}, {"name": "T", "type": "DIGITALOUTPUT", "address": "%OUT0"}],
+                                        {"name": "E", **element}, {"name": "T", "type": "DIGITALOUTPUT", "address": "%DOUT0"}],
             "nets": [wire("X0", "P", "a"), wire("X1", "P", "b"), wire("X2", "Q", "a"), wire("X3", "Q", "b"),
                      wire("P", "E", first), wire("Q", "E", second), wire("E", "T", "in")]}
 
@@ -39,7 +39,7 @@ def trips(program: bytes, p: complex, q: complex) -> bool:
     bench = Bench(program)
     bench["%AIN0"], bench["%AIN1"], bench["%AIN2"], bench["%AIN3"] = p.real, p.imag, q.real, q.imag
     bench.step()
-    return bench["%OUT0"]
+    return bench["%DOUT0"]
 
 
 DIFF = compile_circuit(two_phasors({"type": "DIFF_87", "input_count": 2, "o87p": 0.3, "slp1": 0.25, "irs1": 1.5, "slp2": 0.6}, "a", "b"))

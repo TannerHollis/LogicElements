@@ -205,8 +205,8 @@ The master configuration is organized into 8 distinct architectural domains:
 > **Circuit-Driven Dynamic NVRAM Allocation**: Modern LogicElements does not impose rigid compile-time partition limits for retentive registers, Sequence of Events (SER) logs, or oscillography event records. Instead, the loaded `.lebin` circuit declares its exact retentive register count, SER depth, and oscillography event records. The runtime dynamically packs them into `LE_NVRAM_TOTAL_BYTES` at load time, recording dynamic offsets in the NVRAM manifest.
 
 #### 5. Physical Hardware I/O Capacity
-- **`LE_MAX_DIGITAL_IN`**: Maximum physical digital input pins (`%IN`, default `64`).
-- **`LE_MAX_DIGITAL_OUT`**: Maximum physical digital output pins (`%OUT`, default `64`).
+- **`LE_MAX_DIGITAL_IN`**: Maximum physical digital input pins (`%DIN`, default `64`).
+- **`LE_MAX_DIGITAL_OUT`**: Maximum physical digital output pins (`%DOUT`, default `64`).
 - **`LE_MAX_ANALOG_IN`**: Maximum physical ADC channels (`%AIN`, default `16`).
 - **`LE_MAX_ANALOG_OUT`**: Maximum physical DAC/PWM channels (`%AOUT`, default `16`).
 
@@ -286,12 +286,12 @@ Place `<your_board>.leconfig` in `profiles/<your_board>.leconfig` (or `ports/<yo
   ],
   "pin_map": {
     "inputs": {
-      "%IN0": {"alias": "ESTOP", "pin": "PA0", "desc": "Emergency Stop (NC)"},
-      "%IN1": {"alias": "START_PB", "pin": "PA1", "desc": "Start Pushbutton (NO)"}
+      "%DIN0": {"alias": "ESTOP", "pin": "PA0", "desc": "Emergency Stop (NC)"},
+      "%DIN1": {"alias": "START_PB", "pin": "PA1", "desc": "Start Pushbutton (NO)"}
     },
     "outputs": {
-      "%OUT0": {"alias": "MOTOR_CONTACTOR", "pin": "PB0", "desc": "Main Motor Contactor"},
-      "%OUT1": {"alias": "RUN_LAMP", "pin": "PB1", "desc": "Running Pilot Lamp"}
+      "%DOUT0": {"alias": "MOTOR_CONTACTOR", "pin": "PB0", "desc": "Main Motor Contactor"},
+      "%DOUT1": {"alias": "RUN_LAMP", "pin": "PB1", "desc": "Running Pilot Lamp"}
     },
     "analog": {
       "%AIN0": {"alias": "LINE_CURRENT", "pin": "PC0", "desc": "CT Analog Input (0-3.3V)"}
@@ -319,14 +319,14 @@ typedef struct {
 } bsp_gpio_pin_t;
 
 static const bsp_gpio_pin_t INPUT_MAP[] = {
-    { GPIOA, GPIO_PIN_0 }, // %IN 0
-    { GPIOA, GPIO_PIN_1 }, // %IN 1
+    { GPIOA, GPIO_PIN_0 }, // %DIN 0
+    { GPIOA, GPIO_PIN_1 }, // %DIN 1
 };
 #define NUM_INPUTS (sizeof(INPUT_MAP) / sizeof(INPUT_MAP[0]))
 
 static const bsp_gpio_pin_t OUTPUT_MAP[] = {
-    { GPIOB, GPIO_PIN_0 }, // %OUT 0
-    { GPIOB, GPIO_PIN_1 }, // %OUT 1
+    { GPIOB, GPIO_PIN_0 }, // %DOUT 0
+    { GPIOB, GPIO_PIN_1 }, // %DOUT 1
 };
 #define NUM_OUTPUTS (sizeof(OUTPUT_MAP) / sizeof(OUTPUT_MAP[0]))
 ```
@@ -337,7 +337,7 @@ void le_port_read_inputs(le_process_image_t* img)
 {
     if (!img) return;
 
-    /* 1. Sample Digital Inputs (%IN) */
+    /* 1. Sample Digital Inputs (%DIN) */
     for (uint8_t i = 0; i < NUM_INPUTS; i++) {
         bool state = (HAL_GPIO_ReadPin(INPUT_MAP[i].port, INPUT_MAP[i].pin) == GPIO_PIN_SET);
         le_process_image_set_bool(img, LE_ADDR_MAKE_DIN(i), state);
@@ -356,7 +356,7 @@ void le_port_write_outputs(const le_process_image_t* img)
 {
     if (!img) return;
 
-    /* 1. Flush Digital Outputs (%OUT) */
+    /* 1. Flush Digital Outputs (%DOUT) */
     for (uint8_t i = 0; i < NUM_OUTPUTS; i++) {
         bool state = le_process_image_get_bool(img, LE_ADDR_MAKE_DOUT(i));
         HAL_GPIO_WritePin(OUTPUT_MAP[i].port, OUTPUT_MAP[i].pin, state ? GPIO_PIN_SET : GPIO_PIN_RESET);

@@ -19,7 +19,7 @@ A circuit is one JSON object. The following table lists its main members.
 | `name` | No | A name for you |
 | `scan_rate_hz` | No | How many times per second the circuit runs. Without it, the firmware decides. |
 | `variables` | No | Named numbers and formulas for use in properties |
-| `aliases` | No | Names that the board can look up, such as `TRIP` for `%OUT0` |
+| `aliases` | No | Names that the board can look up, such as `TRIP` for `%DOUT0` |
 
 Set `scan_rate_hz` in every circuit that has timers, filters, or protection elements. With it, the compiler can [check the time budget](10-timing.md).
 
@@ -47,8 +47,8 @@ Most elements only talk to other elements. Four types connect the circuit to the
 
 | Type | Pin 3 is written as |
 | --- | --- |
-| `DIGITALINPUT` | `"address": "%IN3"` |
-| `DIGITALOUTPUT` | `"address": "%OUT3"` |
+| `DIGITALINPUT` | `"address": "%DIN3"` |
+| `DIGITALOUTPUT` | `"address": "%DOUT3"` |
 | `ANALOGINPUT` | `"channel": 3` or `"address": "%AIN3"` |
 | `ANALOGOUTPUT` | `"channel": 3` or `"address": "%AOUT3"` |
 
@@ -58,7 +58,7 @@ If the [profile of your board](06-compiler.md#profile) gives its pins names, you
 
 > **Tip:** Give every pin element an address or a channel. Without one, the element gets the next free pin. If you then add an element in the middle of the file, the pins after it move.
 
-> **Note:** Each kind of pin and each type of element has one name. Earlier versions had several, such as `%I3` or `%Q3` for pins and `LE_AND` or `ADD_F` for types. If an older circuit contains one of them, the compiler stops, and the message shows
+> **Note:** Each kind of pin and each type of element has one name. Earlier versions had several, such as `%I3`, `%IN3`, or `%Q3` for pins and `LE_AND` or `ADD_F` for types. If an older circuit contains one of them, the compiler stops, and the message shows
 > the name to write instead.
 
 Pins are the only signals that you place yourself. The compiler finds a place in memory for all others, and [chapter 8](08-scan-cycle.md#image) shows where they go.
@@ -70,7 +70,7 @@ Pins are the only signals that you place yourself. The compiler finds a place in
 An output can also say which value it takes when the program isn't in control. Use `safe_state` for a digital output, and `safe_value` for an analog one:
 
 ```json
-{ "name": "BRAKE", "type": "DIGITALOUTPUT", "address": "%OUT1", "safe_state": 1 }
+{ "name": "BRAKE", "type": "DIGITALOUTPUT", "address": "%DOUT1", "safe_state": 1 }
 ```
 
 The brake engages when somebody stops the program, and after a scan that failed. The next good scan gives control back to the circuit. An output without a safe value keeps its last value.
@@ -129,10 +129,10 @@ If a formula has no result, such as a division by zero or an unknown function, t
 Names of elements stay on your computer. If the board or a connected program needs to find a signal by name, list it under `aliases`, as the feeder relay does:
 
 ```json
-"aliases": { "TRIP": "%OUT0", "AMPS": "AMPS", "RESET": "%IN0" }
+"aliases": { "TRIP": "%DOUT0", "AMPS": "AMPS", "RESET": "%DIN0" }
 ```
 
-An alias can have up to seven characters, and a program can have up to 32. The target is a pin, such as `%OUT0`, or the name of an element, such as the register `AMPS`. You can't write the number of a register, such as `%F0`, because the compiler chooses it. In the pump, the script gives the aliases `PUMP` and `AMPS` to two pins, and the
+An alias can have up to seven characters, and a program can have up to 32. The target is a pin, such as `%DOUT0`, or the name of an element, such as the register `AMPS`. You can't write the number of a register, such as `%F0`, because the compiler chooses it. In the pump, the script gives the aliases `PUMP` and `AMPS` to two pins, and the
 board finds them here:
 
 ```output
@@ -164,8 +164,8 @@ A circuit is tied together by names, and a typing error in one of them breaks a 
 | A place for a register | `Element 'LIMIT': a register has no 'address', because the compiler chooses its place. To find it from outside, give it an 'alias'.` |
 | An unknown variable | `Element 'OVERLOAD', property 'preset': undefined variable reference: NOWHERE.` |
 | Two nets into one input | `The input 'a' of the element 'HIGH' has two sources, 'AMPS' and 'STOP'.` |
-| An output pin for an input | `Element 'START': '%OUT0' isn't the address of a digital input. Write it like '%IN0'.` |
-| Two elements that drive `%OUT0` | `Multiple output blocks drive the same output channel %OUT0.` |
+| An output pin for an input | `Element 'START': '%DOUT0' isn't the address of a digital input. Write it like '%DIN0'.` |
+| Two elements that drive `%DOUT0` | `Multiple output blocks drive the same output channel %DOUT0.` |
 | Two variables that need each other | `circular variable reference: A` |
 
 If there are several mistakes in names, you get them all in one run, up to 20.

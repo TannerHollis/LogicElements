@@ -3,16 +3,16 @@ from bench import Bench, compile_circuit, le_compiler
 
 
 def block(code: str, inputs: dict, outputs: dict) -> dict:
-    """A circuit with one HDL block, wired to %IN or %AIN and to %OUT or %AOUT in order."""
+    """A circuit with one HDL block, wired to %DIN or %AIN and to %DOUT or %AOUT in order."""
     elements, nets = [{"name": "HDL", "type": "HDL_BLOCK", "code": code,
                        "inputs": [{"name": n, "type": t} for n, t in inputs.items()],
                        "outputs": [{"name": n, "type": t} for n, t in outputs.items()]}], []
     for i, (n, t) in enumerate(inputs.items()):
-        pin = {"type": "DIGITALINPUT", "address": f"%IN{i}"} if t == "bool" else {"type": "ANALOGINPUT", "channel": i, "mode": "raw"}
+        pin = {"type": "DIGITALINPUT", "address": f"%DIN{i}"} if t == "bool" else {"type": "ANALOGINPUT", "channel": i, "mode": "raw"}
         elements.append({"name": f"IN_{n}", **pin})
         nets.append({"output": {"name": f"IN_{n}", "port": "out"}, "inputs": [{"name": "HDL", "port": n}]})
     for i, (n, t) in enumerate(outputs.items()):
-        pin = {"type": "DIGITALOUTPUT", "address": f"%OUT{i}"} if t == "bool" else {"type": "ANALOGOUTPUT", "channel": i}
+        pin = {"type": "DIGITALOUTPUT", "address": f"%DOUT{i}"} if t == "bool" else {"type": "ANALOGOUTPUT", "channel": i}
         elements.append({"name": f"OUT_{n}", **pin})
         nets.append({"output": {"name": "HDL", "port": n}, "inputs": [{"name": f"OUT_{n}", "port": "in"}]})
     return {"name": "Hdl", "elements": elements, "nets": nets}
@@ -30,9 +30,9 @@ edge = block("reg bool before = false;\npulse = signal && !before;\nbefore = sig
 bench = Bench(show("Edge detector", edge))
 seen = []
 for level in (0, 1, 1, 1, 0, 1):
-    bench["%IN0"] = level
+    bench["%DIN0"] = level
     bench.step()
-    seen.append(int(bench["%OUT0"]))
+    seen.append(int(bench["%DOUT0"]))
 print("signal 0 1 1 1 0 1\npulse ", *seen)
 
 delay = block("reg float s0 = 0.0;\nreg float s1 = 0.0;\ns0 = x;\ns1 = s0;\ny = s1;", {"x": "float"}, {"y": "float"})
@@ -52,5 +52,5 @@ for value in (18, 20, 22, 20, 18, 20):
     bench["%AIN0"] = value
     bench.step()
     bench.step()
-    seen.append(int(bench["%OUT0"]))
+    seen.append(int(bench["%DOUT0"]))
 print("t  18 20 22 20 18 20\non", *(f"{v:2d}" for v in seen))

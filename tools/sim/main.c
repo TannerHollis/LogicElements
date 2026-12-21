@@ -168,7 +168,7 @@ int main(int argc, char* argv[])
         bool out1 = le_process_image_get_bool(&vm.image, LE_ADDR_MAKE_DOUT(1));
 
         if (cycle % 5 == 0 || cycle == max_cycles - 1) {
-            printf("[Cycle %4ld | %7.1f ms] %%IN[0]=%d, %%IN[1]=%d  ==>  %%OUT[0]=%d, %%OUT[1]=%d\n",
+            printf("[Cycle %4ld | %7.1f ms] %%DIN[0]=%d, %%DIN[1]=%d  ==>  %%DOUT[0]=%d, %%DOUT[1]=%d\n",
                    cycle, sim_time_us / 1000.0, in0, in1, out0, out1);
         }
 
