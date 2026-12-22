@@ -1039,6 +1039,11 @@ static void le_swap_carry_state(uint8_t kind, uint8_t* to, const uint8_t* from)
             LE_KEEP(operate); LE_KEEP(restraint); LE_KEEP(tripped);
             break;
         }
+        case LE_BLK_DISTANCE: {
+            LE_CARRY(le_distance_state_t);
+            LE_KEEP(memory); LE_KEEP(step); LE_KEEP(prev_v1); LE_KEEP(learned); LE_KEEP(loops);
+            break;
+        }
         case LE_BLK_BREAKER_FAILURE: {
             LE_CARRY(le_breaker_failure_state_t);
             LE_KEEP(started); LE_KEEP(timing); LE_KEEP(tripped); LE_KEEP(running);

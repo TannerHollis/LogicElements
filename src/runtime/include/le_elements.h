@@ -336,6 +336,44 @@ typedef struct {
     bool   geom_cached;          /**< True if geometry has been computed. */
 } le_dist21_state_t;
 
+/** @brief Shapes of DISTANCE_21, as bits: mho, quadrilateral, or either. */
+typedef enum {
+    LE_DIST_OFF  = 0,
+    LE_DIST_MHO  = 1,
+    LE_DIST_QUAD = 2,
+    LE_DIST_BOTH = 3,
+} le_dist_shape_t;
+
+/**
+ * @brief One zone of distance protection over the six loops (ANSI 21).
+ *
+ * The compiler bakes the angles as numbers of size 1, so that the board needs no sine or cosine.
+ */
+typedef struct {
+    le_complex_t line;              /**< 1 at the line angle, turned by 180 degrees for a reverse zone */
+    le_complex_t k0;                /**< Zero-sequence compensation (Z0 - Z1) / 3 Z1 */
+    le_complex_t tilt;              /**< 1 at the tilt of the ground reactance line */
+    float   reach_phase;            /**< Ohms along the line angle; 0 = off */
+    float   reach_ground;
+    float   resistance_phase;       /**< Quadrilateral: ohms to either side of the line */
+    float   resistance_ground;
+    float   min_current_phase;      /**< Least loop current of a phase loop */
+    float   min_current_ground;     /**< Least phase current and residual current of a ground loop */
+    float   min_voltage;            /**< Below this the memory isn't followed and isn't good */
+    float   memory_s;               /**< Time constant of the memory */
+    float   sin_line;               /**< Sine of the line angle, for the resistance */
+    uint8_t shape_phase;            /**< le_dist_shape_t */
+    uint8_t shape_ground;
+    bool    zero_sequence_pol;      /**< The ground reactance line follows the residual current, not I2 */
+    bool    reverse;                /**< The zone looks behind the relay */
+    /* From here on, what it remembers */
+    le_complex_t memory;            /**< Positive-sequence voltage of the last scans, turned along with it */
+    le_complex_t step;              /**< Turn of that voltage in one scan, size 1 */
+    le_complex_t prev_v1;           /**< Positive-sequence voltage of the scan before */
+    uint8_t learned;                /**< 0: no voltage so far, 1: memory is set, 2: step is set too */
+    uint8_t loops;                  /**< Loops that picked up: bits AG BG CG AB BC CA */
+} le_distance_state_t;
+
 /**
  * @brief Dual-slope differential protection characteristic (ANSI 87).
  */

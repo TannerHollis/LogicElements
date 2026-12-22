@@ -347,7 +347,10 @@ typedef enum {
 #define LE_FUNC_BREAKER_FAILURE_50BF 0x1C /* [start, c_a, c_b, c_c, closed, enable, reset] ->
                                          * [trip, retrip, timing, flowing, time_left]: breaker failure (ANSI 50BF) */
 
-/* Reserved block func handles (0x1D - 0x7F) */
+#define LE_FUNC_DISTANCE_21      0x1D   /* [va, vb, vc, ia, ib, ic, enable, block, phase_permit, ground_permit] ->
+                                         * [trip, phase, ground, ag, bg, cg, ab, bc, ca, polarized]: one zone of distance (ANSI 21) */
+
+/* Reserved block func handles (0x1E - 0x7F) */
 #define LE_FUNC_RESERVED_1D      0x1D
 #define LE_FUNC_RESERVED_1E      0x1E
 #define LE_FUNC_RESERVED_1F      0x1F

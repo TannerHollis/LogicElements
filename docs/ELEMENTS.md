@@ -73,6 +73,7 @@ A circuit net connects an element port to a consumer port:
   - [`SYM_COMP`](#sym_comp)
   - [`DIFF` / `DIFF_87` (variable-arity block, dynamic N-input, dual-slope)](#diff--diff_87-variable-arity-block-dynamic-n-input-dual-slope)
   - [`PHASE_COMP` (variable-arity block, 3-in/3-out, ANSI 87T)](#phase_comp-variable-arity-block-3-in3-out-ansi-87t)
+  - [`DISTANCE_21`](#distance_21)
   - [`DIST_21` - Mho distance relay with prefault-voltage memory](#dist_21---mho-distance-relay-with-prefault-voltage-memory)
 - [Serial bus](#serial-bus)
   - [`I2C` / `SPI`](#i2c--spi)
@@ -119,6 +120,7 @@ fields with the circuit's properties, then appends the raw bytes to the image.
 | `RECLOSE_79` | `shots`, `open_time_1` to `open_time_8`, `reset_time`, `lockout_reset_time`, `close_time`, `permit_timeout`, `trip_timeout`, `close_mode`, `open_time_from`, `opened_without_start`, `power_up` |
 | `BREAKER_FAILURE_50BF` | `pickup`, `ground_pickup`, `trip_time`, `retrip_time`, `hold_time`, `check`, `seal_in`, `reset_mode` |
 | `PID` | `kp`,`ki`,`kd`,`out_min`,`out_max` |
+| `DISTANCE_21` | `reach_phase`, `reach_ground`, `resistance_phase`, `resistance_ground`, `line_angle`, `k0`, `k0_angle`, `shape_phase`, `shape_ground`, `direction`, `tilt`, `quad_polarizing`, `min_current_phase`, `min_current_ground`, `min_voltage`, `memory_time` |
 | `DIST_21` | `reach`,`line_angle`,`offset`,`offset_angle`,`prefault_v_threshold`,`prefault_v_duration` |
 | `PHASOR_1P` | `samples_per_cycle`, `self_sync`, `harmonic` |
 | `PHASOR_3P` | `samples_per_cycle`, `self_sync`, `harmonic` |
@@ -959,6 +961,67 @@ compensation matrix index k.
 ```
 [0000]  PHASE_COMP     BLK[0]       fn:0x0E      -> 3->3 [%C[0] %C[1] %C[2] | %C[0] %C[1] %C[2]]
 ```
+
+### `DISTANCE_21`
+One distance zone for a line with three phases (**ANSI 21**). It measures all six fault loops at once:
+three phases to ground (`ag`, `bg`, `cg`) and three between phases (`ab`, `bc`, `ca`). Each loop can use
+a mho circle, a quadrilateral, or both. Use one element for each zone. Impedances are in ohms on the
+secondary side, as the relay sees them.
+
+| Input | If not connected | Meaning |
+| --- | --- | --- |
+| `va`, `vb`, `vc` | 0 | Phase voltages, as phasors |
+| `ia`, `ib`, `ic` | 0 | Phase currents, as phasors. Positive into the line |
+| `enable` | on | Off: no loop trips |
+| `block` | off | On: no loop trips. For example from loss of potential or a power swing |
+| `phase_permit` | on | Off: the three loops between phases don't trip |
+| `ground_permit` | on | Off: the three loops to ground don't trip. For example from fault-type selection |
+
+| Output | Meaning |
+| --- | --- |
+| `trip`, also `out` | Any loop is inside the zone |
+| `phase` | A loop between phases is inside |
+| `ground` | A loop to ground is inside |
+| `ag`, `bg`, `cg`, `ab`, `bc`, `ca` | That loop is inside |
+| `polarized` | The voltage memory is ready. Without it no loop trips |
+
+| Property | Default | Meaning |
+| --- | --- | --- |
+| `reach_phase`, `reach_ground` | 6.24 | Reach along the line angle, in ohms |
+| `line_angle` | 84 | Angle of the line's positive-sequence impedance, 5 to 90 degrees |
+| `k0`, `k0_angle` | 0.726, -3.69 | Zero-sequence compensation, (Z0 - Z1) / (3 Z1), for the loops to ground |
+| `shape_phase`, `shape_ground` | `Mho` | `Mho`, `Quadrilateral`, `Both` (either trips), or `Off` |
+| `resistance_phase`, `resistance_ground` | 6.24, 12.48 | Half-width of the quadrilateral, in ohms of resistance |
+| `direction` | `Forward` | `Reverse` turns the zone around, so that it looks behind the relay |
+| `tilt` | -3 | Turns the top of the quadrilateral, -45 to 45 degrees. Negative tilts it down, so that the zone doesn't overreach when load flows out |
+| `quad_polarizing` | `Negative sequence` | Current that sets the top of a ground quadrilateral: `Negative sequence` or `Zero sequence` |
+| `min_current_phase`, `min_current_ground` | 0.5 | A loop needs at least this much current. A ground loop needs it in its phase and in the residual current |
+| `min_voltage` | 1 | Below this, the positive-sequence voltage is too small to use, and the memory fades |
+| `memory_time` | 0.25 | Time constant of the voltage memory, in seconds |
+
+**Polarizing.** Every loop compares its voltage with a voltage from memory: the positive-sequence voltage
+from before the fault. So a fault right at the relay, which leaves no voltage, still trips if it is in front
+and doesn't if it is behind. The memory learns how far the phasors turn each scan, so phasors that turn
+(because they are not synchronized to a reference) work too. Don't synchronize the phasors to a voltage that
+disappears in a fault.
+
+**Mho.** A loop trips if its impedance is inside a circle through the origin whose diameter is the reach,
+polarized by the memory. The circle grows backwards with the source impedance, so faults with some
+resistance still trip, and it never trips for faults behind.
+
+**Quadrilateral.** The top is a line at the reach, tilted by the angle of the polarizing current and `tilt`.
+The sides are lines parallel to the line angle, `resistance` ohms to the left and the right. The bottom is
+the directional line through the origin, from the memory.
+
+```json
+{ "name": "Z1", "type": "DISTANCE_21", "reach_phase": 1.56, "reach_ground": 1.56, "line_angle": 84,
+  "k0": 0.73, "k0_angle": -3.7, "shape_ground": "Both" }
+```
+```
+[0000]  DISTANCE_21    fn:0x1D   BLK[0]       -            -> 10->10 [%C[0] %C[1] %C[2] %C[3] %C[4] %C[5] TRUE FALSE TRUE TRUE | %B[1] %B[2] %B[3] %B[4] %B[5] %B[6] %B[7] %B[8] %B[9] %B[10]]
+```
+
+The outputs trip at once: add the zone's time with a `TON`, and the scheme logic (POTT, DCB) with gates.
 
 ### `DIST_21` - Mho distance relay with prefault-voltage memory
 Mho-circle distance relay (ANSI 21). Takes two **complex phasor** inputs

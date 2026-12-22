@@ -186,6 +186,7 @@ A block call can have many inputs and outputs. The following functions are built
 | `0x1A` | `OVERCURRENT_51` with its pickup | Current, enable | Trip, pickup |
 | `0x1B` | `DIFF_87` with harmonics | 2 to 30 complex, second, fourth, fifth, enable, block | Trip, restrained, unrestrained, blocked, operate, restraint |
 | `0x1C` | `BREAKER_FAILURE_50BF` | Start, three currents, closed, enable, reset | Trip, retrip, timing, flowing, time left |
+| `0x1D` | `DISTANCE_21` | Three voltages, three currents, enable, block, phase permit, ground permit | Trip, phase, ground, the six loops, polarized |
 
 <a id="status"></a>
 

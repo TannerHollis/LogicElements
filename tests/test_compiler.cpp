@@ -17,6 +17,7 @@
 #include <vector>
 #include <cmath>
 #include <complex>
+#include <sstream>
 #include <map>
 #include <set>
 
@@ -7096,6 +7097,11 @@ void test_words_and_ranges()
         {"BREAKER_FAILURE_50BF", "\"trip_time\":\"12 / 60\"", "\"trip_time\":-1", "from 0 to"},
         {"BREAKER_FAILURE_50BF", "\"check\":\"either\"", "\"check\":\"both\"", "'Contact'"},
         {"BREAKER_FAILURE_50BF", "\"reset_mode\":\"reset input\"", "\"reset_mode\":\"never\"", "'Breaker open'"},
+        {"DISTANCE_21", "\"shape_ground\":\"quad\"", "\"shape_ground\":\"circle\"", "'Quadrilateral'"},
+        {"DISTANCE_21", "\"direction\":\"reverse\"", "\"direction\":\"back\"", "'Forward'"},
+        {"DISTANCE_21", "\"quad_polarizing\":\"ig\"", "\"quad_polarizing\":\"i1\"", "'Negative sequence'"},
+        {"DISTANCE_21", "\"line_angle\":90", "\"line_angle\":95", "from 5 to 90"},
+        {"DISTANCE_21", "\"tilt\":-45", "\"tilt\":50", "from -45 to 45"},
         {"DIRECTIONAL_67", "\"method\":\"angle\"", "\"method\":\"torque\"", "'Impedance'"},
         {"DIRECTIONAL_67", "\"sector\":90", "\"sector\":91", "from 1 to 90"},
         {"DIRECTIONAL_67", "\"z_forward\":-2,\"z_reverse\":-1", "\"z_forward\":1,\"z_reverse\":-1", "'z_reverse'"},
@@ -7133,7 +7139,7 @@ void test_states_keep_their_size()
         {LE_BLK_DERIVATIVE, 17}, {LE_BLK_ZERO_CROSSING, 13}, {LE_BLK_LUT_1D, 130}, {LE_BLK_TOTALIZER, 25}, {LE_BLK_MIN_MAX_HOLD, 10},
         {LE_BLK_I2C, 69}, {LE_BLK_SPI, 68}, {LE_BLK_PID, 32}, {LE_BLK_OVERCURRENT, 26}, {LE_BLK_PHASOR, 277}, {LE_BLK_SYMCOMP, 48},
         {LE_BLK_21, 67}, {LE_BLK_DIFF_87, 25}, {LE_BLK_PHASE_COMP, 1}, {LE_BLK_PHASOR3, 825}, {LE_BLK_FREQ_EST, 39}, {LE_BLK_DIRECTIONAL, 81},
-        {LE_BLK_RECLOSE, 71}, {LE_BLK_DIFF_87H, 44}, {LE_BLK_BREAKER_FAILURE, 39}};
+        {LE_BLK_RECLOSE, 71}, {LE_BLK_DIFF_87H, 44}, {LE_BLK_BREAKER_FAILURE, 39}, {LE_BLK_DISTANCE, 90}};
     for (int kind = 1; kind < LE_BLK_LAST; kind++) {
         TEST_ASSERT(sizes.count(kind), "kind " << kind << " (" << le_rt_kind_name((uint8_t)kind) << ") is new: add its size here");
         TEST_ASSERT(le_rt_kind_size((uint8_t)kind) == sizes.at(kind), le_rt_kind_name((uint8_t)kind) << " has " << le_rt_kind_size((uint8_t)kind)
@@ -7197,6 +7203,13 @@ void test_no_setting_is_ignored()
         {"DIFF_87", "second_ratio", "0", "0.7"}, {"DIFF_87", "fourth_ratio", "0", "0.7"}, {"DIFF_87", "fifth_ratio", "0", "0.7"},
         {"DIFF_87", "restraint_mode", "\"Average\"", "\"Largest\""}, {"DIFF_87", "slope_from", "\"Pickup\"", "\"Zero\""},
         {"DIFF_87", "harmonics", "\"Block\"", "\"Restrain\""},
+        {"DISTANCE_21", "reach_phase", "1", "7"}, {"DISTANCE_21", "reach_ground", "1", "7"},
+        {"DISTANCE_21", "resistance_phase", "1", "7"}, {"DISTANCE_21", "resistance_ground", "1", "7"},
+        {"DISTANCE_21", "line_angle", "70", "80"}, {"DISTANCE_21", "k0", "0.5", "1"}, {"DISTANCE_21", "k0_angle", "0", "-10"},
+        {"DISTANCE_21", "tilt", "0", "-5"}, {"DISTANCE_21", "min_current_phase", "1", "7"}, {"DISTANCE_21", "min_current_ground", "1", "7"},
+        {"DISTANCE_21", "min_voltage", "1", "7"}, {"DISTANCE_21", "memory_time", "0.1", "0.5"},
+        {"DISTANCE_21", "shape_phase", "\"Mho\"", "\"Quadrilateral\""}, {"DISTANCE_21", "shape_ground", "\"Both\"", "\"Off\""},
+        {"DISTANCE_21", "direction", "\"Forward\"", "\"Reverse\""}, {"DISTANCE_21", "quad_polarizing", "\"Negative sequence\"", "\"Zero sequence\""},
         {"BREAKER_FAILURE_50BF", "pickup", "1", "7"}, {"BREAKER_FAILURE_50BF", "ground_pickup", "1", "7"},
         {"BREAKER_FAILURE_50BF", "trip_time", "1", "7"}, {"BREAKER_FAILURE_50BF", "retrip_time", "1", "7"},
         {"BREAKER_FAILURE_50BF", "hold_time", "1", "7"}, {"BREAKER_FAILURE_50BF", "seal_in", "true", "false"},
@@ -8132,6 +8145,212 @@ void test_breaker_failure()
     }
 }
 
+/* ------------------------------------------------------------------ */
+/* DISTANCE_21: faults on a line, from its sequence networks           */
+/* ------------------------------------------------------------------ */
+
+/** Voltages and currents at the relay for a fault on a radial line: a source, the relay, then the line.
+ *  The line and settings are those of SEL's 230 kV application example, in secondary ohms. */
+struct LineFault {
+    std::complex<double> v[3], i[3];
+};
+
+static const double LF_DEG = 3.14159265358979323846 / 180.0;
+static const std::complex<double> LF_ZS1 = std::polar(0.5, 85.0 * LF_DEG), LF_ZS0 = std::polar(1.5, 80.0 * LF_DEG);
+static const std::complex<double> LF_Z1 = std::polar(1.95, 84.0 * LF_DEG), LF_Z0 = std::polar(6.20, 81.5 * LF_DEG);
+static const double LF_E = 66.4; /* 115 V phase to phase */
+
+/** kind: 'G' phase k to ground, 'P' the two other phases, 'D' the two other phases to ground, '3' all three.
+ *  m: where on the line, as a part of its length. rf: fault resistance in ohms. */
+static LineFault line_fault(char kind, int k, double m, double rf)
+{
+    typedef std::complex<double> cx;
+    const cx a = std::polar(1.0, 120.0 * LF_DEG);
+    const cx ak = std::pow(a, k), ak_back = std::pow(std::conj(a), k);
+    const cx e = LF_E * ak_back; /* the source of phase k */
+    const cx z1 = LF_ZS1 + m * LF_Z1, z2 = z1, z0 = LF_ZS0 + m * LF_Z0;
+    cx i1 = 0, i2 = 0, i0 = 0;
+    if (kind == 'G') { i1 = i2 = i0 = e / (z1 + z2 + z0 + 3.0 * rf); }
+    else if (kind == 'P') { i1 = e / (z1 + z2 + rf); i2 = -i1; }
+    else if (kind == 'D') { const cx zx = z0 + 3.0 * rf; i1 = e / (z1 + z2 * zx / (z2 + zx)); i2 = -i1 * zx / (z2 + zx); i0 = -i1 * z2 / (z2 + zx); }
+    else { i1 = e / (z1 + rf); }
+    const cx v1 = e - i1 * LF_ZS1, v2 = -i2 * LF_ZS1, v0 = -i0 * LF_ZS0;
+    /* From phase k as the reference back to phase A */
+    const cx s1[2] = {v1 * ak, i1 * ak}, s2[2] = {v2 * ak_back, i2 * ak_back}, s0[2] = {v0, i0};
+    LineFault f;
+    for (int q = 0; q < 2; q++) {
+        cx* x = q ? f.i : f.v;
+        x[0] = s0[q] + s1[q] + s2[q];
+        x[1] = s0[q] + a * a * s1[q] + a * s2[q];
+        x[2] = s0[q] + a * s1[q] + a * a * s2[q];
+    }
+    return f;
+}
+
+static const std::vector<ElementBench::Port> DIST_IN = {{"va", 'c'}, {"vb", 'c'}, {"vc", 'c'}, {"ia", 'c'}, {"ib", 'c'}, {"ic", 'c'},
+                                                         {"enable", 'b'}, {"block", 'b'}, {"phase_permit", 'b'}, {"ground_permit", 'b'}};
+static const std::vector<ElementBench::Port> DIST_OUT = {{"trip", 'b'}, {"phase", 'b'}, {"ground", 'b'}, {"ag", 'b'}, {"bg", 'b'},
+                                                          {"cg", 'b'}, {"ab", 'b'}, {"bc", 'b'}, {"ca", 'b'}, {"polarized", 'b'}};
+
+/** The zone of the example: 80 % of the line, k0 from the line */
+static std::string distance_settings(const std::string& more = "")
+{
+    const std::complex<double> k0 = (LF_Z0 - LF_Z1) / (3.0 * LF_Z1);
+    std::ostringstream s;
+    s << "\"reach_phase\":1.56,\"reach_ground\":1.56,\"line_angle\":84,\"k0\":" << std::abs(k0) << ",\"k0_angle\":" << std::arg(k0) / LF_DEG
+      << ",\"tilt\":0,\"resistance_phase\":3,\"resistance_ground\":5" << more;
+    return s.str();
+}
+
+/** A bench with healthy voltages for a second, so that the memory is there */
+struct DistanceBench : ElementBench {
+    explicit DistanceBench(const std::string& more = "", bool turning = false)
+        : ElementBench("DISTANCE_21", distance_settings(more), DIST_IN, DIST_OUT)
+    {
+        set("enable", true); set("phase_permit", true); set("ground_permit", true);
+        turn = turning ? 7.5 : 0.0;
+        apply(line_fault('3', 0, 1.0, 1e9), 100);
+    }
+    double turn = 0, angle = 0;
+    /** The phasors turn by `turn` degrees a scan, as phasors do that aren't aligned to a reference */
+    void apply(const LineFault& f, int scans = 1, double current_sign = 1.0)
+    {
+        static const char* const V[3] = {"va", "vb", "vc"};
+        static const char* const I[3] = {"ia", "ib", "ic"};
+        for (int n = 0; n < scans; n++) {
+            const std::complex<double> r = std::polar(1.0, angle * LF_DEG);
+            for (int p = 0; p < 3; p++) { set(V[p], f.v[p] * r); set(I[p], current_sign * f.i[p] * r); }
+            step();
+            angle += turn;
+        }
+    }
+    std::string loops()
+    {
+        std::string s;
+        for (const char* l : {"ag", "bg", "cg", "ab", "bc", "ca"}) if (on(l)) s += std::string(s.empty() ? "" : " ") + l;
+        return s;
+    }
+};
+
+void test_distance_21()
+{
+    static const char* const GROUND[3] = {"ag", "bg", "cg"};
+    static const char* const PHASE[3] = {"bc", "ca", "ab"}; /* the two phases other than k */
+    {   /* Each fault picks up its own loop, and only that one */
+        for (int k = 0; k < 3; k++) {
+            DistanceBench b;
+            TEST_ASSERT(b.on("polarized") && !b.on("trip"), "load alone does nothing");
+            b.apply(line_fault('G', k, 0.5, 0));
+            TEST_ASSERT(b.loops() == GROUND[k] && b.on("trip") && b.on("ground") && !b.on("phase"), "phase " << k << " to ground: " << b.loops());
+            b.apply(line_fault('P', k, 0.5, 0));
+            TEST_ASSERT(b.loops() == PHASE[k] && b.on("phase") && !b.on("ground"), "phase to phase " << k << ": " << b.loops());
+            b.apply(line_fault('D', k, 0.5, 0));
+            TEST_ASSERT(b.on(PHASE[k]) && b.on("phase"), "two phases to ground " << k << ": " << b.loops());
+        }
+        DistanceBench b;
+        b.apply(line_fault('3', 0, 0.5, 0));
+        TEST_ASSERT(b.loops() == "ab bc ca", "three phases: " << b.loops());
+    }
+    {   /* The reach: 80 % of the line, for both shapes */
+        for (const char* shapes : {"", ",\"shape_phase\":\"Quadrilateral\",\"shape_ground\":\"Quadrilateral\""}) {
+            for (double m : {0.05, 0.3, 0.6, 0.78, 0.82, 0.95, 1.2}) {
+                const bool inside = m < 0.8;
+                DistanceBench g(shapes);
+                g.apply(line_fault('G', 0, m, 0));
+                TEST_ASSERT(g.on("ag") == inside, shapes << " A to ground at " << m << ": " << g.loops());
+                DistanceBench p(shapes);
+                p.apply(line_fault('P', 2, m, 0));
+                TEST_ASSERT(p.on("ab") == inside, shapes << " A to B at " << m << ": " << p.loops());
+                DistanceBench t(shapes);
+                t.apply(line_fault('3', 0, m, 0));
+                TEST_ASSERT((t.loops() == "ab bc ca") == inside && (t.loops().empty()) == !inside, shapes << " three phases at " << m << ": " << t.loops());
+            }
+        }
+    }
+    {   /* Fault resistance: the quadrilateral reaches it, up to its resistance */
+        DistanceBench mho;
+        mho.apply(line_fault('G', 0, 0.5, 3));
+        TEST_ASSERT(!mho.on("ag"), "3 ohms is outside the circle");
+        DistanceBench quad(",\"shape_ground\":\"Quadrilateral\"");
+        quad.apply(line_fault('G', 0, 0.5, 3));
+        TEST_ASSERT(quad.loops() == "ag", "the quadrilateral reaches it: " << quad.loops());
+        DistanceBench narrow(",\"shape_ground\":\"Quadrilateral\",\"resistance_ground\":1");
+        narrow.apply(line_fault('G', 0, 0.5, 3));
+        TEST_ASSERT(narrow.loops().empty(), "but not past its resistance: " << narrow.loops());
+        DistanceBench both(",\"shape_ground\":\"Both\"");
+        both.apply(line_fault('G', 0, 0.5, 3));
+        TEST_ASSERT(both.loops() == "ag", "either shape: " << both.loops());
+        DistanceBench far(",\"shape_ground\":\"Quadrilateral\"");
+        far.apply(line_fault('G', 0, 0.9, 3));
+        TEST_ASSERT(far.loops().empty(), "and not past its reach: " << far.loops());
+        DistanceBench zero(",\"shape_ground\":\"Quadrilateral\",\"quad_polarizing\":\"Zero sequence\"");
+        zero.apply(line_fault('G', 0, 0.5, 3));
+        TEST_ASSERT(zero.loops() == "ag", "polarized by the residual current: " << zero.loops());
+        DistanceBench phase(",\"shape_phase\":\"Quadrilateral\"");
+        phase.apply(line_fault('3', 0, 0.5, 1));
+        TEST_ASSERT(phase.loops() == "ab bc ca", "phase loops with resistance: " << phase.loops());
+    }
+    {   /* A fault at the relay, with no voltage left: the memory decides */
+        for (bool turning : {false, true}) {
+            DistanceBench b("", turning);
+            b.apply(line_fault('3', 0, 0.0, 0));
+            TEST_ASSERT(b.loops() == "ab bc ca" && b.on("polarized"), (turning ? "turning" : "aligned") << " phasors, in front: " << b.loops());
+            b.apply(line_fault('3', 0, 0.0, 0), 20);
+            TEST_ASSERT(b.loops() == "ab bc ca", "a fifth of a second later: " << b.loops());
+            b.apply(line_fault('3', 0, 0.0, 0), 200);
+            TEST_ASSERT(!b.on("polarized") && !b.on("trip"), "the memory fades");
+            DistanceBench r("", turning);
+            r.apply(line_fault('3', 0, 0.0, 0), 1, -1.0);
+            TEST_ASSERT(!r.on("trip") && r.on("polarized"), "behind: " << r.loops());
+        }
+    }
+    {   /* A zone that looks behind */
+        DistanceBench r(",\"direction\":\"Reverse\"");
+        r.apply(line_fault('G', 1, 0.3, 0), 1, -1.0);
+        TEST_ASSERT(r.loops() == "bg", "reverse fault: " << r.loops());
+        r.apply(line_fault('G', 1, 0.3, 0));
+        TEST_ASSERT(r.loops().empty(), "forward fault: " << r.loops());
+        DistanceBench q(",\"direction\":\"Reverse\",\"shape_ground\":\"Quadrilateral\",\"shape_phase\":\"Quadrilateral\"");
+        q.apply(line_fault('G', 1, 0.3, 0), 1, -1.0);
+        TEST_ASSERT(q.loops() == "bg", "reverse quadrilateral: " << q.loops());
+        q.apply(line_fault('3', 1, 0.3, 0), 1, -1.0);
+        TEST_ASSERT(q.loops() == "ab bc ca", "reverse quadrilateral phases: " << q.loops());
+        DistanceBench f;
+        f.apply(line_fault('G', 1, 0.3, 0), 1, -1.0);
+        TEST_ASSERT(f.loops().empty(), "a forward zone ignores it: " << f.loops());
+    }
+    {   /* Inputs and the least currents */
+        DistanceBench b;
+        b.set("block", true);
+        b.apply(line_fault('3', 0, 0.5, 0));
+        TEST_ASSERT(!b.on("trip"), "block");
+        b.set("block", false); b.set("enable", false);
+        b.apply(line_fault('3', 0, 0.5, 0));
+        TEST_ASSERT(!b.on("trip"), "enable");
+        b.set("enable", true); b.set("phase_permit", false);
+        b.apply(line_fault('D', 0, 0.5, 0));
+        TEST_ASSERT(!b.on("phase") && b.on("ground"), "phase permit: " << b.loops());
+        b.set("phase_permit", true); b.set("ground_permit", false);
+        b.apply(line_fault('D', 0, 0.5, 0));
+        TEST_ASSERT(b.on("phase") && !b.on("ground"), "ground permit: " << b.loops());
+        DistanceBench small(",\"min_current_ground\":30,\"min_current_phase\":40");
+        small.apply(line_fault('G', 0, 0.5, 0));
+        TEST_ASSERT(small.loops().empty(), "below the least current: " << small.loops());
+        DistanceBench off(",\"shape_ground\":\"Off\",\"shape_phase\":\"Off\"");
+        off.apply(line_fault('3', 0, 0.5, 0));
+        off.apply(line_fault('G', 0, 0.5, 0));
+        TEST_ASSERT(!off.on("trip"), "both shapes off");
+    }
+    {   /* Without a memory there is no answer */
+        ElementBench b("DISTANCE_21", distance_settings(), DIST_IN, DIST_OUT);
+        b.set("enable", true); b.set("phase_permit", true); b.set("ground_permit", true);
+        const LineFault f = line_fault('3', 0, 0.0, 0);
+        for (int p = 0; p < 3; p++) { b.set(DIST_IN[3 + p].name, f.i[p]); }
+        b.step(5);
+        TEST_ASSERT(!b.on("polarized") && !b.on("trip"), "no voltage ever");
+    }
+}
+
 /* A loop through a timer or a relay has to keep one of its values, or it reads nothing. */
 void test_loops_through_elements_with_memory()
 {
@@ -8686,6 +8905,7 @@ int main()
     RUN_TEST(test_harmonic_phasors);
     RUN_TEST(test_differential_with_harmonics);
     RUN_TEST(test_breaker_failure);
+    RUN_TEST(test_distance_21);
     RUN_TEST(test_loops_through_elements_with_memory);
     RUN_TEST(test_many_scaled_inputs);
     RUN_TEST(test_custom_functions_count_from_zero);
