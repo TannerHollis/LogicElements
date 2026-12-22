@@ -140,11 +140,18 @@ static size_t sim_uart_read(uint8_t* buf, size_t max_len)
 static uint8_t  s_sim_tx[2048] = {0};
 static size_t   s_sim_tx_len = 0;
 
+static bool s_sim_echo = true;
+
+/** @brief Whether what the firmware writes to the serial port also goes to stdout (default true). */
+void le_sim_set_echo(bool on) { s_sim_echo = on; }
+
 static size_t sim_uart_write(const uint8_t* buf, size_t len)
 {
     if (buf && len > 0) {
-        fwrite(buf, 1, len, stdout);
-        fflush(stdout);
+        if (s_sim_echo) {
+            fwrite(buf, 1, len, stdout);
+            fflush(stdout);
+        }
         size_t room = (size_t)SIM_TX_CAPTURE_MAX - s_sim_tx_len;
         size_t n = (len < room) ? len : room;
         if (n > 0) {

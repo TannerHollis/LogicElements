@@ -314,7 +314,7 @@ add_test(NAME ElementAssemblyTests
 
 # Committing an upload on boards without RAM for their slots: the runtime is built again in
 # each low-memory mode, with one flash sector per slot.
-foreach(LE_LOW_RAM_MODE SINGLE_CACHE ZERO_RAM)
+foreach(LE_LOW_RAM_MODE SINGLE_CACHE ZERO_RAM RAM_UPLOAD)
     string(TOLOWER ${LE_LOW_RAM_MODE} LE_LOW_RAM_NAME)
     add_executable(test_storage_commit_${LE_LOW_RAM_NAME} tests/test_storage_commit.c ${LOGIC_ELEMENTS_SOURCES})
     target_compile_definitions(test_storage_commit_${LE_LOW_RAM_NAME} PRIVATE
@@ -326,6 +326,20 @@ foreach(LE_LOW_RAM_MODE SINGLE_CACHE ZERO_RAM)
     endif()
     add_test(NAME StorageCommit_${LE_LOW_RAM_MODE} COMMAND test_storage_commit_${LE_LOW_RAM_NAME})
 endforeach()
+
+# A program over 64 KB on a board with one 128 KB slot in flash and the upload in RAM
+add_executable(test_big_program tests/test_big_program.cpp ${LOGIC_ELEMENTS_SOURCES})
+target_include_directories(test_big_program PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src/compiler/include)
+target_link_libraries(test_big_program PRIVATE le_compiler)
+target_compile_definitions(test_big_program PRIVATE
+    LE_STORAGE_PARTITION_MODE=LE_STORAGE_PARTITION_RAM_UPLOAD
+    LE_MAX_CONFIG_SLOTS=1
+    LE_SLOT_SIZE_BYTES=131072
+    LE_RAM_WORKSPACE_BYTES=393216)
+if(UNIX AND NOT APPLE)
+    target_link_libraries(test_big_program PRIVATE m)
+endif()
+add_test(NAME BigProgram COMMAND test_big_program)
 
 # The ports on a computer, with their own settings. The Microsoft compiler has no weak symbols, so there
 # a port can't replace the tables of the runtime.

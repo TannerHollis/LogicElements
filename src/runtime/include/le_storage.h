@@ -220,6 +220,13 @@ uint8_t le_storage_get_phantom_slot(const le_storage_t* storage);
 le_status_t le_storage_commit_upload(le_storage_t* storage, uint8_t target_slot, size_t expected_size);
 
 /**
+ * @brief Checks the upload in the phantom slot as a commit would, and changes nothing.
+ *
+ * @return LE_OK if le_storage_commit_upload() would accept it.
+ */
+le_status_t le_storage_check_upload(const le_storage_t* storage);
+
+/**
  * @brief Boot helper that attempts to load and run a configuration slot, falling
  * back to an embedded demo program if the slot is empty or unformatted.
  *

@@ -376,18 +376,16 @@ void test_comms_protocol(void)
     /* 3. Send PROG_CHUNK with program (since sizeof(le_default_program) = 154 and
      * LE_COMMS_MAX_PAYLOAD = 128, stream in 2 chunks into the phantom slot) */
     size_t chunk1_len = 100;
-    uint8_t chunk_payload1[2 + 100];
-    chunk_payload1[0] = 0x00; /* offset 0 */
-    chunk_payload1[1] = 0x00;
-    memcpy(&chunk_payload1[2], le_default_program, chunk1_len);
+    uint8_t chunk_payload1[4 + 100] = {0}; /* offset 0 */
+    memcpy(&chunk_payload1[4], le_default_program, chunk1_len);
     feed_packet_to_comms(&comms, LE_CMD_PROG_CHUNK, 3, chunk_payload1, sizeof(chunk_payload1));
     TEST_ASSERT(comms.bytes_received == chunk1_len, "Comms received first program chunk");
 
     size_t chunk2_len = sizeof(le_default_program) - chunk1_len;
-    uint8_t chunk_payload2[2 + 54];
+    uint8_t chunk_payload2[4 + 54] = {0};
     chunk_payload2[0] = (uint8_t)(chunk1_len & 0xFF); /* offset 100 */
     chunk_payload2[1] = (uint8_t)((chunk1_len >> 8) & 0xFF);
-    memcpy(&chunk_payload2[2], le_default_program + chunk1_len, chunk2_len);
+    memcpy(&chunk_payload2[4], le_default_program + chunk1_len, chunk2_len);
     feed_packet_to_comms(&comms, LE_CMD_PROG_CHUNK, 4, chunk_payload2, sizeof(chunk_payload2));
     TEST_ASSERT(comms.bytes_received == total_size, "Comms received entire program chunks");
 
@@ -1082,7 +1080,7 @@ void test_board_capabilities_query(void)
 
     le_caps_payload_t caps;
     memcpy(&caps, &s_captured_uart[5], sizeof(caps));
-    TEST_ASSERT(caps.protocol_version == 3, "Reported protocol version is 3");
+    TEST_ASSERT(caps.protocol_version == 4, "Reported protocol version is 4");
     TEST_ASSERT(caps.firmware_major == 1 && caps.firmware_minor == 0, "Reported firmware version is v1.0");
     TEST_ASSERT(strcmp(caps.platform_name, "Simulator / Desktop") == 0, "Reported platform name matches HAL");
     TEST_ASSERT(caps.max_digital_in == LE_MAX_DIGITAL_IN, "Max DIN matches configuration");
@@ -2519,8 +2517,8 @@ void test_comms_negative_paths(void)
         0x01
     };
     feed_packet_to_comms(&comms, LE_CMD_PROG_BEGIN, 5, begin_ok, 5);
-    uint8_t chunk_oob[4] = { 0xFF, 0xFF, 0x42, 0x42 }; /* offset 0xFFFF */
-    feed_packet_to_comms(&comms, LE_CMD_PROG_CHUNK, 6, chunk_oob, 4);
+    uint8_t chunk_oob[6] = { 0xFF, 0xFF, 0x01, 0x00, 0x42, 0x42 }; /* offset 0x1FFFF */
+    feed_packet_to_comms(&comms, LE_CMD_PROG_CHUNK, 6, chunk_oob, 6);
     TEST_ASSERT(test_tx_has_cmd(LE_CMD_NACK), "out-of-bounds PROG_CHUNK NACKed");
 
     /* SELECT_SLOT with an out-of-range slot -> NACK */

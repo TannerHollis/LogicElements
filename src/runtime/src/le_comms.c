@@ -99,7 +99,7 @@ static void handle_packet(le_comms_t* comms)
         case LE_CMD_GET_CAPS: {
             le_caps_payload_t caps;
             memset(&caps, 0, sizeof(caps));
-            caps.protocol_version = 3;
+            caps.protocol_version = 4;
             caps.firmware_major = 1;
             caps.firmware_minor = 0;
 
@@ -196,22 +196,22 @@ static void handle_packet(le_comms_t* comms)
         }
 
         case LE_CMD_PROG_CHUNK: {
-            /* Payload: [offset: uint16_t] [data...] — streamed into the phantom slot. */
+            /* Payload: [offset: uint32_t] [data...], streamed into the phantom slot */
             if (!comms->transfer_active || !comms->storage) {
                 uint8_t nack[1] = {0x03}; /* no active transfer */
                 send_packet(LE_CMD_NACK, seq, nack, 1);
                 break;
             }
-            if (len < 2) {
+            if (len < 4) {
                 break;
             }
-            uint16_t offset = (uint16_t)(p[0] | (p[1] << 8));
-            uint16_t data_len = (uint16_t)(len - 2);
+            uint32_t offset = (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
+            uint16_t data_len = (uint16_t)(len - 4);
             bool ok = false;
-            if ((uint32_t)offset + data_len <= LE_SLOT_SIZE_BYTES) {
+            if (offset <= LE_SLOT_SIZE_BYTES && data_len <= LE_SLOT_SIZE_BYTES - offset) {
                 ok = le_storage_write_chunk(comms->storage,
                                             le_storage_get_phantom_slot(comms->storage),
-                                            offset, &p[2], data_len);
+                                            offset, &p[4], data_len);
             }
             if (!ok) {
                 uint8_t nack[1] = {0x02}; /* out of bounds */
@@ -242,7 +242,13 @@ static void handle_packet(le_comms_t* comms)
                 send_packet(LE_CMD_NACK, seq, nack, 1);
                 break;
             }
-            le_status_t status = le_storage_commit_upload(comms->storage, tslot, comms->expected_size);
+            le_status_t status = le_storage_check_upload(comms->storage);
+#if LE_MAX_CONFIG_SLOTS == 1
+            /* A good upload replaces the only program, which may run from the flash that is erased now.
+             * A bad one is refused, and the program keeps running. */
+            if (status == LE_OK && comms->vm) le_vm_stop(comms->vm);
+#endif
+            if (status == LE_OK) status = le_storage_commit_upload(comms->storage, tslot, comms->expected_size);
             if (status == LE_OK) {
 #if LE_MAX_CONFIG_SLOTS == 1
                 if (comms->vm) {

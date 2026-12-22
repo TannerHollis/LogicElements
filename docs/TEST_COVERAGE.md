@@ -18,7 +18,8 @@ circuit compiles into expected bytecode/state.
 | Sequence of events | `test_ser.cpp` | 383 | compile -> load -> scan -> read; every change at every `-O` level, a full list, clearing, reset, load, and swap, memory limits, reading while scans run on another thread |
 | Safe outputs | `test_safe_outputs.cpp` | 82 | safe values after a stop, a failed scan, a reset, a load, and a swap; pulses; damaged chunks; a load clears the old registers |
 | Host Comms | `test_host_comms.c` | Full pass | host framing, CCITT CRC16, packet serialization |
-| Storage commit | `test_storage_commit.c` | 15 per mode | built in `SINGLE_CACHE` and `ZERO_RAM`: a halfway transfer, a wrong byte, a damaged container header, garbage, and a short upload are refused before the target slot is erased |
+| Big program | `test_big_program.cpp` | 17 | a program over 64 KB, uploaded to one 128 KB slot with the upload in RAM (`RAM_UPLOAD`); a restart; a broken upload leaves the running program |
+| Storage commit | `test_storage_commit.c` | 15 per mode | built in `SINGLE_CACHE`, `ZERO_RAM` and `RAM_UPLOAD`: a halfway transfer, a wrong byte, a damaged container header, garbage, and a short upload are refused before the target slot is erased |
 
 ## Opcode coverage
 

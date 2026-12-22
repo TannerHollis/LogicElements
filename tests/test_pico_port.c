@@ -172,10 +172,10 @@ static bool upload(uint8_t slot, const uint8_t* program, size_t size)
     uint8_t begin[5] = { (uint8_t)size, (uint8_t)(size >> 8), 0, 0, slot };
     if (!ask(LE_CMD_PROG_BEGIN, begin, sizeof(begin))) return false;
     for (size_t at = 0; at < size; at += 64) {
-        uint8_t piece[66] = { (uint8_t)at, (uint8_t)(at >> 8) };
+        uint8_t piece[68] = { (uint8_t)at, (uint8_t)(at >> 8), (uint8_t)(at >> 16), (uint8_t)(at >> 24) };
         size_t n = size - at < 64 ? size - at : 64;
-        memcpy(&piece[2], program + at, n);
-        if (!ask(LE_CMD_PROG_CHUNK, piece, n + 2)) return false;
+        memcpy(&piece[4], program + at, n);
+        if (!ask(LE_CMD_PROG_CHUNK, piece, n + 4)) return false;
     }
     return ask(LE_CMD_PROG_END, NULL, 0);
 }

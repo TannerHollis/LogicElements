@@ -237,7 +237,7 @@ void le_storage_init(le_storage_t* storage, const le_hal_t* hal)
     storage->active_slot = 0;
 
     /* If HAL storage is available, populate RAM partitions from Flash */
-#if LE_PHYSICAL_SLOT_COUNT > 0
+#if LE_PHYSICAL_SLOT_COUNT > 0 && !LE_STORAGE_UPLOAD_IN_RAM
     if (hal && hal->storage_read) {
 #if LE_PHYSICAL_SLOT_COUNT == 1
         const le_storage_sector_t* sec = le_storage_get_sector(0);
@@ -269,9 +269,16 @@ bool le_storage_write_chunk(le_storage_t* storage, uint8_t slot, uint32_t offset
     /* Physical slots include the hidden phantom (index LE_MAX_CONFIG_SLOTS) so
      * uploads can stream into it; user slots are [0, LE_MAX_CONFIG_SLOTS). */
     if (!storage || !data || slot > LE_MAX_CONFIG_SLOTS) return false;
-    if (offset + len > LE_SLOT_SIZE_BYTES) return false;
+    if (offset > LE_SLOT_SIZE_BYTES || len > LE_SLOT_SIZE_BYTES - offset) return false;
 
-#if LE_PHYSICAL_SLOT_COUNT == 1
+#if LE_STORAGE_UPLOAD_IN_RAM
+    if (slot == LE_MAX_CONFIG_SLOTS) {
+        /* As flash is erased for a new upload: nothing of the last one may stay behind */
+        if (offset == 0) memset(storage->ram_partitions[0], 0xFF, LE_SLOT_SIZE_BYTES);
+        memcpy(&storage->ram_partitions[0][offset], data, len);
+        return true;
+    }
+#elif LE_PHYSICAL_SLOT_COUNT == 1
     if (slot == storage->active_slot) {
         memcpy(&storage->ram_partitions[0][offset], data, len);
     }
@@ -296,9 +303,18 @@ bool le_storage_write_chunk(le_storage_t* storage, uint8_t slot, uint32_t offset
 bool le_storage_read_chunk(const le_storage_t* storage, uint8_t slot, uint32_t offset, uint8_t* buffer, size_t len)
 {
     if (!storage || !buffer || slot > LE_MAX_CONFIG_SLOTS) return false;
-    if (offset + len > LE_SLOT_SIZE_BYTES) return false;
+    if (offset > LE_SLOT_SIZE_BYTES || len > LE_SLOT_SIZE_BYTES - offset) return false;
 
-#if LE_PHYSICAL_SLOT_COUNT == 0
+#if LE_STORAGE_UPLOAD_IN_RAM
+    if (slot == LE_MAX_CONFIG_SLOTS) {
+        memcpy(buffer, &storage->ram_partitions[0][offset], len);
+        return true;
+    }
+    if (storage->hal && storage->hal->storage_read) {
+        return storage->hal->storage_read(le_storage_get_sector(slot), offset, buffer, len);
+    }
+    return false;
+#elif LE_PHYSICAL_SLOT_COUNT == 0
     if (storage->hal && storage->hal->storage_read) {
         const le_storage_sector_t* sec = le_storage_get_sector(slot);
         return storage->hal->storage_read(sec, offset, buffer, len);
@@ -328,7 +344,7 @@ le_status_t le_storage_verify_slot(const le_storage_t* storage, uint8_t slot, le
     if (!storage || slot >= LE_MAX_CONFIG_SLOTS) return LE_ERR_OUT_OF_BOUNDS;
 
 #if LE_PHYSICAL_SLOT_COUNT <= 1
-#if LE_PHYSICAL_SLOT_COUNT == 1
+#if LE_PHYSICAL_SLOT_COUNT == 1 && !LE_STORAGE_UPLOAD_IN_RAM
     if (slot == storage->active_slot) {
         const uint8_t* slot_data = storage->ram_partitions[0];
         return le_loader_validate(slot_data, LE_SLOT_SIZE_BYTES, out_header);
@@ -383,7 +399,11 @@ bool le_storage_get_slot_info(const le_storage_t* storage, uint8_t slot, le_slot
     if (status == LE_OK) {
         info->valid = true;
         info->instruction_count = header.instruction_count;
-        info->program_size = sizeof(le_header_t) + ((size_t)header.instruction_count * sizeof(le_instruction_t));
+        /* The whole container, which is what a copy or a parse of the slot needs */
+        le_container_header_t cont;
+        info->program_size = le_storage_read_chunk(storage, slot, 0, (uint8_t*)&cont, sizeof(cont)) &&
+                             cont.magic == LE_BIN_MAGIC && cont.total_size <= LE_SLOT_SIZE_BYTES
+                             ? cont.total_size : 0;
         info->crc32 = header.crc32;
         info->flags = header.flags;
         return true;
@@ -398,6 +418,20 @@ uint8_t le_storage_get_active_slot(const le_storage_t* storage)
     return storage->active_slot;
 }
 
+le_status_t le_storage_check_upload(const le_storage_t* storage)
+{
+    if (!storage) return LE_ERR_NULL_PTR;
+#if LE_STORAGE_UPLOAD_IN_RAM
+    return le_loader_validate(storage->ram_partitions[0], LE_SLOT_SIZE_BYTES, NULL);
+#elif LE_PHYSICAL_SLOT_COUNT <= 1
+    if (!storage->hal || !storage->hal->storage_read) return LE_ERR_STORAGE;
+    size_t total = 0;
+    return storage_validate_in_flash(storage->hal, le_storage_get_sector(LE_MAX_CONFIG_SLOTS), &total);
+#else
+    return le_loader_validate(storage->ram_partitions[LE_MAX_CONFIG_SLOTS], LE_SLOT_SIZE_BYTES, NULL);
+#endif
+}
+
 le_status_t le_storage_commit_upload(le_storage_t* storage, uint8_t target_slot, size_t expected_size)
 {
     if (!storage) return LE_ERR_NULL_PTR;
@@ -409,7 +443,28 @@ le_status_t le_storage_commit_upload(le_storage_t* storage, uint8_t target_slot,
 
     const uint8_t phantom = LE_MAX_CONFIG_SLOTS;
 
-#if LE_PHYSICAL_SLOT_COUNT <= 1
+#if LE_STORAGE_UPLOAD_IN_RAM
+    /* The upload is in RAM: check all of it before the slot in flash is erased */
+    {
+        le_status_t status = le_loader_validate(storage->ram_partitions[0], LE_SLOT_SIZE_BYTES, NULL);
+        if (status != LE_OK) return status;
+        const size_t to_copy = ((const le_container_header_t*)storage->ram_partitions[0])->total_size;
+        if (expected_size > 0 && expected_size < to_copy) return LE_ERR_OUT_OF_BOUNDS;
+        if (!storage->hal || !storage->hal->storage_read || !storage->hal->storage_write_page) return LE_ERR_STORAGE;
+
+        const le_storage_sector_t* target_sec = le_storage_get_sector(target_slot);
+        if (!storage_erase_flash_sector(storage->hal, target_sec) ||
+            !storage_write_to_flash(storage->hal, target_sec, 0, storage->ram_partitions[0], to_copy)) {
+            return LE_ERR_STORAGE;
+        }
+        size_t written = 0;
+        if (storage_validate_in_flash(storage->hal, target_sec, &written) != LE_OK || written != to_copy) {
+            return LE_ERR_STORAGE;
+        }
+        (void)phantom;
+        return LE_OK;
+    }
+#elif LE_PHYSICAL_SLOT_COUNT <= 1
     if (storage->hal && storage->hal->storage_read && storage->hal->storage_write_page) {
         const le_storage_sector_t* phantom_sec = le_storage_get_sector(phantom);
         const le_storage_sector_t* target_sec  = le_storage_get_sector(target_slot);
@@ -488,7 +543,7 @@ static bool storage_load_slot(le_storage_t* storage, uint8_t slot, le_vm_t* vm)
 {
     if (!storage || !vm || slot >= LE_MAX_CONFIG_SLOTS) return false;
 
-#if LE_PHYSICAL_SLOT_COUNT == 0
+#if LE_PHYSICAL_SLOT_COUNT == 0 || LE_STORAGE_UPLOAD_IN_RAM
     if (storage->hal && storage->hal->storage_get_xip_ptr) {
         const le_storage_sector_t* sec = le_storage_get_sector(slot);
         const uint8_t* xip_ptr = storage->hal->storage_get_xip_ptr(sec, 0);
@@ -539,7 +594,7 @@ static bool storage_swap_slot(le_storage_t* storage, uint8_t slot, le_vm_t* vm)
 {
     if (!storage || !vm || slot >= LE_MAX_CONFIG_SLOTS) return false;
 
-#if LE_PHYSICAL_SLOT_COUNT == 0
+#if LE_PHYSICAL_SLOT_COUNT == 0 || LE_STORAGE_UPLOAD_IN_RAM
     if (storage->hal && storage->hal->storage_get_xip_ptr) {
         const le_storage_sector_t* sec = le_storage_get_sector(slot);
         const uint8_t* xip_ptr = storage->hal->storage_get_xip_ptr(sec, 0);

@@ -189,6 +189,7 @@ The master configuration is organized into 8 distinct architectural domains:
   - `LE_STORAGE_PARTITION_ZERO_RAM` (0): 0 bytes RAM. Slots read directly from Flash XIP.
   - `LE_STORAGE_PARTITION_SINGLE_CACHE` (1): 1 slot buffer in RAM (phantom upload buffer).
   - `LE_STORAGE_PARTITION_FULL_RAM` (2): All slots mirrored in RAM (simulation / desktop).
+  - `LE_STORAGE_PARTITION_RAM_UPLOAD` (3): 1 slot buffer in RAM for the phantom upload slot only. The slots stay in flash and run from there, so the port needs `storage_get_xip_ptr`. The phantom needs no entry in `g_board_storage_sectors`. Suits boards with RAM to spare and one large slot.
 - **`LE_STORAGE_BACKEND`**: `LE_STORAGE_BACKEND_FLASH` (0, on-chip/SPI flash), `LE_STORAGE_BACKEND_RAM` (1, RAM mirror).
 
 #### 3. Program Storage & Slots
@@ -250,7 +251,7 @@ Place `<your_board>.leconfig` in `profiles/<your_board>.leconfig` (or `ports/<yo
   "device": {
     "name": "My Custom Industrial Controller",
     "firmware_version": "1.0",
-    "protocol_version": 3
+    "protocol_version": 4
   },
   "limits": {
     "digital_inputs": 16,

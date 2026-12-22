@@ -2770,10 +2770,9 @@ void test_comms_upload_endtoend()
     uint8_t seq = 2;
     while (sent < res.binary_size) {
         size_t block = std::min<size_t>(res.binary_size - sent, 100);
-        std::vector<uint8_t> chunk(2u + block);
-        chunk[0] = (uint8_t)(sent & 0xFF);
-        chunk[1] = (uint8_t)((sent >> 8) & 0xFF);
-        memcpy(chunk.data() + 2, res.binary_data + sent, block);
+        std::vector<uint8_t> chunk(4u + block);
+        for (size_t b = 0; b < 4; b++) chunk[b] = (uint8_t)((sent >> (8u * b)) & 0xFF);
+        memcpy(chunk.data() + 4, res.binary_data + sent, block);
         test_feed_packet(&comms, LE_CMD_PROG_CHUNK, seq++, chunk.data(), (uint16_t)chunk.size());
         sent += block;
     }
