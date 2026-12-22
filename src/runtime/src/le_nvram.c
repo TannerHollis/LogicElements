@@ -637,14 +637,6 @@ static bool read_value(const live_t* e, sink_fn sink, void* ctx)
 
 typedef struct { uint8_t* dst; uint32_t left; } mem_sink_t;
 
-static void to_memory(void* ctx, const uint8_t* data, uint32_t n)
-{
-    mem_sink_t* m = (mem_sink_t*)ctx;
-    uint32_t k = n < m->left ? n : m->left;
-    memcpy(m->dst, data, k);
-    m->dst += k; m->left -= k;
-}
-
 typedef struct { uint16_t r, i; uint8_t val[8], len, pos; } regs_sink_t;
 
 static void to_registers(void* ctx, const uint8_t* data, uint32_t n)
