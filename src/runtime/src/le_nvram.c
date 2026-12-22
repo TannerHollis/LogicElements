@@ -16,7 +16,10 @@
  * New records go behind the newest one. When room runs short, the oldest sector is cleared: the
  * newest save of each value in it is copied to the front, and then the sector is erased. Room
  * for one save of everything is always kept erased, so `le_nvram_power_fail` never waits for an
- * erase.
+ * erase it starts itself.
+ *
+ * A flash that erases in the background (`erase_start`, `erase_busy`) is left alone while it
+ * erases: `le_nvram_service` returns at once, and saves wait for the next call after the erase.
  */
 
 #include "le_nvram.h"
@@ -32,7 +35,7 @@
 #define BUF_BYTES   LE_NVRAM_MAX_WRITE_SIZE
 
 enum { K_REGS = 1, K_SER = 2, K_REC = 3 };
-enum { S_BAD = 0, S_ERASED = 1, S_USED = 2 };
+enum { S_BAD = 0, S_ERASED = 1, S_USED = 2, S_ERASING = 3 };
 
 #pragma pack(push, 1)
 typedef struct { uint32_t magic, seq, erases, hcrc; } sec_hdr_t;
@@ -91,6 +94,10 @@ static struct {
     uint32_t           sector_seq, save_seq;
     live_t             live[LIVE_MAX];
     uint32_t           saves, failed, erases;
+    int32_t            erasing;               /* sector erased in the background, or -1 */
+    uint32_t           erase_waits;
+    uint32_t           want_room;             /* free bytes a save waits for, in the background */
+    uint32_t           want_cleans;           /* sectors cleared for it so far */
     le_nvram_policy_t  pol;
     volatile bool      power_fail;
 
@@ -120,21 +127,59 @@ static uint8_t s_copy[BUF_BYTES];  /* reads and copies */
 
 static uint32_t ru(uint32_t v, uint32_t a) { return (v + a - 1u) / a * a; }
 
+static bool sector_blank(uint32_t idx);
+
+static bool background(void)
+{
+    return s.kind == LE_NVRAM_FLASH && s.dev.erase_start && s.dev.erase_busy;
+}
+
+/** Ends the erase that runs in the background, waiting for it if @p wait. True if none runs now. */
+static bool erase_done(bool wait)
+{
+    if (s.erasing < 0) return true;
+    if (s.dev.erase_busy()) {
+        if (!wait) return false;
+        s.erase_waits++;
+        while (s.dev.erase_busy()) { }
+    }
+    uint32_t idx = (uint32_t)s.erasing;
+    s.erasing = -1;
+    s.sec[idx].state = sector_blank(idx) ? S_ERASED : S_BAD;
+    return true;
+}
+
 static bool dev_read(uint32_t off, void* buf, size_t len)
 {
     if (s.ram) { memcpy(buf, s.ram + off, len); return true; }
+    erase_done(true);
     return s.dev.read(off, buf, len);
 }
 
 static bool dev_write(uint32_t off, const void* buf, size_t len)
 {
     if (s.ram) { memcpy(s.ram + off, buf, len); return true; }
+    erase_done(true);
     return s.dev.write(off, buf, len);
+}
+
+/** Starts the erase of a sector in the background. It counts as erased once erase_done says so. */
+static bool dev_erase_start(uint32_t idx)
+{
+    erase_done(true);
+    s.erases++;
+    s.sec[idx].erases++;
+    s.sec[idx].seq = 0;
+    s.sec[idx].state = S_ERASING;
+    if (!s.dev.erase_start(idx * s.ss)) { s.sec[idx].state = S_BAD; return false; }
+    s.erasing = (int32_t)idx;
+    return true;
 }
 
 static bool dev_erase(uint32_t idx)
 {
     uint32_t off = idx * s.ss;
+    if (!s.ram) erase_done(true);
     s.erases++;
     s.sec[idx].erases++;
     s.sec[idx].seq = 0;
@@ -407,8 +452,8 @@ static void copy_record(uint32_t sector, uint32_t pos, const rec_hdr_t* h, void*
     s.head_pos += ext;
 }
 
-/** Clears the oldest sector. False if there is none, or its newest saves don't fit elsewhere. */
-static bool clean_one(void)
+/** Clears the oldest sector, @p in_background if the flash can. False if there is none, or its newest saves don't fit elsewhere. */
+static bool clean_one(bool in_background)
 {
     int32_t oldest = -1;
     for (uint32_t i = 0; i < s.count; i++) {
@@ -419,13 +464,13 @@ static bool clean_one(void)
     bool ok = true;
     scan_sector((uint32_t)oldest, copy_record, &ok);
     if (!ok) return false;
-    return dev_erase((uint32_t)oldest);
+    return in_background ? dev_erase_start((uint32_t)oldest) : dev_erase((uint32_t)oldest);
 }
 
 static bool make_room(uint32_t need)
 {
     for (uint32_t i = 0; i < 2u * s.count && free_bytes() < need; i++) {
-        if (!clean_one()) break;
+        if (!clean_one(false)) break;
     }
     return free_bytes() >= need;
 }
@@ -552,7 +597,15 @@ static bool save_value(uint8_t kind, uint8_t sub, uint32_t ident, uint32_t total
 {
     uint32_t need = cost(total) + (may_use_reserve ? 0u : reserve());
     if (free_bytes() < need && !(may_clean && make_room(need))) {
-        if (!may_use_reserve || free_bytes() < cost(total)) { s.failed++; return false; }
+        if (!may_use_reserve || free_bytes() < cost(total)) {
+            /* With erases in the background, the save waits for the room that le_nvram_service makes */
+            if (!may_clean && background() && !s.power_fail && s.want_cleans <= s.count) {
+                if (need > s.want_room) s.want_room = need;
+                return false;
+            }
+            s.failed++;
+            return false;
+        }
     }
     rec_hdr_t h = { REC_MAGIC, kind, sub, ident, ++s.save_seq, 0, 0, total, 0 };
     uint32_t offset = 0;
@@ -979,13 +1032,25 @@ void le_nvram_service(uint32_t now_ms)
 {
     s_now_ms = now_ms;
     if (s.kind == LE_NVRAM_NONE) return;
+    /* An erase in the background: leave the flash alone, unless everything must be saved now */
+    if (!erase_done(s.power_fail)) return;
     if (s.power_fail) {
         save_changes(now_ms, true, false);
         return;
     }
-    save_changes(now_ms, false, true);
-    /* Keep room for a power failure, erased already, with one erase at most per call */
-    if (free_bytes() < reserve() + (s.ss - s.hs)) clean_one();
+    bool bg = background();
+    s.want_room = 0;
+    save_changes(now_ms, false, !bg);
+    /* Keep room for a power failure, erased already, with one erase at most per call. In the
+     * background, also make the room that a save waits for, but give up after clearing every
+     * sector once: then it can't fit, and counts as failed. */
+    uint32_t target = reserve() + (s.ss - s.hs);
+    if (s.want_room > target) target = s.want_room;
+    if (free_bytes() < target) {
+        if (s.want_room) s.want_cleans++;
+        clean_one(bg);
+    }
+    if (!s.want_room) s.want_cleans = 0;
 }
 
 void le_nvram_power_fail(void)
@@ -1061,6 +1126,7 @@ static bool start(uint8_t kind, const le_nvram_device_t* dev, uint8_t* ram, uint
     memset(&s, 0, sizeof(s));
     s.kind = LE_NVRAM_NONE;
     s.head = -1;
+    s.erasing = -1;
     uint32_t ss, w = 1;
     if (kind == LE_NVRAM_FLASH) {
         if (!dev || !dev->read || !dev->write || !dev->erase) return false;
@@ -1113,6 +1179,7 @@ void le_nvram_deinit(void)
 {
     memset(&s, 0, sizeof(s));
     s.head = -1;
+    s.erasing = -1;
 }
 
 bool le_nvram_format(void)
@@ -1144,6 +1211,8 @@ bool le_nvram_get_stats(le_nvram_stats_t* out)
     out->saves = s.saves;
     out->failed_saves = s.failed;
     out->erases = s.erases;
+    out->erasing = s.erasing >= 0;
+    out->erase_waits = s.erase_waits;
     out->min_erase_count = 0xFFFFFFFFu;
     for (uint32_t i = 0; i < s.count; i++) {
         if (s.sec[i].erases < out->min_erase_count) out->min_erase_count = s.sec[i].erases;

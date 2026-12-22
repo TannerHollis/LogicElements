@@ -349,6 +349,9 @@ static const le_nvram_device_t s_flash = {
     .read        = flash_read,
     .write       = flash_write, /* offset and length are multiples of write_size */
     .erase       = flash_erase, /* bool flash_erase(uint32_t offset): one sector */
+    /* Optional: start an erase and return, then report when it is done */
+    .erase_start = flash_erase_start, /* bool flash_erase_start(uint32_t offset) */
+    .erase_busy  = flash_erase_busy,  /* bool flash_erase_busy(void) */
 };
 le_nvram_init_flash(&s_flash);
 ```
@@ -359,7 +362,10 @@ Offsets count from the start of the region. Then call the runtime from the main 
 le_nvram_service(now_ms); /* saves what changed, and makes room */
 ```
 
-A call can take as long as one erase of a sector plus a save, which is tens of milliseconds on flash. A board with a fast scan runs the scan from a timer interrupt or a task of higher priority, so that the scan doesn't wait.
+A call can take as long as one erase of a sector plus a save. An erase takes tens of milliseconds on the flash inside most MCUs, and up to most of a second on some SPI flash. Two ways keep the scan from waiting:
+
+- Give `erase_start` and `erase_busy`, if the scan doesn't read from the same chip, for example on an external SPI or QSPI flash while the program runs from RAM. The call starts the erase and returns. While `erase_busy` says true, calls return at once and leave the chip alone; saves wait for the call after the erase. A save that can't wait, after `le_nvram_power_fail` or from `le_nvram_save_now`, waits for the erase instead. Any other code of the port that uses the chip must wait for it too.
+- Run the scan from a timer interrupt or a task of higher priority.
 
 If the board can tell that its supply is failing, for example with a comparator, call `le_nvram_power_fail()` from that interrupt. The next `le_nvram_service` saves everything at once, without an erase: the runtime keeps room for this erased ahead of time. Size the hold-up capacitor for one save of the retained values and the list of changes, plus the time to the next `le_nvram_service`.
 

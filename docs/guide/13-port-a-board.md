@@ -98,7 +98,7 @@ To find problems one at a time, go through the following steps, and test each on
 4. **The serial port.** Receive in an interrupt, and store the bytes in a ring buffer. Open a terminal with `le term -p COM3`, and type `info`.
 5. **Storage in memory.** Keep the program slots in an array first. Uploads then work until you turn the power off.
 6. **Storage in flash.** Replace the array.
-7. **Retained values.** Give the runtime a region: an array with `le_nvram_init_ram` first, then FRAM with `le_nvram_init_bytes`, or sectors of flash with `le_nvram_init_flash`. Each needs only a read, a write, and for flash an erase. Call `le_nvram_service` in the main loop, as the template does. See [Keep values when the power goes off](14-storage-and-swaps.md#retained).
+7. **Retained values.** Give the runtime a region: an array with `le_nvram_init_ram` first, then FRAM with `le_nvram_init_bytes`, or sectors of flash with `le_nvram_init_flash`. Each needs only a read, a write, and for flash an erase. A flash that can start an erase and report when it is done (`erase_start`, `erase_busy`) erases while the scan goes on. Call `le_nvram_service` in the main loop, as the template does. See [Keep values when the power goes off](14-storage-and-swaps.md#retained).
 8. **Analog pins,** and whatever else you need.
 
 > **Tip:** Set outputs to a safe state before anything else in `main`, and not after the runtime has started. A board that restarts in the middle of something has outputs in an unknown state until then.
