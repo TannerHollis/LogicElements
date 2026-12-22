@@ -66,7 +66,6 @@ The table is the structure `le_hal_t` in `le_hal.h`. The following table groups 
 | Serial port | `uart_available`, `uart_read`, `uart_write` | Uploads, packets, and the terminal |
 | Analog pins | `adc_read`, `adc_read_raw`, `dac_write` | Analog inputs and outputs |
 | Program storage | `storage_read`, `storage_erase_sector`, `storage_write_page`, `storage_get_xip_ptr` | Programs that survive a restart |
-| Retained values | `nvram_read`, `nvram_write`, and two more | [Retained registers](14-storage-and-swaps.md#retained) |
 | Buses | `i2c_write`, `i2c_read`, `i2c_write_read`, `spi_transfer` | The elements `I2C` and `SPI` |
 | Extensions | `ext_call`, `get_custom_nodes_json` | [Custom nodes](16-custom-nodes.md) |
 
@@ -99,7 +98,8 @@ To find problems one at a time, go through the following steps, and test each on
 4. **The serial port.** Receive in an interrupt, and store the bytes in a ring buffer. Open a terminal with `le term -p COM3`, and type `info`.
 5. **Storage in memory.** Keep the program slots in an array first. Uploads then work until you turn the power off.
 6. **Storage in flash.** Replace the array.
-7. **Analog pins,** and whatever else you need.
+7. **Retained values.** Give the runtime a region: an array with `le_nvram_init_ram` first, then FRAM with `le_nvram_init_bytes`, or sectors of flash with `le_nvram_init_flash`. Each needs only a read, a write, and for flash an erase. Call `le_nvram_service` in the main loop, as the template does. See [Keep values when the power goes off](14-storage-and-swaps.md#retained).
+8. **Analog pins,** and whatever else you need.
 
 > **Tip:** Set outputs to a safe state before anything else in `main`, and not after the runtime has started. A board that restarts in the middle of something has outputs in an unknown state until then.
 
@@ -172,7 +172,7 @@ build/Release/le.exe term -p COM5
 
 Programs are in the last 28 KB of the flash, and run from there. They survive a restart, and also new firmware, which goes to the start of the flash. While the board writes to the flash, the scan waits, for about 50 ms at a time. So don't upload while the machine needs its outputs on time.
 
-> **Limitation:** Neither port is complete. The port for the Pico doesn't read its ADC, and keeps [retained values](14-storage-and-swaps.md#retained) in memory, so they are gone after a restart. The STM32 port keeps programs in memory, too, receives nothing from the serial port yet, and doesn't read its ADC. Every change to the repository is checked by [compiling both](17-build-test-extend.md#automatic), but no part of this guide was tested on a board.
+> **Limitation:** Neither port is complete. The port for the Pico doesn't read its ADC, and keeps no [retained values](14-storage-and-swaps.md#retained), so they are gone after a restart. The STM32 port keeps programs in memory, too, receives nothing from the serial port yet, and doesn't read its ADC. Every change to the repository is checked by [compiling both](17-build-test-extend.md#automatic), but no part of this guide was tested on a board.
 
 The [platform guide](../PLATFORM_GUIDE.md) and the [guide to ports](../PORTS.md) have recipes for flash memory, interrupts, and two cores.
 

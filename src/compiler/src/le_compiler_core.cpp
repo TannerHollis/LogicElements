@@ -939,62 +939,10 @@ bool CompilerCore::build_nvram_descriptor(
     std::string& out_error)
 {
     std::memset(&out_nvmd, 0, sizeof(out_nvmd));
-    bool has_nvmd = false;
-
+    (void)board_doc;
     const JsonValue* nv_obj = nullptr;
     if (circuit_doc.is_object() && circuit_doc.contains("nvram") && circuit_doc.get("nvram").is_object()) {
         nv_obj = &circuit_doc.get("nvram");
-        has_nvmd = true;
-    } else if (board_doc.is_object() && board_doc.contains("nvram") && board_doc.get("nvram").is_object()) {
-        nv_obj = &board_doc.get("nvram");
-    } else if (board_doc.is_object() && board_doc.contains("retentive") && board_doc.get("retentive").is_object()) {
-        nv_obj = &board_doc.get("retentive");
-    }
-
-    uint32_t explicit_retentive_bytes = 0;
-    uint32_t ser_records = 0;
-    uint32_t explicit_ser_bytes = 0;
-    uint32_t event_records = 0;
-    uint32_t explicit_event_bytes = 0;
-
-    if (nv_obj) {
-        if (nv_obj->contains("retentive_bytes")) {
-            explicit_retentive_bytes = static_cast<uint32_t>(std::max(0, nv_obj->get("retentive_bytes").as_int(0)));
-        }
-        if (nv_obj->contains("ser_records")) {
-            ser_records = static_cast<uint32_t>(std::max(0, nv_obj->get("ser_records").as_int(0)));
-        }
-        if (nv_obj->contains("ser_bytes")) {
-            explicit_ser_bytes = static_cast<uint32_t>(std::max(0, nv_obj->get("ser_bytes").as_int(0)));
-        }
-        if (nv_obj->contains("event_records")) {
-            event_records = static_cast<uint32_t>(std::max(0, nv_obj->get("event_records").as_int(0)));
-        }
-        if (nv_obj->contains("event_bytes")) {
-            explicit_event_bytes = static_cast<uint32_t>(std::max(0, nv_obj->get("event_bytes").as_int(0)));
-        }
-    }
-
-    // Top-level fallbacks in circuit JSON
-    if (circuit_doc.contains("retentive_bytes")) {
-        explicit_retentive_bytes = static_cast<uint32_t>(std::max(0, circuit_doc.get("retentive_bytes").as_int(0)));
-        has_nvmd = true;
-    }
-    if (circuit_doc.contains("ser_records")) {
-        ser_records = static_cast<uint32_t>(std::max(0, circuit_doc.get("ser_records").as_int(0)));
-        has_nvmd = true;
-    }
-    if (circuit_doc.contains("ser_bytes")) {
-        explicit_ser_bytes = static_cast<uint32_t>(std::max(0, circuit_doc.get("ser_bytes").as_int(0)));
-        has_nvmd = true;
-    }
-    if (circuit_doc.contains("event_records")) {
-        event_records = static_cast<uint32_t>(std::max(0, circuit_doc.get("event_records").as_int(0)));
-        has_nvmd = true;
-    }
-    if (circuit_doc.contains("event_bytes")) {
-        explicit_event_bytes = static_cast<uint32_t>(std::max(0, circuit_doc.get("event_bytes").as_int(0)));
-        has_nvmd = true;
     }
 
     // Discover retentive register targets
@@ -1068,7 +1016,6 @@ bool CompilerCore::build_nvram_descriptor(
     }
 
     if (ret_regs_val && ret_regs_val->is_array()) {
-        has_nvmd = true;
         for (const auto& item : ret_regs_val->as_array()) {
             if (item.is_string()) {
                 add_retentive_addr(item.as_string());
@@ -1093,7 +1040,6 @@ bool CompilerCore::build_nvram_descriptor(
     // Inline element "retentive": true
     for (const auto& el : elements) {
         if (el.get("retentive").as_bool(false)) {
-            has_nvmd = true;
             const auto eit = element_outputs.find(el.get("name").as_string());
             if (eit != element_outputs.end() && eit->second != LE_ADDR_UNUSED) retentive_addrs.insert(eit->second);
         }
@@ -1125,48 +1071,37 @@ bool CompilerCore::build_nvram_descriptor(
         out_ranges.push_back(rng);
     }
 
-    uint32_t retentive_payload_bytes = 0;
+    // The values of all ranges, packed in their order
+    uint32_t payload_bytes = 0;
     for (const auto& rng : out_ranges) {
-        uint16_t base = rng.start_addr;
-        uint16_t region = base & LE_ADDR_REGION_MASK;
-        for (uint16_t i = 0; i < rng.count; ++i) {
-            if (region == LE_REGION_BOOL_REG || region == LE_REGION_BOOL_REG_EXT ||
-                region == LE_REGION_DIN || region == LE_REGION_DOUT) {
-                retentive_payload_bytes += 1;
-            } else if (region == LE_REGION_INT_REG || region == LE_REGION_INT_REG_EXT) {
-                retentive_payload_bytes += 4;
-            } else if (region == LE_REGION_CMPLX) {
-                retentive_payload_bytes += 8;
-            } else {
-                retentive_payload_bytes += 4; // Float
-            }
+        const uint16_t region = rng.start_addr & LE_ADDR_REGION_MASK;
+        const uint32_t size = (region == LE_REGION_BOOL_REG || region == LE_REGION_BOOL_REG_EXT ||
+                               region == LE_REGION_DIN || region == LE_REGION_DOUT) ? 1u :
+                              (region == LE_REGION_CMPLX) ? 8u : 4u;
+        payload_bytes += size * rng.count;
+    }
+
+    // The number that tells this program's values from others: the names and types of the kept
+    // values, in the order of their places. Another program with the same ones gets them back.
+    std::map<uint16_t, std::string> who;
+    for (const auto& el : elements) {
+        const std::string name = el.get("name").as_string();
+        const auto eit = element_outputs.find(name);
+        if (eit != element_outputs.end() && retentive_addrs.count(eit->second)) {
+            who[eit->second] = name + ":" + to_upper_str(el.get("type").as_string());
         }
     }
-
-    uint32_t calc_regs_bytes = (retentive_payload_bytes > 0) ?
-        static_cast<uint32_t>(sizeof(le_nvram_regs_header_t) + retentive_payload_bytes) : 0;
-    out_nvmd.retentive_bytes = std::max(explicit_retentive_bytes, calc_regs_bytes);
-
-    uint32_t calc_ser_bytes = (ser_records > 0) ?
-        static_cast<uint32_t>(sizeof(le_ser_nv_header_t) + ser_records * sizeof(le_ser_event_t)) : 0;
-    out_nvmd.ser_records = ser_records;
-    out_nvmd.ser_bytes = std::max(explicit_ser_bytes, calc_ser_bytes);
-
-    uint32_t calc_event_bytes = (event_records > 0) ?
-        static_cast<uint32_t>(sizeof(le_event_rec_nv_header_t) + event_records * 32) : 0;
-    out_nvmd.event_records = event_records;
-    out_nvmd.event_bytes = std::max(explicit_event_bytes, calc_event_bytes);
-
-    out_nvmd.retentive_range_count = static_cast<uint16_t>(std::min<size_t>(out_ranges.size(), LE_NVRAM_MAX_RANGES));
-    for (uint16_t ri = 0; ri < out_nvmd.retentive_range_count; ++ri) {
-        out_nvmd.ranges[ri] = out_ranges[ri];
+    std::string signature;
+    for (uint16_t addr : retentive_addrs) {
+        auto w = who.find(addr);
+        signature += (w != who.end()) ? w->second : ("pin:" + std::to_string(addr));
+        signature += ';';
     }
 
-    if (out_nvmd.retentive_bytes > 0 || out_nvmd.ser_bytes > 0 || out_nvmd.event_bytes > 0) {
-        has_nvmd = true;
-    }
-
-    return has_nvmd;
+    out_nvmd.ident = le_crc32(reinterpret_cast<const uint8_t*>(signature.data()), signature.size());
+    out_nvmd.payload_bytes = payload_bytes;
+    out_nvmd.range_count = static_cast<uint16_t>(out_ranges.size());
+    return !out_ranges.empty();
 }
 
 bool CompilerCore::validate_board_limits(
@@ -1212,10 +1147,10 @@ bool CompilerCore::validate_board_limits(
         }
     }
 
-    if (num_coalesced_ranges > LE_NVRAM_MAX_RANGES) {
+    if (num_coalesced_ranges > 0xFFFFu) {
         board_valid = false;
-        out_errors.push_back("Circuit Error: Retentive registers require " + std::to_string(num_coalesced_ranges) +
-            " disjoint ranges, which exceeds the maximum allowed (" + std::to_string(LE_NVRAM_MAX_RANGES) + "). Group registers contiguously.");
+        out_errors.push_back("Circuit Error: Retentive registers are in " + std::to_string(num_coalesced_ranges) +
+            " separate places. A program can keep values in 65535 places at most.");
     }
 
     if (board.has_board) {
@@ -1348,24 +1283,20 @@ bool CompilerCore::validate_board_limits(
                 " bytes) exceeds slot storage capacity (" + std::to_string(slot_size) + " bytes) of target board '" + dev_name + "'.");
         }
 
-        int nv_limit = limits.get("nvram_total_bytes").as_int(0);
-        if (nv_limit <= 0) {
-            nv_limit = limits.get("nvram_bytes").as_int(LE_NVRAM_TOTAL_BYTES);
-        }
-        uint32_t total_nvram_avail = static_cast<uint32_t>(nv_limit);
-        uint32_t config_slots = static_cast<uint32_t>(std::max(1, limits.get("config_slots").as_int(LE_MAX_CONFIG_SLOTS)));
-        uint32_t total_nvram_needed = static_cast<uint32_t>(sizeof(le_nvram_manifest_t)) +
-                                      (nvmd.retentive_bytes * config_slots) +
-                                      nvmd.ser_bytes +
-                                      nvmd.event_bytes;
-
-        if (has_nvmd && (total_nvram_needed > total_nvram_avail)) {
-            board_valid = false;
-            out_errors.push_back("Board Validation Error: Circuit requires " + std::to_string(total_nvram_needed) +
-                " bytes of NVRAM (" + std::to_string(nvmd.retentive_bytes * config_slots) + " bytes retentive registers across " +
-                std::to_string(config_slots) + " slots + " + std::to_string(nvmd.ser_bytes) + " bytes SER log + " +
-                std::to_string(nvmd.event_bytes) + " bytes Event Recorder), but target board '" + dev_name +
-                "' only supports " + std::to_string(total_nvram_avail) + " bytes.");
+        // The board keeps two saves of the retained values: the newest, and room for one more at
+        // a power failure. The list of changes and the records are kept only if room is left.
+        const int nv_total = limits.get("nvram_total_bytes").as_int(0);
+        const int nv_block = std::max(256, limits.get("nvram_block_size").as_int(LE_NVRAM_BLOCK_SIZE));
+        if (has_nvmd && nv_total > 0) {
+            const uint32_t sectors = static_cast<uint32_t>(nv_total / nv_block);
+            const uint32_t room = sectors > 2 ? (sectors - 2u) * static_cast<uint32_t>(nv_block - 16) : 0u;
+            const uint32_t need = 2u * le_nvram_save_cost(nvmd.payload_bytes, static_cast<uint32_t>(nv_block), 1u);
+            if (need > room) {
+                board_valid = false;
+                out_errors.push_back("Board Validation Error: The retained values need " + std::to_string(need) +
+                    " bytes of the board's storage for kept values, but target board '" + dev_name + "' has room for " +
+                    std::to_string(room) + " bytes.");
+            }
         }
 
         if (uses_event_recorder && !features.get("event_recorder").as_bool(true)) {
@@ -4393,7 +4324,7 @@ if (type == "FREQ_EST") {
         if (recorder.ser_active()) serc_chunk = recorder.serialize_ser();
         std::vector<uint8_t> safe_chunk(safe_outputs.size() * sizeof(le_safe_output_t));
         if (!safe_outputs.empty()) std::memcpy(safe_chunk.data(), safe_outputs.data(), safe_chunk.size());
-        size_t max_chunked = total_bin_size + primg_size + pbprp_size + evrc_chunk.size() + serc_chunk.size() + safe_chunk.size() + 4096;
+        size_t max_chunked = total_bin_size + primg_size + pbprp_size + evrc_chunk.size() + serc_chunk.size() + safe_chunk.size() + coalesced_ranges.size() * sizeof(le_nvram_range_t) + 4096;
         std::vector<uint8_t> chunked_bin(max_chunked);
         size_t chunked_size = 0;
         le_rate_desc_t rate_desc;
@@ -4403,8 +4334,14 @@ if (type == "FREQ_EST") {
         rate_desc.rate_slow_div = static_cast<uint16_t>(options.rate_slow_div > 0 ? options.rate_slow_div : 480);
 
         const le_rate_desc_t* prate = options.enable_multi_rate ? &rate_desc : nullptr;
-        const le_nvram_desc_t* pnvmd = has_nvmd ? &nvmd : nullptr;
-        le_status_t cst = le_loader_convert_to_chunked_all(full_bin.data(), total_bin_size, prate, pnvmd,
+        std::vector<uint8_t> nvmd_bytes;
+        if (has_nvmd) {
+            nvmd_bytes.resize(sizeof(nvmd) + coalesced_ranges.size() * sizeof(le_nvram_range_t));
+            std::memcpy(nvmd_bytes.data(), &nvmd, sizeof(nvmd));
+            std::memcpy(nvmd_bytes.data() + sizeof(nvmd), coalesced_ranges.data(), coalesced_ranges.size() * sizeof(le_nvram_range_t));
+        }
+        le_status_t cst = le_loader_convert_to_chunked_all(full_bin.data(), total_bin_size, prate,
+                                                           has_nvmd ? nvmd_bytes.data() : nullptr, nvmd_bytes.size(),
                                                            primg, primg_size,
                                                            pbprp, pbprp_size,
                                                            chunked_bin.data(), max_chunked, &chunked_size);

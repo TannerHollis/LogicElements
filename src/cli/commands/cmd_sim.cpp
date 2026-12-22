@@ -6,6 +6,7 @@
 #include "cli_commands.h"
 #include "le_types.h"
 #include "le_process_image.h"
+#include "le_nvram.h"
 #include "le_vm.h"
 #include "le_loader.h"
 #include "le_hal.h"
@@ -28,6 +29,10 @@ static int run_interactive_cli(void)
     const le_hal_t* sim = le_hal_get_sim();
     sim->init();
     le_hal_set(sim);
+
+    /* Retained values live in RAM here: they survive a reset or a new upload, as on a board */
+    static uint8_t kept[LE_NVRAM_TOTAL_BYTES];
+    le_nvram_init_ram(kept, sizeof(kept));
 
     le_storage_t storage;
     le_storage_init(&storage, sim);
@@ -86,6 +91,7 @@ static int run_interactive_cli(void)
             le_vm_step(&vm, now);
             last_step_ms = now;
         }
+        le_nvram_service(now);
     }
 
     return 0;

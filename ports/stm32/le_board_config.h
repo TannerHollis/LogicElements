@@ -16,9 +16,8 @@
 #define LE_MAX_CONFIG_SLOTS             3
 #define LE_SLOT_SIZE_BYTES              2048
 
-/* This port keeps programs and retained values in RAM so far */
+/* This port keeps programs in RAM so far, and no values through a restart */
 #define LE_STORAGE_BACKEND              LE_STORAGE_BACKEND_RAM
-#define LE_NVRAM_BACKEND                LE_NVRAM_BACKEND_RAM
 
 /* The most pins that a program may use. The port connects four inputs and four outputs; see its tables of pins. */
 #define LE_MAX_DIGITAL_IN               16

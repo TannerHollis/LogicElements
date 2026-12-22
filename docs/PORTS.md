@@ -21,10 +21,7 @@ This document is the **single authoritative reference** for hardware engineers, 
    - [The Phantom Staging Slot Rule](#the-phantom-staging-slot-rule)
    - [Declarative Sector Descriptors (`le_board_config.c`)](#declarative-sector-descriptors-le_board_configc)
    - [Implementing Storage HAL Callbacks](#implementing-storage-hal-callbacks)
-7. [Operational Non-Volatile Memory (NVRAM / Flash Wear Leveling)](#7-operational-non-volatile-memory-nvram--flash-wear-leveling)
-   - [Declarative NVRAM Configuration (`le_board_config.c`)](#declarative-nvram-configuration-le_board_configc)
-   - [Auto-Mounting NVRAM Wear Leveling](#auto-mounting-nvram-wear-leveling)
-   - [Option B: External Byte-Addressable NVRAM (SPI FRAM, MRAM, EEPROM)](#option-b-external-byte-addressable-nvram-spi-fram-mram-eeprom)
+7. [Values Kept Through a Restart](#7-values-kept-through-a-restart)
 8. [Timing Model & Scan Rate Verification](#8-timing-model--scan-rate-verification)
    - [The Circuit-Owned Scan Rate Rule](#the-circuit-owned-scan-rate-rule)
    - [Three Execution Timing Paradigms for Board Implementers](#three-execution-timing-paradigms-for-board-implementers)
@@ -59,8 +56,8 @@ LogicElements strictly separates platform-independent virtual machine logic from
 │     ├── le_config.h (Engine defaults)         ├── le_process_image.c        │
 │     ├── le_vm.h (Virtual machine)             ├── le_loader.c (Verifier)    │
 │     ├── le_process_image.h (Registers %B,%N)  ├── le_storage.c (Multi-slot) │
-│     ├── le_storage.h (Slot management)        ├── le_nvram.c (Wear-leveling)│
-│     ├── le_nvram.h (Persistent memory)        ├── le_ser.c (Event logging)  │
+│     ├── le_storage.h (Slot management)        ├── le_nvram.c (Kept values)  │
+│     ├── le_nvram.h (Kept values)              ├── le_ser.c (Event logging)  │
 │     ├── le_hal.h (Hardware table interface)   ├── le_cli.c (Terminal CLI)   │
 │     ├── le_ringbuf.h (FIFO buffers)           ├── le_comms.c (UART packets) │
 │     └── le_comms.h (Binary protocol & pump)   └── le_ringbuf.c              │
@@ -88,12 +85,12 @@ LogicElements strictly separates platform-independent virtual machine logic from
 
 ### Understanding `le_port.h` vs. `le_port.c` (Public Scan Loop vs. Private HAL Callbacks)
 A common question when porting LogicElements is:
-*Why does `le_port.c` define dozens of functions (`port_gpio_read`, `port_adc_read`, `port_storage_read`, `port_nvram_read`, `port_uart_write`), but `le_port.h` only declares `get_my_mcu_hal()`, `le_port_init()`, `le_port_read_inputs()`, `le_port_write_outputs()`, and `le_port_deenergize_outputs()`?*
+*Why does `le_port.c` define dozens of functions (`port_gpio_read`, `port_adc_read`, `port_storage_read`, `port_uart_write`), but `le_port.h` only declares `get_my_mcu_hal()`, `le_port_init()`, `le_port_read_inputs()`, `le_port_write_outputs()`, and `le_port_deenergize_outputs()`?*
 
 - **`le_port.h` is the Public Board Interface for `main.c`:**
   It exposes only the high-level scan-loop lifecycle functions needed by your microcontroller's `main()` loop to initialize hardware and synchronize physical I/O at the start and end of each PLC scan cycle.
 - **`le_port.c` contains Private Driver Callbacks for `le_hal_t`:**
-  All peripheral callbacks (`port_gpio_*`, `port_storage_*`, `port_nvram_*`, `port_uart_*`, `port_i2c_*`, `port_spi_*`) are declared `static`. They are **never called directly by application code or `main.c`**. Instead, they are packed into the `s_my_mcu_hal` struct and invoked polymorphically by the runtime VM, storage manager, comms, and CLI via the global `g_le_hal` pointer. Keeping them `static` guarantees process image consistency, avoids namespace pollution, and keeps the port interface clean.
+  All peripheral callbacks (`port_gpio_*`, `port_storage_*`, `port_uart_*`, `port_i2c_*`, `port_spi_*`) are declared `static`. They are **never called directly by application code or `main.c`**. Instead, they are packed into the `s_my_mcu_hal` struct and invoked polymorphically by the runtime VM, storage manager, comms, and CLI via the global `g_le_hal` pointer. Keeping them `static` guarantees process image consistency, avoids namespace pollution, and keeps the port interface clean.
 
 ---
 
@@ -196,14 +193,12 @@ The master configuration is organized into 8 distinct architectural domains:
 - **`LE_MAX_CONFIG_SLOTS`**: Number of user-visible program bytecode slots (default `3`).
 - **`LE_SLOT_SIZE_BYTES`**: Maximum compiled `.lebin` binary program size per slot (default `2048`).
 
-#### 4. Operational NVRAM & Flash Wear-Leveling
-- **`LE_NVRAM_BACKEND`**: `LE_NVRAM_BACKEND_FLASH` (0, wear-leveling journal), `LE_NVRAM_BACKEND_FRAM` (1, direct SPI FRAM/MRAM), `LE_NVRAM_BACKEND_RAM` (2, RAM mirror).
-- **`LE_NVRAM_TOTAL_BYTES`**: Total physical NVRAM capacity (default `16384` bytes).
-- **`LE_NVRAM_BLOCK_SIZE`**: Flash erase sector size (default `4096` bytes).
-- **`LE_NVRAM_PAGE_SIZE`**: Flash/EEPROM programming page size (default `256` bytes).
+#### 4. Values Kept Through a Restart
+- **`LE_NVRAM_TOTAL_BYTES`**: Bytes of the region that the port gives to `le_nvram_init_*` (default `16384`). Also goes into the board profile.
+- **`LE_NVRAM_BLOCK_SIZE`**: Erase sector of that region, for flash (default `4096` bytes).
+- **`LE_NVRAM_MAX_SECTORS`**: Most sectors one region may have (default `64`).
 
-> [!NOTE]
-> **Circuit-Driven Dynamic NVRAM Allocation**: Modern LogicElements does not impose rigid compile-time partition limits for retentive registers, Sequence of Events (SER) logs, or oscillography event records. Instead, the loaded `.lebin` circuit declares its exact retentive register count, SER depth, and oscillography event records. The runtime dynamically packs them into `LE_NVRAM_TOTAL_BYTES` at load time, recording dynamic offsets in the NVRAM manifest.
+The port chooses the kind of region in code, not here: see [section 7](#7-values-kept-through-a-restart).
 
 #### 5. Physical Hardware I/O Capacity
 - **`LE_MAX_DIGITAL_IN`**: Maximum physical digital input pins (`%DIN`, default `64`).
@@ -263,8 +258,7 @@ Place `<your_board>.leconfig` in `profiles/<your_board>.leconfig` (or `ports/<yo
     "slot_size_bytes": 4096,
     "ns_per_abstract_cycle": 350,
     "nvram_total_bytes": 16384,
-    "nvram_block_size": 4096,
-    "nvram_page_size": 256
+    "nvram_block_size": 4096
   },
   "features": {
     "protection": true,
@@ -492,108 +486,65 @@ const le_hal_t s_my_mcu_hal = {
 
 ---
 
-## 7. Operational Non-Volatile Memory (NVRAM / Flash Wear Leveling)
+## 7. Values Kept Through a Restart
 
-LogicElements manages three kinds of non-volatile operational data using **circuit-driven dynamic NVRAM allocation**:
-1. **Retentive Process Image Registers** (`%B`, `%N`, `%F`, `%C`):
-   Setpoints, counters, totals, and calibration factors. Retentive registers are isolated per configuration slot so switching between Slot 0 and Slot 1 never overwrites or corrupts another program's setpoints.
-2. **Sequence of Events Recorder (SER Log)**:
-   Circular FIFO logging physical breaker trips and contact transitions with microsecond timestamps. The list that a circuit configures stays in RAM for now; only firmware that calls `le_ser_init` itself keeps it here.
-3. **Event Recorder (Oscillography)**:
-   Waveform fault capture buffers saving analog pre-fault and post-fault samples. Records that a circuit configures stay in RAM for now; only firmware that calls `le_event_rec_init` itself keeps them here.
+The runtime keeps three things through a restart, when the program asks for them and the board has room:
 
-The loaded `.lebin` program designates how many retentive registers, SER entries, and oscillography events it requires. At program load time, the runtime dynamically allocates and partitions these regions within `LE_NVRAM_TOTAL_BYTES`, recording dynamic offsets in the NVRAM manifest.
+1. **Retained registers** (`%B`, `%N`, `%F`, `%C`) and latches marked `retentive`: setpoints, totals, lockouts.
+2. **The list of changes (SER)**, with its numbers.
+3. **Finished event records**, until they are armed again.
 
-### Declarative NVRAM Configuration (`le_board_config.c`)
-Just like slot storage, define the NVRAM wear-leveling flash pool declaratively in `src/le_board_config.c`:
+The port gives the runtime one region, of one of three kinds, before the program is loaded:
+
+| Call | Region | Survives |
+| --- | --- | --- |
+| `le_nvram_init_ram(buf, size)` | An array in RAM | A reset and a new upload |
+| `le_nvram_init_bytes(&dev)` | FRAM, MRAM, EEPROM, RAM with a battery | A power cycle |
+| `le_nvram_init_flash(&dev)` | 3 to 64 sectors of flash | A power cycle |
+
+`le_nvram_device_t` holds the size, the sector size and the smallest write (flash), and three functions: `read`, `write`, and for flash `erase`. Offsets count from the start of the region. The runtime lays the region out, decides what fits (retained values first, then the list of changes, then records), and spreads the wear over all sectors.
+
+In the main loop, between scans:
 
 ```c
-#include "le_board_config.h"
-#include "le_storage.h"
-
-const le_storage_sector_t g_board_nvram_sector = {
-    .slot_id      = 0,
-    .medium       = LE_MEDIUM_INTERNAL_FLASH,
-    .phys_addr    = 0x08070000UL,       /* Base address of reserved flash pool */
-    .size_bytes   = LE_NVRAM_TOTAL_BYTES, /* Total pool size (e.g. 16 KB) */
-    .erase_size   = 4096,               /* Sector erase size */
-    .page_size    = 256,                /* Flash page programming size */
-    .hw_sector_id = 8,
-};
+le_nvram_service(now_ms);
 ```
 
-### Auto-Mounting NVRAM Wear Leveling
-> [!IMPORTANT]
-> **Storage Medium vs. NVRAM Medium Separation**
-> In `le_hal_t`, the callbacks for **Program Slot Storage** (`storage_*`) and **Operational NVRAM** (`nvram_*`) are kept strictly independent and separate.
-> On real embedded hardware, these two media often have completely different physical backends:
-> - **Storage (`storage_*`)** holds compiled `.lebin` circuit bytecode. It is typically internal Flash or high-capacity external QSPI NOR Flash, erased in sectors and written in pages.
-> - **NVRAM (`nvram_*`)** stores live setpoints, counter totals, SER fault event logs, and oscillography. It is written frequently and may be an external SPI FRAM (zero erase, byte-writable, trillion-cycle endurance), I2C EEPROM, battery-backed SRAM, or a dedicated wear-leveled flash pool.
->
-> Never attempt to combine or conflate them in `le_hal_t`; keeping them decoupled ensures your board can freely mix any storage medium with any NVRAM medium.
+It saves what changed: on flash, retained values at most once a second and new changes within 10 seconds; on bytes and RAM, at once; finished records at once everywhere. `le_nvram_set_policy` changes the times. A call can take one sector erase plus a save.
 
-When using on-chip Flash with wear leveling, `le_nvram_init_flash(NULL)` automatically discovers the wear-leveling sector from `g_board_nvram_sector` and binds `nvram_erase_sector`, `nvram_write_page`, and `nvram_read` from `g_le_hal`.
+With a power-fail comparator, call `le_nvram_power_fail()` from its interrupt. The next `le_nvram_service` saves everything at once, into room that is kept erased for it.
 
-Simply call:
-```c
-void le_port_init(void) {
-    /* Auto-mounts wear-leveling journal using g_board_nvram_sector and HAL storage callbacks */
-    le_nvram_init_flash(NULL);
-}
-```
+Each save goes behind the last one with checksums and counts only once its last byte is written, so a power cut leaves the save before it. A program gets back only values that it saved itself: the compiler marks them with a number made from the names and types of the retained elements.
 
-The runtime will automatically construct and mount the wear-leveling driver using your board's `g_board_nvram_sector` configuration.
+### Telemetry
 
-#### Flash Wear Leveling & Health Tracking Algorithm
-The wear leveling engine writes a 16-byte header to each sector tracking its physical erase cycles (`erase_count`). The runtime automatically computes:
-$$\text{Wear Percentage} = \min\left(100.0\%,\ \frac{\max(\text{sector\_erase\_counts})}{\text{rated\_erase\_cycles}} \times 100.0\%\right)$$
-$$\text{Health Percentage} = 100.0\% - \text{Wear Percentage}$$
+- **Terminal**: `info` shows the kind and size of the region; `status` shows what is kept, the saves, and on flash the wear.
+- **C API**: `le_nvram_get_stats(&stats)` fills `le_nvram_stats_t`.
 
-- **Real-Time Runtime Diagnostics**: In the interactive CLI, querying **`status`** prints the active sector index, sequence number, erase count, wear %, health %, and remaining slack bytes.
-- **Hardware Profile Configuration**: Querying **`info`** and **`caps`** reports the storage backend, sector geometry, and endurance limit.
-- **C API**: Firmware code can call `le_nvram_get_stats(&stats)` to query `le_nvram_stats_t` programmatically.
-
----
-
-### Option B: External Byte-Addressable NVRAM (SPI FRAM, MRAM, EEPROM)
-If using an external SPI/I2C FRAM (e.g. MB85RS64, FM25V02, battery SRAM):
+### Example: FRAM on SPI
 
 ```c
-/* In le_port.c - internal static hardware callbacks */
-static bool port_nvram_read(uint32_t offset, uint8_t* buf, size_t len) {
-    return bsp_spi_fram_read(offset, buf, len);
-}
-
-static bool port_nvram_write(uint32_t offset, const uint8_t* buf, size_t len) {
-    return bsp_spi_fram_write(offset, buf, len);
-}
-
-static bool port_nvram_write_page(uint32_t phys_addr, const uint8_t* buf, size_t len) {
-    return port_nvram_write(phys_addr, buf, len);
-}
-
-static bool port_nvram_erase_sector(uint32_t sector_idx, uint32_t phys_addr) {
-    (void)sector_idx; (void)phys_addr;
-    /* FRAM supports direct overwrite without erase cycles */
+static bool fram_read(uint32_t offset, void* buf, size_t len)
+{
+    uint8_t cmd[3] = { 0x03, (uint8_t)(offset >> 8), (uint8_t)offset };
+    spi_select(); spi_tx(cmd, 3); spi_rx(buf, len); spi_deselect();
     return true;
 }
 
-void le_port_init(void) {
-    bsp_spi_fram_init();
-    le_nvram_init_direct(); // Automatically pre-loads cache from external chip on boot
+static bool fram_write(uint32_t offset, const void* buf, size_t len)
+{
+    uint8_t wren = 0x06, cmd[3] = { 0x02, (uint8_t)(offset >> 8), (uint8_t)offset };
+    spi_select(); spi_tx(&wren, 1); spi_deselect();
+    spi_select(); spi_tx(cmd, 3); spi_tx(buf, len); spi_deselect();
+    return true;
 }
-```
 
-In the `le_hal_t` table:
-```c
-const le_hal_t s_my_mcu_hal = {
-    // ...
-    .nvram_read         = port_nvram_read,
-    .nvram_write        = port_nvram_write,
-    .nvram_write_page   = port_nvram_write_page,
-    .nvram_erase_sector = port_nvram_erase_sector,
-    // ...
-};
+static const le_nvram_device_t s_fram = { .size = 8192, .read = fram_read, .write = fram_write };
+
+void le_port_init(void)
+{
+    le_nvram_init_bytes(&s_fram);
+}
 ```
 
 ---
@@ -841,8 +792,8 @@ Use this checklist to verify your port before deploying to production:
 - [ ] **Safe Values**: After `le_vm_stop()`, the main loop still writes the outputs, so that those with a `safe_state` or `safe_value` take it.
 - [ ] **Program Storage**: Flash sector erase and programming work for all $(N+1)$ slots.
 - [ ] **Phantom Slot**: Uploading a corrupted binary into the phantom slot is rejected with bad CRC without touching the active program.
-- [ ] **Dynamic NVRAM**: Circuit-driven retentive registers, SER depth, and oscillography dynamically fit within `LE_NVRAM_TOTAL_BYTES` without overflow.
-- [ ] **Flash Wear Leveling (if using Flash)**: Circular sector rollover functions cleanly across power cycles.
+- [ ] **Kept Values**: A retained register, set and then saved by `le_nvram_service`, is back after a power cycle. `status` reports it as kept.
+- [ ] **Power Fail (if the board has a warning)**: A value changed just before the power goes off is back.
 - [ ] **Timing Achievability**: Loading a test program at 1 kHz confirms estimated execution time fits within 1000 µs.
 - [ ] **Communications Pump**: `le_comms_cli_pump()` cleanly routes packets and terminal keystrokes during slack time.
 - [ ] **CLI Inspection**: Running `caps` over UART prints valid JSON matching your `.leconfig`.

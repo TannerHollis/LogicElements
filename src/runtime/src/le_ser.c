@@ -59,16 +59,6 @@ void le_ser_setup(le_ser_t* ser, const le_ser_channel_t* channels, uint16_t chan
     ser->capacity = capacity;
 }
 
-void le_ser_init(le_ser_t* ser, const le_ser_channel_t* channels, uint16_t channel_count,
-                 le_ser_event_t* event_buffer, uint16_t capacity, uint32_t nv_offset)
-{
-    if (!ser) return;
-    memset(ser, 0, sizeof(*ser));
-    le_ser_setup(ser, channels, channel_count, event_buffer, capacity);
-    ser->nv_offset = nv_offset ? nv_offset : le_nvram_get_ser_offset();
-    le_ser_restore_nvram(ser);
-}
-
 void le_ser_stop(le_ser_t* ser)
 {
     if (!ser) return;
@@ -88,46 +78,6 @@ void le_ser_restart(le_ser_t* ser)
     ser->baseline = false; /* a signal that is on after the reset hasn't changed */
 }
 
-bool le_ser_restore_nvram(le_ser_t* ser)
-{
-    if (!ser || ser->nv_offset == 0 || !ser->events) return false;
-
-    le_ser_nv_header_t hdr;
-    if (!le_nvram_read(ser->nv_offset, &hdr, sizeof(hdr))) return false;
-    if (hdr.magic != LE_SER_MAGIC || hdr.capacity != ser->capacity || hdr.cleared_id > hdr.sequence_counter) {
-        return false;
-    }
-    if (!le_nvram_read(ser->nv_offset + (uint32_t)sizeof(hdr), ser->events,
-                       (size_t)ser->capacity * sizeof(le_ser_event_t))) {
-        return false;
-    }
-    ser->next_id = hdr.sequence_counter;
-    ser->last_id = hdr.sequence_counter;
-    ser->cleared_id = hdr.cleared_id;
-    ser->is_dirty = false;
-    return true;
-}
-
-bool le_ser_flush_nvram(le_ser_t* ser)
-{
-    if (!ser || ser->nv_offset == 0 || !ser->events) return false;
-
-    le_ser_nv_header_t hdr;
-    memset(&hdr, 0, sizeof(hdr));
-    hdr.magic = LE_SER_MAGIC;
-    hdr.capacity = ser->capacity;
-    hdr.sequence_counter = ser->last_id;
-    hdr.cleared_id = ser->cleared_id;
-    if (!le_nvram_write(ser->nv_offset, &hdr, sizeof(hdr))) return false;
-    if (le_ser_count(ser) > 0 &&
-        !le_nvram_write(ser->nv_offset + (uint32_t)sizeof(hdr), ser->events,
-                        (size_t)ser->capacity * sizeof(le_ser_event_t))) {
-        return false;
-    }
-    ser->is_dirty = false;
-    return true;
-}
-
 static void le_ser_push(le_ser_t* ser, uint8_t channel, bool value, uint64_t now_us)
 {
     uint32_t id = ser->last_id + 1u;
@@ -143,7 +93,6 @@ static void le_ser_push(le_ser_t* ser, uint8_t channel, bool value, uint64_t now
 
     LE_SER_BARRIER();
     ser->last_id = id; /* last: the change can be read from here on */
-    ser->is_dirty = true;
 }
 
 void le_ser_scan(le_ser_t* ser, const le_process_image_t* img, uint64_t now_us)
@@ -178,7 +127,6 @@ void le_ser_clear(le_ser_t* ser, uint32_t through_id)
     uint32_t last_id = ser->last_id;
     if (through_id > last_id) through_id = last_id;
     if (through_id > ser->cleared_id) ser->cleared_id = through_id;
-    if (ser->nv_offset > 0) le_ser_flush_nvram(ser);
 }
 
 /** Changes that can be read, when @p last_id is the newest. */

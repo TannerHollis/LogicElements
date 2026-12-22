@@ -74,7 +74,7 @@ static void le_event_rec_pack_sample(uint8_t* dst, const le_event_level_cfg_t* c
 }
 
 void le_event_rec_init(le_event_rec_t* rec, const le_event_rec_cfg_t* cfg,
-                       uint8_t* ram_pool, size_t pool_size, uint32_t nv_offset)
+                       uint8_t* ram_pool, size_t pool_size)
 {
     if (!rec) return;
     memset(rec, 0, sizeof(*rec));
@@ -82,9 +82,6 @@ void le_event_rec_init(le_event_rec_t* rec, const le_event_rec_cfg_t* cfg,
     if (!cfg || cfg->active_levels == 0) return;
 
     rec->active_levels = (cfg->active_levels < LE_EVENT_REC_MAX_LEVELS) ? cfg->active_levels : LE_EVENT_REC_MAX_LEVELS;
-    if (nv_offset != LE_EVENT_REC_NO_NVRAM) {
-        rec->nv_offset = nv_offset ? nv_offset : le_nvram_get_event_rec_offset();
-    }
 
     size_t pool_used = 0;
     for (uint8_t i = 0; i < cfg->active_levels && i < LE_EVENT_REC_MAX_LEVELS; i++) {
@@ -112,61 +109,6 @@ void le_event_rec_init(le_event_rec_t* rec, const le_event_rec_cfg_t* cfg,
             rec->levels[i].sample_buffer = NULL;
         }
     }
-
-    if (rec->nv_offset > 0) {
-        le_event_rec_restore_nvram(rec);
-    }
-}
-
-bool le_event_rec_restore_nvram(le_event_rec_t* rec)
-{
-    if (!rec || rec->nv_offset == 0) return false;
-
-    le_event_rec_nv_header_t hdr;
-    if (!le_nvram_read(rec->nv_offset, &hdr, sizeof(hdr))) {
-        return false;
-    }
-    if (hdr.magic != LE_EVENT_REC_MAGIC) {
-        return false;
-    }
-
-    uint32_t buf_offs = rec->nv_offset + (uint32_t)sizeof(le_event_rec_nv_header_t);
-    for (uint8_t i = 0; i < rec->active_levels && i < LE_EVENT_REC_MAX_LEVELS; i++) {
-        rec->levels[i].state = hdr.levels[i];
-        if (rec->levels[i].sample_buffer && rec->levels[i].buffer_bytes > 0) {
-            le_nvram_read(buf_offs, rec->levels[i].sample_buffer, rec->levels[i].buffer_bytes);
-        }
-        buf_offs += rec->levels[i].buffer_bytes;
-    }
-    rec->is_dirty = false;
-    return true;
-}
-
-bool le_event_rec_flush_nvram(le_event_rec_t* rec)
-{
-    if (!rec || rec->nv_offset == 0) return false;
-
-    le_event_rec_nv_header_t hdr;
-    memset(&hdr, 0, sizeof(hdr));
-    hdr.magic = LE_EVENT_REC_MAGIC;
-    hdr.active_levels = rec->active_levels;
-    for (uint8_t i = 0; i < rec->active_levels && i < LE_EVENT_REC_MAX_LEVELS; i++) {
-        hdr.levels[i] = rec->levels[i].state;
-    }
-
-    if (!le_nvram_write(rec->nv_offset, &hdr, sizeof(hdr))) {
-        return false;
-    }
-
-    uint32_t buf_offs = rec->nv_offset + (uint32_t)sizeof(le_event_rec_nv_header_t);
-    for (uint8_t i = 0; i < rec->active_levels && i < LE_EVENT_REC_MAX_LEVELS; i++) {
-        if (rec->levels[i].sample_buffer && rec->levels[i].buffer_bytes > 0) {
-            le_nvram_write(buf_offs, rec->levels[i].sample_buffer, rec->levels[i].buffer_bytes);
-        }
-        buf_offs += rec->levels[i].buffer_bytes;
-    }
-    rec->is_dirty = false;
-    return true;
 }
 
 /** Samples taken from the trigger on. */
@@ -229,8 +171,6 @@ void le_event_rec_scan(le_event_rec_t* rec, const le_process_image_t* img, uint3
             lvl->state.trigger_seq = scan_seq;
             lvl->state.trigger_time_us = now_us;
             lvl->state.post_remaining = le_event_rec_post_samples(&lvl->cfg);
-            rec->is_dirty = true;
-            rec->last_activity_time_us = now_us;
         }
 
         if ((scan_seq % lvl->cfg.rate_div) == 0) {
@@ -251,10 +191,6 @@ void le_event_rec_scan(le_event_rec_t* rec, const le_process_image_t* img, uint3
                     if (lvl->state.post_remaining == 0) {
                         lvl->record_id = ++rec->last_record_id;
                         le_event_rec_set_completed(lvl, 1); /* last: the record can be read from here on */
-                        rec->is_dirty = true;
-                        if (rec->nv_offset > 0) {
-                            le_event_rec_flush_nvram(rec);
-                        }
                     }
                 }
             }
@@ -283,10 +219,6 @@ void le_event_rec_arm(le_event_rec_t* rec)
         rec->levels[i].state.write_index = 0;
         rec->levels[i].state.sample_count = 0;
     }
-    rec->is_dirty = true;
-    if (rec->nv_offset > 0) {
-        le_event_rec_flush_nvram(rec);
-    }
 }
 
 void le_event_rec_clear(le_event_rec_t* rec)
@@ -306,7 +238,6 @@ void le_event_rec_restart(le_event_rec_t* rec)
         lvl->record_id = 0;
         lvl->trigger_seen = 0; /* a trigger that is on after the reset is no edge */
     }
-    rec->is_dirty = false;
 }
 
 uint32_t le_event_rec_pool_bytes(const le_event_rec_cfg_t* cfg)

@@ -12,7 +12,6 @@
 
 #include "le_types.h"
 #include "le_process_image.h"
-#include "le_nvram.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -20,7 +19,6 @@ extern "C" {
 
 #define LE_SER_MAX_CHANNELS     64
 #define LE_SER_STATE_WORDS      ((LE_SER_MAX_CHANNELS + 31) / 32)
-#define LE_SER_MAGIC            0x53455232UL /* ASCII 'SER2' */
 
 #define LE_SER_EDGE_RISING      1
 #define LE_SER_EDGE_FALLING     2
@@ -44,13 +42,6 @@ typedef struct {
     uint8_t  value;         /**< New value: 1 (rising) or 0 (falling) */
 } le_ser_event_t;
 
-typedef struct {
-    uint32_t magic;
-    uint32_t sequence_counter;
-    uint32_t cleared_id;
-    uint16_t capacity;
-    uint16_t reserved;
-} le_ser_nv_header_t;
 
 /**
  * @brief Sequence of Events Recorder (SER) runtime state.
@@ -71,8 +62,6 @@ typedef struct {
     volatile uint32_t       cleared_id;        /**< Changes up to this one were cleared */
     uint16_t                program_id;        /**< Goes up with each program that is loaded */
 
-    uint32_t                nv_offset;         /**< Logical NVRAM offset, or 0 to stay in RAM */
-    bool                    is_dirty;
 } le_ser_t;
 
 #define LE_SER_STATUS_VERSION 1
@@ -110,22 +99,9 @@ le_status_t le_ser_parse_chunk(const uint8_t* data, size_t len, const le_ser_cha
 uint32_t le_ser_pool_bytes(uint16_t capacity);
 
 /**
- * @brief Starts an empty list, or the one in NVRAM. For firmware that sets the list up itself.
- *
- * @param ser Pointer to the SER structure to initialize.
- * @param channels Signals to watch. They must stay in memory while the list is in use.
- * @param channel_count Number of channels in @p channels (clamped to `LE_SER_MAX_CHANNELS`).
- * @param event_buffer Room for @p capacity changes.
- * @param capacity Number of changes to keep.
- * @param nv_offset Logical NVRAM offset to restore from and flush to (`LE_NVRAM_OFFSET_SER` if 0).
- */
-void le_ser_init(le_ser_t* ser, const le_ser_channel_t* channels, uint16_t channel_count,
-                 le_ser_event_t* event_buffer, uint16_t capacity, uint32_t nv_offset);
-
-/**
  * @brief Watches the signals of a new program, after le_ser_stop. The numbers go on.
  *
- * Unlike le_ser_init, this never touches NVRAM.
+ * The loader calls it. le_nvram then brings back the changes that the same program kept.
  */
 void le_ser_setup(le_ser_t* ser, const le_ser_channel_t* channels, uint16_t channel_count,
                   le_ser_event_t* event_buffer, uint16_t capacity);
@@ -135,18 +111,6 @@ void le_ser_stop(le_ser_t* ser);
 
 /** @brief Drops every change and learns the signals' states again. Not safe while scans run. */
 void le_ser_restart(le_ser_t* ser);
-
-/**
- * @brief Restores the changes from non-volatile RAM.
- * @return True if a list of the same capacity was there.
- */
-bool le_ser_restore_nvram(le_ser_t* ser);
-
-/**
- * @brief Writes the changes to non-volatile RAM, and clears is_dirty.
- * @return True on success.
- */
-bool le_ser_flush_nvram(le_ser_t* ser);
 
 /**
  * @brief Notes the signals that changed since the previous scan.

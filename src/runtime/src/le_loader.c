@@ -148,9 +148,9 @@ le_status_t le_loader_parse_chunks(const uint8_t* buffer, size_t size, le_chunke
                 break;
 #endif
             case LE_CHUNK_TAG_NVMD:
-                if (chk->length >= sizeof(le_nvram_desc_t)) {
-                    out_view->nvmd = (const le_nvram_desc_t*)payload;
-                }
+                if (le_nvram_check_desc(payload, chk->length) != LE_OK) return LE_ERR_INVALID_HEADER;
+                out_view->nvmd = payload;
+                out_view->nvmd_len = chk->length;
                 break;
             case LE_CHUNK_TAG_BPRP:
                 out_view->bprp = payload;
@@ -305,6 +305,7 @@ le_status_t le_loader_load_signed(le_vm_t* vm, const uint8_t* buffer, size_t siz
     if (status != LE_OK) return status;
 
     const le_header_t* header = view.head;
+    le_nvram_program_loaded(NULL, NULL, 0, 0, 0); /* the old program's values are saved already */
 
 #if LE_ENABLE_EVENT_REC
     le_event_rec_clear(&vm->event_rec); /* the new program reuses the memory of its samples */
@@ -362,7 +363,7 @@ le_status_t le_loader_load_signed(le_vm_t* vm, const uint8_t* buffer, size_t siz
         uint32_t last_record_id = vm->event_rec.last_record_id;
         le_event_rec_init(&vm->event_rec, &rec_cfg,
                           (uint8_t*)vm->ram_workspace + LE_RAM_WORKSPACE_BYTES - record_bytes,
-                          sample_bytes, LE_EVENT_REC_NO_NVRAM);
+                          sample_bytes);
         vm->event_rec.last_record_id = last_record_id;
     }
 #endif
@@ -431,23 +432,10 @@ le_status_t le_loader_load_signed(le_vm_t* vm, const uint8_t* buffer, size_t siz
     }
 #endif
 
-    if (view.nvmd) {
-        le_status_t nvs = le_nvram_configure_layout(view.nvmd->retentive_bytes,
-                                                   view.nvmd->ser_records,
-                                                   view.nvmd->event_bytes);
-        if (nvs != LE_OK) {
-            return nvs;
-        }
-        if (view.nvmd->retentive_range_count > 0) {
-            le_nvram_reg_cfg_t rcfg;
-            rcfg.range_count = view.nvmd->retentive_range_count;
-            if (rcfg.range_count > LE_NVRAM_MAX_RANGES) rcfg.range_count = LE_NVRAM_MAX_RANGES;
-            for (uint16_t ri = 0; ri < rcfg.range_count; ri++) {
-                rcfg.ranges[ri] = view.nvmd->ranges[ri];
-            }
-            (void)le_nvram_restore_regs_slot(0, &rcfg, &vm->image);
-        }
-    }
+    /* Values that the program saved before. They are restored before it starts. */
+    le_nvram_program_loaded(vm, view.nvmd, view.nvmd_len,
+                            view.serc ? le_crc32(view.serc, view.serc_len) : 0u,
+                            view.evrc ? le_crc32(view.evrc, view.evrc_len) : 0u);
 
     if (view.bprp && view.bprp_len > 0) {
         le_board_prop_set_active_chunk(view.bprp, view.bprp_len);
@@ -464,7 +452,7 @@ le_status_t le_loader_load_signed(le_vm_t* vm, const uint8_t* buffer, size_t siz
 
 le_status_t le_loader_convert_to_chunked_all(const uint8_t* flat_bin, size_t flat_size,
                                              const le_rate_desc_t* rate,
-                                             const le_nvram_desc_t* nvmd,
+                                             const uint8_t* nvmd, size_t nvmd_size,
                                              const uint8_t* rimg, size_t rimg_size,
                                              const uint8_t* bprp, size_t bprp_size,
                                              uint8_t* out_buf, size_t max_out_size, size_t* out_size)
@@ -509,7 +497,7 @@ le_status_t le_loader_convert_to_chunked_all(const uint8_t* flat_bin, size_t fla
     size_t time_size = (hdr.timing_count != 0) ? (size_t)LE_TIMING_DESC_BYTES : 0;
 
     size_t rate_size = (rate != NULL) ? sizeof(le_rate_desc_t) : 0;
-    size_t nvmd_size = (nvmd != NULL) ? sizeof(le_nvram_desc_t) : 0;
+    if (nvmd == NULL) nvmd_size = 0;
     size_t rimg_bytes = (rimg != NULL) ? rimg_size : 0;
     size_t bprp_bytes = (bprp != NULL) ? bprp_size : 0;
 
@@ -567,7 +555,7 @@ le_status_t le_loader_convert_to_chunked_all(const uint8_t* flat_bin, size_t fla
         LE_EMIT_CHUNK(LE_CHUNK_TAG_RATE, rate, sizeof(le_rate_desc_t));
     }
     if (nvmd != NULL) {
-        LE_EMIT_CHUNK(LE_CHUNK_TAG_NVMD, nvmd, sizeof(le_nvram_desc_t));
+        LE_EMIT_CHUNK(LE_CHUNK_TAG_NVMD, nvmd, nvmd_size);
     }
     if (bprp_bytes > 0) {
         LE_EMIT_CHUNK(LE_CHUNK_TAG_BPRP, bprp, bprp_bytes);
@@ -616,10 +604,10 @@ le_status_t le_loader_append_chunk(uint8_t* container, size_t* size, size_t max_
 
 le_status_t le_loader_convert_to_chunked_nv(const uint8_t* flat_bin, size_t flat_size,
                                             const le_rate_desc_t* rate,
-                                            const le_nvram_desc_t* nvmd,
+                                            const uint8_t* nvmd, size_t nvmd_size,
                                             uint8_t* out_buf, size_t max_out_size, size_t* out_size)
 {
-    return le_loader_convert_to_chunked_all(flat_bin, flat_size, rate, nvmd, NULL, 0, NULL, 0,
+    return le_loader_convert_to_chunked_all(flat_bin, flat_size, rate, nvmd, nvmd_size, NULL, 0, NULL, 0,
                                             out_buf, max_out_size, out_size);
 }
 
@@ -627,13 +615,13 @@ le_status_t le_loader_convert_to_chunked_ex(const uint8_t* flat_bin, size_t flat
                                             const le_rate_desc_t* rate,
                                             uint8_t* out_buf, size_t max_out_size, size_t* out_size)
 {
-    return le_loader_convert_to_chunked_nv(flat_bin, flat_size, rate, NULL, out_buf, max_out_size, out_size);
+    return le_loader_convert_to_chunked_nv(flat_bin, flat_size, rate, NULL, 0, out_buf, max_out_size, out_size);
 }
 
 le_status_t le_loader_convert_to_chunked(const uint8_t* flat_bin, size_t flat_size,
                                          uint8_t* out_buf, size_t max_out_size, size_t* out_size)
 {
-    return le_loader_convert_to_chunked_nv(flat_bin, flat_size, NULL, NULL, out_buf, max_out_size, out_size);
+    return le_loader_convert_to_chunked_nv(flat_bin, flat_size, NULL, NULL, 0, out_buf, max_out_size, out_size);
 }
 
 le_status_t le_loader_sign_container(const uint8_t* in_container, size_t in_size,

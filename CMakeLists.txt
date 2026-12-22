@@ -341,6 +341,16 @@ if(UNIX AND NOT APPLE)
 endif()
 add_test(NAME BigProgram COMMAND test_big_program)
 
+# Values kept through a restart, on RAM, byte memory, and flash that loses its power at each write
+add_executable(test_nvram tests/test_nvram.cpp ${LOGIC_ELEMENTS_SOURCES})
+target_include_directories(test_nvram PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src/compiler/include)
+target_link_libraries(test_nvram PRIVATE le_compiler)
+target_compile_definitions(test_nvram PRIVATE LE_RAM_WORKSPACE_BYTES=131072)
+if(UNIX AND NOT APPLE)
+    target_link_libraries(test_nvram PRIVATE m)
+endif()
+add_test(NAME KeptValues COMMAND test_nvram)
+
 # The ports on a computer, with their own settings. The Microsoft compiler has no weak symbols, so there
 # a port can't replace the tables of the runtime.
 if(NOT MSVC)

@@ -59,12 +59,6 @@ typedef struct {
     bool        (*storage_write_page)(const struct le_storage_sector_s* sector, uint32_t offset_in_sector, const uint8_t* buf, size_t len);
     const uint8_t* (*storage_get_xip_ptr)(const struct le_storage_sector_s* sector, uint32_t offset_in_sector);
 
-    /* Dedicated Non-volatile RAM (NV registers, SER log, Event recording) */
-    bool        (*nvram_read)(uint32_t offset, uint8_t* buf, size_t len);
-    bool        (*nvram_write)(uint32_t offset, const uint8_t* buf, size_t len);
-    bool        (*nvram_write_page)(uint32_t phys_addr, const uint8_t* buf, size_t len);
-    bool        (*nvram_erase_sector)(uint32_t sector_idx, uint32_t phys_addr);
-
 #if LE_ENABLE_SERIAL_BUS
     /* I2C master bus callbacks */
     bool        (*i2c_write)(uint8_t addr_7bit, const uint8_t* tx_data, size_t len);

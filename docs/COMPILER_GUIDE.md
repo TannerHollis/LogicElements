@@ -519,8 +519,7 @@ Target board profiles define physical microcontroller limits and configuration:
     "slot_size_bytes": 2048,
     "ns_per_abstract_cycle": 600,
     "nvram_total_bytes": 16384,
-    "nvram_block_size": 4096,
-    "nvram_page_size": 256
+    "nvram_block_size": 4096
   },
   "features": {
     "protection": true,
@@ -871,20 +870,19 @@ A register that is read in another domain is never reused as a temporary; it hol
 Each domain runs on its own divisor, and its time-dependent elements get the domain's period (`period * divisor`)
 as their scan time.
 
-### Non-volatile memory requirements descriptor (`NVMD` Chunk Payload)
+### Retained values (`NVMD` Chunk Payload)
 
-When a circuit declares retentive registers or non-volatile event recording requirements (such as Sequence of Events Recorder or Transient Disturbance Recorder), the compiler embeds an `'NVMD'` chunk. Microcontroller runtimes and board HALs consult this chunk to allocate dedicated NVRAM or FRAM sectors.
+When a circuit has retained registers or latches, the compiler adds an `'NVMD'` chunk: a header, followed by `range_count` ranges. The runtime saves and restores exactly these registers; how it stores them is up to the board.
 
 | Offset | Field | Type | Description |
 | :--- | :--- | :--- | :--- |
-| `0x00` | `retentive_bytes` | `uint32_t` | Total memory required to persist retentive process-image registers across power cycles. |
-| `0x04` | `ser_records` | `uint32_t` | Maximum Sequence of Events (SER) state transition records requested by the circuit. |
-| `0x08` | `ser_bytes` | `uint32_t` | Exact NVRAM footprint in bytes for the SER log. |
-| `0x0C` | `event_records` | `uint32_t` | Maximum High-Speed Event Recorder (oscillography) sample records requested. |
-| `0x10` | `event_bytes` | `uint32_t` | Exact NVRAM footprint in bytes for the Event Recorder buffer. |
-| `0x14` | `retentive_range_count` | `uint16_t` | Number of contiguous retentive address ranges (up to 8). |
-| `0x16` | `reserved` | `uint16_t` | Reserved alignment padding (`0`). |
-| `0x18` | `ranges[8]` | `le_nvram_range_t[8]` | Up to 8 records each containing `start_addr` (16-bit) and `count` (16-bit). |
+| `0x00` | `ident` | `uint32_t` | CRC32 of `name:TYPE;` for each retained element, in address order (`pin:<addr>;` for a pin). A board gives saved values back only to a program with the same number. |
+| `0x04` | `payload_bytes` | `uint32_t` | Bytes of the values: 1 per Boolean, 4 per integer or float, 8 per complex. |
+| `0x08` | `range_count` | `uint16_t` | Number of ranges that follow (up to 65535). |
+| `0x0A` | `reserved` | `uint16_t` | `0`. |
+| `0x0C` | `ranges[]` | `le_nvram_range_t[range_count]` | Each: `start_addr` (16-bit) and `count` (16-bit), of one region. |
+
+The list of changes and the event records need no entry here: the runtime keeps them when the `SERC` and `EVRC` chunks are present and the board has room. The compiler refuses a program whose retained values can't fit the board's `nvram_total_bytes`.
 
 ### Event recorder descriptor (`EVRC` Chunk Payload)
 

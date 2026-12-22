@@ -192,45 +192,16 @@ extern "C" {
 /* ========================================================================== */
 
 /**
- * @brief NVRAM Hardware Backend:
- *   LE_NVRAM_BACKEND_FLASH (0) : On-chip or QSPI Flash with runtime wear leveling.
- *   LE_NVRAM_BACKEND_FRAM  (1) : Byte-addressable SPI/I2C FRAM, MRAM, or EEPROM.
- *   LE_NVRAM_BACKEND_RAM   (2) : In-Memory RAM Mirror (transient simulation).
+ * @brief The storage region for values that survive a restart. The port gives it to
+ * le_nvram_init_ram, le_nvram_init_bytes, or le_nvram_init_flash: these numbers only describe it
+ * in the board profile, so that the compiler can check that a program's values fit.
  */
-#define LE_NVRAM_BACKEND_FLASH          0
-#define LE_NVRAM_BACKEND_FRAM           1
-#define LE_NVRAM_BACKEND_RAM            2
-
-#ifndef LE_NVRAM_BACKEND
-#define LE_NVRAM_BACKEND                LE_NVRAM_BACKEND_FLASH
-#endif
-
 #ifndef LE_NVRAM_TOTAL_BYTES
-#define LE_NVRAM_TOTAL_BYTES            (16 * 1024) /**< Total logical NVRAM capacity (16 KB) */
+#define LE_NVRAM_TOTAL_BYTES            (16 * 1024) /**< Bytes of the region */
 #endif
 
 #ifndef LE_NVRAM_BLOCK_SIZE
-#define LE_NVRAM_BLOCK_SIZE             4096        /**< Physical erase sector size for Flash */
-#endif
-
-#ifndef LE_NVRAM_PAGE_SIZE
-#define LE_NVRAM_PAGE_SIZE              256         /**< Flash programming page size */
-#endif
-
-#ifndef LE_NVRAM_REGS_BYTES
-#define LE_NVRAM_REGS_BYTES             1024        /**< Retentive registers per slot */
-#endif
-
-#ifndef LE_NVRAM_SER_BYTES
-#define LE_NVRAM_SER_BYTES              3072        /**< Sequence of Events circular log buffer */
-#endif
-
-#ifndef LE_NVRAM_EVENT_REC_BYTES
-#define LE_NVRAM_EVENT_REC_BYTES        (LE_NVRAM_TOTAL_BYTES - (4096 + (LE_MAX_CONFIG_SLOTS * LE_NVRAM_REGS_BYTES) + LE_NVRAM_SER_BYTES))
-#endif
-
-#ifndef LE_NVRAM_CACHE_SIZE
-#define LE_NVRAM_CACHE_SIZE             12288UL     /**< Working cache for manifest and retentive registers */
+#define LE_NVRAM_BLOCK_SIZE             4096        /**< Erase sector of the region (flash) */
 #endif
 
 #ifndef LE_NVRAM_MAX_ERASE_CYCLES

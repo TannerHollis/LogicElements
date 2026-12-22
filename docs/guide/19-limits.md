@@ -41,7 +41,7 @@ The following problems come from reading the code, and weren't tried:
 - `le monitor` shows outputs in the wrong place if the program was compiled without the profile of the board.
 - Nothing in the repository sets a key for [signatures](09-program-file.md#sign), so boards run any program.
 - The STM32 port keeps programs in memory only, and doesn't receive anything from the serial port yet. Neither it nor the port for the Pico reads its ADC, and both lose [retained values](14-storage-and-swaps.md#retained) in a restart.
-- Checking a [signature](09-program-file.md#sign) needs more than 5 KB of stack, and saving retained values more than 2 KB. The firmware for the Pico has 4 KB. It does neither, but give it more before you add a key.
+- Checking a [signature](09-program-file.md#sign) needs more than 5 KB of stack. The firmware for the Pico has 4 KB. It doesn't check, but give it more before you add a key. Saving retained values needs less than 1 KB.
 - While the Pico erases or writes its flash, the scan waits for about 50 ms at a time. This happens during an upload, and sometimes when you select a slot.
 - If the power goes off while a board writes an upload to a slot, the slot is left empty or damaged. A second copy of each slot would prevent this, at the cost of flash. See [Slots](14-storage-and-swaps.md).
 

@@ -20,9 +20,6 @@
 #define LE_STORAGE_BACKEND              LE_STORAGE_BACKEND_FLASH
 #define LE_STORAGE_PARTITION_MODE       LE_STORAGE_PARTITION_ZERO_RAM
 
-/* This port keeps retained values in RAM so far */
-#define LE_NVRAM_BACKEND                LE_NVRAM_BACKEND_RAM
-
 /* The most pins that a program may use. The port connects four inputs and four outputs; see its tables of pins. */
 #define LE_MAX_DIGITAL_IN               16
 #define LE_MAX_DIGITAL_OUT              16

@@ -9,6 +9,7 @@
 #include "le_cli.h"
 #include "le_comms.h"
 #include "le_hal.h"
+#include "le_nvram.h"
 #include "le_port.h"
 #include "le_storage.h"
 #include "le_vm.h"
@@ -50,5 +51,8 @@ int main(void)
         }
 
         le_comms_cli_pump(&s_comms, &s_cli, hal);
+        /* Saves what changed, between scans. It can take as long as an erase of flash, so a board
+         * with a fast scan runs the scan from a timer interrupt instead of this loop. */
+        le_nvram_service((uint32_t)(hal->get_time_us() / 1000u));
     }
 }

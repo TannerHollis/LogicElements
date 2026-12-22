@@ -11,7 +11,7 @@ circuit compiles into expected bytecode/state.
 
 | Suite | Binary | Assertions (current) | Focus |
 | :--- | :--- | :--- | :--- |
-| Runtime | `test_c_runtime.c` |  | opcode behavior, loader/CRC, comms/CLI pump, storage, NVRAM, multi-rate, swap, crypto |
+| Runtime | `test_c_runtime.c` |  | opcode behavior, loader/CRC, comms/CLI pump, storage, multi-rate, swap, crypto |
 | Compiler | `test_compiler.cpp` | 80 tests | JSON -> bytecode pipeline, optimizer, aliases, code blocks, FMA/FMS fusion, container |
 | Assembly | `test_element_assembly.c` | 83 oracle rows | element -> opcode emission parity |
 | Event recorder | `test_event_recorder.cpp` | 2424 | compile -> load -> scan -> download; kept signals at every `-O` level, triggers, memory limits, damaged packets |
@@ -70,9 +70,7 @@ circuit compiles into expected bytecode/state.
 | Float edge cases | test_float_edge_cases + test_scale_opcode_with_state |
 | Arena access | test_arena_boundary_access + test_arena_unaligned_reject |
 | Storage integrity | test_storage_corrupt_slot - corruption detected, siblings isolated |
-| NVRAM wear leveling | test_nvram_journal_compaction - circular sector rollover, monotonic sequence, crash recovery |
-| Dynamic NVRAM | test_circuit_driven_dynamic_nvram - circuit-driven dynamic partitioning, bounds checks, manifest offsets |
-| NVRAM slot isolation | test_nvram_slot_isolation - independent retentive register setpoints per config slot |
+| Kept values | test_nvram.cpp - RAM, FRAM and flash regions; a power cut at each write and erase; 3000 saves with the wear spread evenly; the list of changes and records through thousands of saves; 600 values over several sectors; a power-fail warning; a small region keeps retained values first |
 | CLI surface | test_cli_new_surface - set mnemonics, pulse durations, junk input |
 | Multi-rate prescaling | test_multi_rate_prescalers - harmonic multi-rate execution, clock dividers, phase offsets |
 | Online program swap | test_online_program_swap - bump-free online program swap preserving live register state |
