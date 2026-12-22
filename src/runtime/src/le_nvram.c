@@ -789,30 +789,67 @@ static uint32_t rec_bytes(uint8_t level, bool full) { (void)level; (void)full; r
 #endif
 
 /** What fits: retained values first, then the list of changes, then the event records. */
+/** The one rule for what is kept: le_nvram_plan and the board both use it. @p used is room that
+ *  other programs' retained values already take. */
+static void plan_with(uint32_t room, uint32_t used, uint32_t ss, uint32_t w, uint32_t values,
+                      uint32_t changes_bytes, const uint32_t* recs, uint8_t levels, le_nvram_plan_t* out)
+{
+    memset(out, 0, sizeof(*out));
+    out->room = room;
+    out->values_need = values ? 2u * le_nvram_save_cost(values, ss, w) : 0u;
+    out->changes_need = changes_bytes ? 2u * le_nvram_save_cost(changes_bytes, ss, w) : 0u;
+    for (uint8_t i = 0; i < levels; i++) out->records_need += le_nvram_save_cost(recs[i], ss, w);
+    if (out->values_need && used + out->values_need <= room) { out->keeps_values = true; used += out->values_need; }
+    if (out->changes_need && used + out->changes_need <= room) { out->keeps_changes = true; used += out->changes_need; }
+    if (out->records_need && used + out->records_need <= room) out->keeps_records = true;
+}
+
 static void choose_kept(void)
 {
     s.keep_regs = s.keep_ser = s.keep_rec = false;
     if (s.kind == LE_NVRAM_NONE || !s.vm) return;
-    uint32_t room = (s.count - 2u) * (s.ss - s.hs);
     uint32_t used = 0;
     for (int i = 0; i < LIVE_MAX; i++) {
         const live_t* e = &s.live[i];
         if (e->used && e->kind == K_REGS && e->ident != s.regs_ident) used += cost(e->total);
     }
-    /* The reserve for a power failure holds the retained values and the list of changes once more */
-    if (s.regs_bytes > 0 && used + 2u * cost(s.regs_bytes) <= room) {
-        s.keep_regs = true;
-        used += 2u * cost(s.regs_bytes);
-    }
-    if (ser_bytes() > 0 && used + 2u * cost(ser_bytes()) <= room) {
-        s.keep_ser = true;
-        used += 2u * cost(ser_bytes());
-    }
+    uint32_t recs[LEVELS];
+    uint8_t levels = 0;
 #if LE_ENABLE_EVENT_REC
-    uint32_t recs = 0;
-    for (uint8_t i = 0; i < s.vm->event_rec.active_levels && i < LE_EVENT_REC_MAX_LEVELS; i++) recs += cost(rec_bytes(i, true));
-    if (recs > 0 && used + recs <= room) s.keep_rec = true;
+    for (uint8_t i = 0; i < s.vm->event_rec.active_levels && i < LE_EVENT_REC_MAX_LEVELS; i++) recs[levels++] = rec_bytes(i, true);
 #endif
+    le_nvram_plan_t p;
+    plan_with((s.count - 2u) * (s.ss - s.hs), used, s.ss, s.w, s.regs_bytes, ser_bytes(), recs, levels, &p);
+    s.keep_regs = p.keeps_values;
+    s.keep_ser = p.keeps_changes;
+    s.keep_rec = p.keeps_records;
+}
+
+bool le_nvram_plan(uint32_t region_bytes, uint32_t sector_size, uint32_t write_size,
+                   uint32_t values_bytes, uint32_t changes, const uint32_t* record_bytes, uint8_t levels,
+                   le_nvram_plan_t* out)
+{
+    if (!out) return false;
+    memset(out, 0, sizeof(*out));
+    uint32_t w = write_size ? write_size : 1u;
+    uint32_t ss = sector_size;
+    if (ss == 0) { /* as start() picks it for RAM and bytes */
+        ss = 256u;
+        while (region_bytes / ss > 16u && ss < 4096u) ss *= 2u;
+    }
+    uint32_t count = region_bytes / ss;
+    if (count < 3u || count > LE_NVRAM_MAX_SECTORS || le_nvram_save_cost(0, ss, w) == 0xFFFFFFFFu) return false;
+    uint32_t recs[LEVELS];
+    uint8_t n = 0;
+#if LE_ENABLE_EVENT_REC
+    for (uint8_t i = 0; i < levels && i < LEVELS && record_bytes; i++) recs[n++] = (uint32_t)sizeof(rec_meta_t) + record_bytes[i];
+    uint32_t ser = changes ? (uint32_t)sizeof(ser_meta_t) + changes * (uint32_t)sizeof(le_ser_event_t) : 0u;
+#else
+    uint32_t ser = 0;
+    (void)changes; (void)record_bytes; (void)levels;
+#endif
+    plan_with((count - 2u) * (ss - ru(sizeof(sec_hdr_t), w)), 0, ss, w, values_bytes, ser, recs, n, out);
+    return true;
 }
 
 /** Takes the values as they are now as the saved ones, so that only later changes are saved. */

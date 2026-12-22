@@ -100,7 +100,7 @@ Some values have to survive, such as a total or a setpoint. Mark a register for 
 { "name": "TOTAL_L", "type": "FLOATREGISTER", "retentive": true }
 ```
 
-Besides registers, latches can be retentive. Other elements can't, and the compiler tells you so. To keep their value, connect them to a register.
+Besides registers, latches can be retentive. Other elements can't, and the compiler tells you so. To keep their value, connect them to a register. In an [HDL block](05-hdl-blocks.md#registers), write `retain reg`.
 
 The board saves them by itself, whenever they change, and restores them when it loads the program, after a reset, and after a power cycle. It keeps two more things there when it has room: the [list of changes](15-communicate.md#changes), and finished [records of signals](15-communicate.md#records).
 
@@ -124,7 +124,7 @@ On flash, the board saves a retained value at most once a second, and a new entr
 
 So on flash, a change in the last second before the power goes off can be lost. A board with a power-fail warning, such as a comparator on the supply, avoids that: it calls `le_nvram_power_fail`, and the board saves everything at once. The room for that save is erased ahead of time, so it needs no erase, which would take too long.
 
-If the region is too small for everything, the board keeps the retained values first, then the list of changes, then the records. The terminal command `status` shows what it keeps.
+If the region is too small for everything, the board keeps the retained values first, then the list of changes, then the records. The terminal command `status` shows what it keeps. The compiler works this out ahead with the same rule, `le_nvram_plan`, from the board profile's `nvram_total_bytes` and `nvram_block_size`: retained values that don't fit are an error, and a list of changes or records that don't fit are a warning.
 
 ### Worked example: how long does flash last?
 

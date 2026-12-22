@@ -70,7 +70,7 @@ circuit compiles into expected bytecode/state.
 | Float edge cases | test_float_edge_cases + test_scale_opcode_with_state |
 | Arena access | test_arena_boundary_access + test_arena_unaligned_reject |
 | Storage integrity | test_storage_corrupt_slot - corruption detected, siblings isolated |
-| Kept values | test_nvram.cpp - RAM, FRAM and flash regions; a power cut at each write and erase; 3000 saves with the wear spread evenly; the list of changes and records through thousands of saves; 600 values over several sectors; a power-fail warning; a small region keeps retained values first |
+| Kept values | test_nvram.cpp - RAM, FRAM and flash regions; a power cut at each write and erase; 3000 saves with the wear spread evenly; the list of changes and records through thousands of saves; 600 values over several sectors; a power-fail warning; a small region keeps retained values first; the compiler reports what a board keeps for 62 sizes of region, as the board does; `retain reg` in an HDL block keeps a lockout through a power cycle |
 | CLI surface | test_cli_new_surface - set mnemonics, pulse durations, junk input |
 | Multi-rate prescaling | test_multi_rate_prescalers - harmonic multi-rate execution, clock dividers, phase offsets |
 | Online program swap | test_online_program_swap - bump-free online program swap preserving live register state |

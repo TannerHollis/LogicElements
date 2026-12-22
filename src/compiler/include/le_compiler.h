@@ -112,6 +112,16 @@ typedef struct {
     /* Static worst-case timing analysis */
     uint32_t abstract_cycles;    /**< Worst-case cycle cost according to the target hardware timing model. */
     double estimated_exec_us;    /**< Estimated worst-case scan execution time in microseconds, or 0.0. */
+
+    /* What the board keeps through a restart, in its region for kept values (le_nvram_plan).
+     * With no board profile, a region of LE_NVRAM_TOTAL_BYTES in sectors of LE_NVRAM_BLOCK_SIZE. */
+    uint32_t kept_room_bytes;     /**< Bytes of the region for saves */
+    uint32_t kept_values_bytes;   /**< Bytes the retained values take there, 0 if there are none */
+    uint32_t kept_changes_bytes;  /**< Bytes the list of changes takes there, 0 if there is none */
+    uint32_t kept_records_bytes;  /**< Bytes the finished records take there, 0 if there are none */
+    int keeps_values;             /**< 1 if the board keeps the retained values */
+    int keeps_changes;            /**< 1 if it keeps the list of changes too */
+    int keeps_records;            /**< 1 if it keeps the records too */
 } le_compile_result_t;
 
 /**

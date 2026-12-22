@@ -131,6 +131,15 @@ When an identifier is declared `reg`:
 2. Its storage is allocated in the process image register region (`%B`, `%N`, `%F`, `%C`).
 3. It retains its value across successive scan cycles.
 
+Put `retain` before `reg` to keep the value through a power cycle as well:
+
+```c
+retain reg bool lockout = false;
+```
+
+The register the compiler makes is then retentive (`"retentive": true`), as if you had ticked Retentive on
+a register element: the board saves it and restores it at start-up. `retain` without `reg` is an error.
+
 ### Non-Blocking Assignment and Unit Delay ($z^{-1}$)
 
 In real digital hardware, a register has two distinct pins:

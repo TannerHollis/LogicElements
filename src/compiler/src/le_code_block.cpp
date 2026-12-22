@@ -987,7 +987,7 @@ public:
                         if (ds->init_expr) {
                             init_w = as_declared(key, eval_expr(ds->init_expr));
                         }
-                        WireRef reg = get_or_create_feedback_register(key, ds->type.kind, ds->init_expr ? &init_w : nullptr, true);
+                        WireRef reg = get_or_create_feedback_register(key, ds->type.kind, ds->init_expr ? &init_w : nullptr, true, ds->is_retain);
                         env[key] = reg;
                     } else if (ds->init_expr) {
                         env[key] = as_declared(key, eval_expr(ds->init_expr));
@@ -1006,7 +1006,7 @@ public:
                     if (ds->init_expr) {
                         init_w = as_declared(ds->name, eval_expr(ds->init_expr));
                     }
-                    WireRef reg = get_or_create_feedback_register(ds->name, ds->type.kind, ds->init_expr ? &init_w : nullptr, true);
+                    WireRef reg = get_or_create_feedback_register(ds->name, ds->type.kind, ds->init_expr ? &init_w : nullptr, true, ds->is_retain);
                     env[ds->name] = reg;
                 } else if (ds->init_expr) {
                     env[ds->name] = as_declared(ds->name, eval_expr(ds->init_expr));
@@ -1199,7 +1199,7 @@ public:
         return (it != m_array_lengths.end()) ? it->second : 0;
     }
 
-    WireRef get_or_create_feedback_register(const std::string& var_name, TypeKind kind, const WireRef* initial_val = nullptr, bool is_hdl_reg = false) {
+    WireRef get_or_create_feedback_register(const std::string& var_name, TypeKind kind, const WireRef* initial_val = nullptr, bool is_hdl_reg = false, bool retain = false) {
         auto it = m_feedback_registers.find(var_name);
         if (it != m_feedback_registers.end()) return it->second;
 
@@ -1215,6 +1215,9 @@ public:
         el.set("feedback_state", true);
         if (is_hdl_reg) {
             el.set("hdl_reg", true);
+        }
+        if (retain) {
+            el.set("retentive", true); /* `retain reg`: the board keeps it through a restart */
         }
         if (initial_val && initial_val->is_const) {
             if (kind == TypeKind::Bool) el.set("value", initial_val->b_val);

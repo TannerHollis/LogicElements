@@ -17,6 +17,7 @@
 #ifndef LE_COMPILER_CORE_H
 #define LE_COMPILER_CORE_H
 
+#include "le_nvram.h"
 #include "le_compiler.h"
 #include "le_compiler_types.h"
 #include "le_json.h"
@@ -327,6 +328,7 @@ public:
         bool uses_event_recorder,
         uint32_t record_bytes,
         uint32_t ser_bytes,
+        const le_nvram_plan_t& kept,
         std::vector<std::string>& out_errors
     );
 

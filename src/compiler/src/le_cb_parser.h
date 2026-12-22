@@ -206,11 +206,17 @@ private:
             return ret;
         }
 
+        const int retain_line = m_cur.line;
+        bool is_retain = match(TokenType::KwRetain);
         bool is_reg = match(TokenType::KwReg);
+        if (is_retain && !is_reg) {
+            throw std::runtime_error("'retain' goes before 'reg', as in 'retain reg bool held;', at line " + std::to_string(retain_line));
+        }
         bool is_wire = match(TokenType::KwWire);
         if (is_reg || is_wire || is_type_token(m_cur.type)) {
             auto decl = std::make_shared<VarDeclStmt>();
             decl->is_reg = is_reg;
+            decl->is_retain = is_retain;
             decl->is_wire = is_wire;
             if (is_type_token(m_cur.type)) {
                 decl->type = parse_type();
@@ -246,11 +252,17 @@ private:
     }
 
     std::shared_ptr<Stmt> parse_statement_no_semi() {
+        const int retain_line = m_cur.line;
+        bool is_retain = match(TokenType::KwRetain);
         bool is_reg = match(TokenType::KwReg);
+        if (is_retain && !is_reg) {
+            throw std::runtime_error("'retain' goes before 'reg', as in 'retain reg bool held;', at line " + std::to_string(retain_line));
+        }
         bool is_wire = match(TokenType::KwWire);
         if (is_reg || is_wire || is_type_token(m_cur.type)) {
             auto decl = std::make_shared<VarDeclStmt>();
             decl->is_reg = is_reg;
+            decl->is_retain = is_retain;
             decl->is_wire = is_wire;
             if (is_type_token(m_cur.type)) {
                 decl->type = parse_type();

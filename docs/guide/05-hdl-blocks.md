@@ -48,6 +48,8 @@ pulse  0 1 0 0 0 1
 
 A variable is a *wire* unless you say otherwise. It has a value within one scan, and forgets it. A variable that you declare with `reg` is a *register*. It keeps its value from one scan to the next, and starts with the value in its declaration.
 
+A register forgets its value in a power cycle and starts again from its declaration. To keep it, as for a lockout, write `retain` before `reg`: `retain reg bool locked = false;`. The board then saves it as a [retained value](14-storage-and-swaps.md#retained).
+
 > **Key idea:** When code reads a register, it gets the value from the end of the previous scan. An assignment to a register takes effect at the end of the current scan, wherever it stands in the code.
 
 This is how flip-flops work in hardware, and it has a consequence that surprises programmers. Consider the following code:

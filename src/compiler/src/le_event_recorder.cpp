@@ -512,4 +512,15 @@ uint32_t EventRecorderPlan::abstract_cycles() const
     return total;
 }
 
+std::vector<uint32_t> EventRecorderPlan::level_bytes() const
+{
+    std::vector<uint32_t> out;
+    if (!active()) return out;
+    const std::vector<uint8_t> chunk = serialize();
+    le_event_rec_cfg_t cfg;
+    if (le_event_rec_parse_chunk(chunk.data(), chunk.size(), &cfg) != LE_OK) return out;
+    for (uint8_t i = 0; i < cfg.active_levels && i < LE_EVENT_REC_MAX_LEVELS; i++) out.push_back(le_event_rec_calc_level_bytes(&cfg.levels[i]));
+    return out;
+}
+
 } // namespace LogicElements

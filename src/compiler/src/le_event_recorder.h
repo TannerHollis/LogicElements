@@ -61,6 +61,12 @@ public:
     /** @brief Bytes of RAM for the samples. */
     uint32_t sample_bytes() const;
 
+    /** @brief Entries in the list of changes, 0 if there is none. */
+    uint32_t ser_capacity() const { return ser_active() ? static_cast<uint32_t>(m_ser_capacity) : 0u; }
+
+    /** @brief Bytes of the samples of each level, as a board works them out. */
+    std::vector<uint32_t> level_bytes() const;
+
     /** @brief Worst-case cost of recording in one scan, in abstract cycles. */
     uint32_t abstract_cycles() const;
 

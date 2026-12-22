@@ -169,6 +169,38 @@ le_status_t le_nvram_check_desc(const uint8_t* nvmd, uint32_t len);
 /** @brief Bytes that a value of @p bytes takes in the region, with its records, for this sector and write size. */
 uint32_t le_nvram_save_cost(uint32_t bytes, uint32_t sector_size, uint32_t write_size);
 
+/**
+ * @brief What a region keeps of a program. The board decides the same way when it loads the program.
+ *
+ * Retained values come first, then the list of changes, then the records. The values and the list
+ * need room twice: once for their save, and once kept erased for a save at a power failure.
+ */
+typedef struct {
+    uint32_t room;          /**< Bytes for saves: all sectors but two, without their headers */
+    uint32_t values_need;   /**< Bytes the retained values take, 0 if there are none */
+    uint32_t changes_need;  /**< Bytes the list of changes takes, 0 if there is none */
+    uint32_t records_need;  /**< Bytes all finished records take, 0 if there are none */
+    bool keeps_values;
+    bool keeps_changes;
+    bool keeps_records;
+} le_nvram_plan_t;
+
+/**
+ * @brief Works out what a region keeps, before a board has one: for the compiler and the IDE.
+ *
+ * @param region_bytes  Size of the region (LE_NVRAM_TOTAL_BYTES)
+ * @param sector_size   Its erase sector; 0 picks it as le_nvram_init_ram and le_nvram_init_bytes do
+ * @param write_size    Smallest write; 0 means 1
+ * @param values_bytes  Bytes of the retained values (payload_bytes of the NVMD chunk)
+ * @param changes       Entries in the list of changes (its capacity), 0 for none
+ * @param record_bytes  Sample bytes of each level of the recorder (le_event_rec_calc_level_bytes)
+ * @param levels        Levels in @p record_bytes
+ * @return false if the region can't be used at all (too small, or too many sectors)
+ */
+bool le_nvram_plan(uint32_t region_bytes, uint32_t sector_size, uint32_t write_size,
+                   uint32_t values_bytes, uint32_t changes, const uint32_t* record_bytes, uint8_t levels,
+                   le_nvram_plan_t* out);
+
 #ifdef __cplusplus
 }
 #endif

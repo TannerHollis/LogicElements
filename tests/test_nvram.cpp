@@ -563,6 +563,89 @@ static void test_small_region(const std::vector<uint8_t>& big)
     CHECK(!s_vm.event_rec.levels[0].state.completed, "The record isn't");
 }
 
+/** A lockout in an HDL block: `retain reg` keeps it through a power cycle, plain `reg` doesn't. */
+static void test_hdl_retain()
+{
+    std::printf("HDL retain\n");
+    auto lockout = [](const char* decl) {
+        return std::string(R"({"name":"H","elements":[)"
+            R"({"name":"TRIP","type":"DIGITALINPUT","address":"%DIN0"},)"
+            R"({"name":"RST","type":"DIGITALINPUT","address":"%DIN1"},)"
+            R"({"name":"L86","type":"HDL_BLOCK","inputs":[{"name":"trip","type":"bool"},{"name":"reset","type":"bool"}],)"
+            R"("outputs":[{"name":"t","type":"bool"}],"code":")") + decl +
+            R"( held = false;\nwire bool now = trip || (held && !reset);\nheld = now;\nt = now;"},)"
+            R"({"name":"OUT","type":"DIGITALOUTPUT","address":"%DOUT0"}],"nets":[)" +
+            net("TRIP", "L86", "trip") + "," + net("RST", "L86", "reset") + "," +
+            R"({"output":{"name":"L86","port":"t"},"inputs":[{"name":"OUT","port":"in"}]}]})";
+    };
+    const std::vector<uint8_t> kept = compile(lockout("retain reg bool"));
+    const std::vector<uint8_t> plain = compile(lockout("reg bool"));
+    CHECK(!kept.empty() && !plain.empty(), "Both lockouts compile");
+    CHECK(kept.size() > plain.size(), "Only the one with retain has a list of kept values");
+
+    for (int retained = 1; retained >= 0; retained--) {
+        const std::vector<uint8_t>& prog = retained ? kept : plain;
+        make_device(true, 8 * 1024, 1024, 8);
+        boot(FLASH, prog);
+        scan(3);
+        scan(2, true);
+        scan(3);
+        CHECK(locked(), retained ? "retain reg: the trip locks out" : "reg: the trip locks out");
+        le_nvram_power_fail();
+        scan(1);
+        power_on();
+        boot(FLASH, prog);
+        scan(2);
+        if (retained) CHECK(locked(), "retain reg: still locked out after a power cycle");
+        else CHECK(!locked(), "reg: the lockout is gone after a power cycle");
+    }
+    scan(1, false, true);
+    CHECK(!locked(), "The reset still clears it");
+
+    le_compile_result_t r;
+    std::memset(&r, 0, sizeof(r));
+    const std::string wrong = lockout("retain bool");
+    CHECK(le_compile_json(wrong.c_str(), nullptr, &r) != 0 || !r.success, "'retain' without 'reg' is refused");
+    CHECK(r.error_message && std::strstr(r.error_message, "'retain' goes before 'reg'"), "and the error says how to write it");
+    le_compile_result_free(&r);
+}
+
+/** What the compiler reports a board keeps is what a board keeps, for regions from too small to large. */
+static void test_plan()
+{
+    std::printf("Plan\n");
+    const std::string circuit = relay("SETPT", 300);
+    int agree = 0, tried = 0;
+    bool seen[4] = { false, false, false, false };
+    for (uint32_t kb = 3; kb <= 64; kb++) {
+        const std::string board = R"({"device":{"name":"B","firmware_version":"1.0","protocol_version":1},"limits":{"nvram_total_bytes":)" +
+            std::to_string(kb * 1024u) + R"(,"nvram_block_size":1024,"slot_size_bytes":1048576,"workspace_bytes":131072}})";
+        le_compiler_options_t opts = le_compiler_options_init_default();
+        le_compile_result_t r;
+        std::memset(&r, 0, sizeof(r));
+        if (le_compile_json_ex(circuit.c_str(), board.c_str(), &opts, &r) != 0 || !r.success) {
+            /* Too small for the retained values: the compiler refuses, and the board keeps nothing */
+            make_device(true, kb * 1024u, 1024, 1);
+            const std::vector<uint8_t> prog = compile(circuit);
+            le_nvram_stats_t st;
+            tried++;
+            if (boot(FLASH, prog) && le_nvram_get_stats(&st) && !st.keeps_regs) { agree++; seen[0] = true; }
+            le_compile_result_free(&r);
+            continue;
+        }
+        const std::vector<uint8_t> prog(r.binary_data, r.binary_data + r.binary_size);
+        const bool v = r.keeps_values != 0, c = r.keeps_changes != 0, k = r.keeps_records != 0;
+        le_compile_result_free(&r);
+        make_device(true, kb * 1024u, 1024, 1);
+        le_nvram_stats_t st;
+        tried++;
+        if (boot(FLASH, prog) && le_nvram_get_stats(&st) && st.keeps_regs == v && st.keeps_ser == c && st.keeps_records == k) agree++;
+        seen[(v ? 1 : 0) + (c ? 1 : 0) + (k ? 1 : 0)] = true;
+    }
+    CHECK(tried == 62 && agree == tried, "For 62 sizes of region, the compiler and the board agree on what is kept");
+    CHECK(seen[1] && seen[2] && seen[3], "Among them: the values, the values and the list of changes, and everything");
+}
+
 static void test_setup_and_checks(const std::vector<uint8_t>& a)
 {
     std::printf("Setup\n");
@@ -631,6 +714,8 @@ int main()
     test_records(a, 16 * 1024, 1024, "one sector each");
     test_records(big, 128 * 1024, 4096, "40 KB, over many sectors");
     test_small_region(big);
+    test_hdl_retain();
+    test_plan();
     test_setup_and_checks(a);
     std::printf("\n%d passed, %d failed\n", g_passed, g_failed);
     return g_failed == 0 ? 0 : 1;

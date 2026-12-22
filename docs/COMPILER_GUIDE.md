@@ -299,8 +299,8 @@ The compiler ingests standard circuit JSON containing `name`, optional `board_pr
 
 | Type Name | Category | Inputs | Outputs | Required properties |
 | :--- | :--- | :--- | :--- | :--- |
-| `DIGITALINPUT` | I/O | None | `out` | `address` (`%DIN0..%INn`) or a pin name of the board profile |
-| `DIGITALOUTPUT` | I/O | `in` | None | `address` (`%DOUT0..%OUTn`) or a pin name of the board profile, optional `safe_state` (0 or 1) |
+| `DIGITALINPUT` | I/O | None | `out` | `address` (`%DIN0..%DINn`) or a pin name of the board profile |
+| `DIGITALOUTPUT` | I/O | `in` | None | `address` (`%DOUT0..%DOUTn`) or a pin name of the board profile, optional `safe_state` (0 or 1) |
 | `ANALOGINPUT` | I/O | None | `val` / `out` | `channel`, optional `raw_min`, `raw_max`, `scale_min`, `scale_max` |
 | `BOOLREGISTER` | Storage | `in` | `out` | optional `value`, `alias`, `retentive` |
 | `FLOATREGISTER` | Storage | `in` | `out` | optional `value`, `alias`, `retentive`, `units` |
@@ -638,8 +638,21 @@ typedef struct {
     int         eliminated_registers;     /* Registers saved by optimizer */
     uint32_t    abstract_cycles;          /* Worst-case compiler abstract cost */
     double      estimated_exec_us;        /* Estimated scan execution time (us) */
+    uint32_t    kept_room_bytes;          /* Room for saves in the board's region for kept values */
+    uint32_t    kept_values_bytes;        /* What the retained values need of it */
+    uint32_t    kept_changes_bytes;       /* What the list of changes (SER) needs */
+    uint32_t    kept_records_bytes;       /* What the event records need */
+    int         keeps_values;             /* 1 if the board keeps the retained values */
+    int         keeps_changes;            /* 1 if it also keeps the list of changes */
+    int         keeps_records;            /* 1 if it also keeps the records */
 } le_compile_result_t;
 ```
+
+The `kept_*` fields come from `le_nvram_plan` in the runtime, the rule a board uses itself, with the
+limits `nvram_total_bytes` and `nvram_block_size` of the board profile (write size 1). A board keeps the
+retained values first, then the list of changes, then the records. When the profile gives
+`nvram_total_bytes`, retained values that don't fit are an error, and a list of changes or records that
+don't fit are a warning: the board runs, but loses them in a power cycle.
 
 ### Memory management
 
