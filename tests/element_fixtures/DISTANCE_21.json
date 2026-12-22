@@ -1,0 +1,14 @@
+{
+  "name": "Element_DISTANCE_21",
+  "elements": [
+    {
+      "name": "N1",
+      "type": "DISTANCE_21",
+      "reach_phase": 1.56,
+      "reach_ground": 1.56,
+      "line_angle": 84.0,
+      "shape_ground": "Both"
+    }
+  ],
+  "nets": []
+}

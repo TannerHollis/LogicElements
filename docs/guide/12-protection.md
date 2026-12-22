@@ -260,7 +260,27 @@ The following figure tests a grid of impedances.
 
 Two properties handle faults that are so close that the voltage collapses. Below `prefault_v_threshold`, the element uses the voltage from before the fault, for as long as `prefault_v_duration` says.
 
-> **Limitation:** An element measures one voltage and one current. For a real line with three phases, you need the right combination of voltage and current for each type of fault. You have to build these combinations yourself, from `CADD`, `CSUB`, and `CMUL`.
+`DIST_21` measures one voltage and one current. For a line with three phases, use `DISTANCE_21`.
+
+### Three phases: `DISTANCE_21`
+
+A fault can involve any phase, with or without the ground, so `DISTANCE_21` measures six *loops* at once. The loop `ab` divides $V_a - V_b$ by $I_a - I_b$. In a fault between A and B, this is the impedance from the relay to the fault, whatever the source is.
+
+The loop `ag` divides $V_a$ by $I_a$, plus a part of the residual current $I_r = I_a + I_b + I_c$:
+
+```math
+Z_{ag} = \frac{V_a}{I_a + k_0 I_r} \qquad k_0 = \frac{Z_0 - Z_1}{3 Z_1} \qquad \text{(12.6)}
+```
+
+The residual current flows back through the ground, which has its own impedance. $k_0$ makes up for this, so that a fault to ground measures the same impedance as a fault between phases at the same place. $Z_1$ and $Z_0$ are the impedances of the whole line in the positive and zero sequence.
+
+Each loop compares its voltage with a voltage remembered from before the fault. This is the *polarizing* voltage. With it, a fault right at the relay, which leaves no voltage, still trips if it is in front. It also widens the circle backwards, by the impedance of the source, so that faults with some resistance trip too.
+
+For faults with a lot of resistance, use the quadrilateral: `shape_ground` set to `Quadrilateral` or `Both`. Its sides are `resistance_ground` ohms from the line, and its top is at the reach.
+
+Use one element for each zone. For a zone that looks behind, such as zone 3 of a POTT scheme, set `direction` to `Reverse`. The outputs trip at once: add the time of the zone with a `TON`.
+
+> **Caution:** The memory needs the angle of the voltage from before the fault. If the phasors are synchronized to one of the voltages, that angle is lost when the voltage collapses. Use phasors that are synchronized to a fixed reference, or not at all.
 
 ## What to remember
 

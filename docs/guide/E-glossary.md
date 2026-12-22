@@ -8,7 +8,7 @@ The numbers come from a standard list of protection functions. The following one
 
 | Number | Function | Element |
 | --- | --- | --- |
-| 21 | Distance | `DIST_21` |
+| 21 | Distance | `DISTANCE_21`, `DIST_21` |
 | 50BF | Breaker failure | `BREAKER_FAILURE_50BF` |
 | 51 | Overcurrent with delay | `OVERCURRENT_51` |
 | 67 | Directional overcurrent | `DIRECTIONAL_67` with `OVERCURRENT_51` |

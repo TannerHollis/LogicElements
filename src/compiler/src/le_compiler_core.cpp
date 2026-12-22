@@ -2433,7 +2433,7 @@ int CompilerCore::compile_ex(const std::string& circuit_json_str,
             if (state_descs.find(LE_BLK_PID) == state_descs.end()) state_descs[LE_BLK_PID] = 1; }
         else if (type == "OVERCURRENT_51") { opcode = LE_OP_BLOCK; uses_protection = true;
             if (state_descs.find(LE_BLK_OVERCURRENT) == state_descs.end()) state_descs[LE_BLK_OVERCURRENT] = 1; }
-        else if (type == "DIRECTIONAL_67" || type == "RECLOSE_79" || type == "BREAKER_FAILURE_50BF") { opcode = LE_OP_BLOCK; uses_protection = true; }
+        else if (type == "DIRECTIONAL_67" || type == "RECLOSE_79" || type == "BREAKER_FAILURE_50BF" || type == "DISTANCE_21") { opcode = LE_OP_BLOCK; uses_protection = true; }
         else if (type == "RECT2POLAR") { opcode = LE_OP_BLOCK; is_float_op = true; }
         else if (type == "POLAR2RECT") { opcode = LE_OP_BLOCK; is_float_op = true; }
         else if (type == "PHASOR_SHIFT") { opcode = LE_OP_BLOCK; is_float_op = true; }
@@ -2899,7 +2899,7 @@ if (type == "DIST_21") {
                        static_cast<uint8_t>(state_instances[LE_BLK_21].size() - 1));
             continue;
         }
-        if (type == "DIRECTIONAL_67" || type == "RECLOSE_79" || type == "BREAKER_FAILURE_50BF") {
+        if (type == "DIRECTIONAL_67" || type == "RECLOSE_79" || type == "BREAKER_FAILURE_50BF" || type == "DISTANCE_21") {
             std::vector<uint16_t> args;
             auto add_in = [&](const std::vector<std::string>& ports, uint16_t def_addr) {
                 const std::string src = find_port(ports);
@@ -2950,6 +2950,57 @@ if (type == "DIST_21") {
                 for (const char* port : {"retrip", "timing", "flowing"}) add_out(TempType::Bool, {port});
                 add_out(TempType::Float, {"time_left"});
                 push_block(LE_FUNC_BREAKER_FAILURE_50BF, args, 7, 5, static_cast<uint8_t>(state_instances[LE_BLK_BREAKER_FAILURE].size() - 1));
+                continue;
+            }
+
+            if (type == "DISTANCE_21") {
+                /* Three voltages and three currents -> the six loops of one zone. The angles are baked as
+                 * numbers of size 1, so that the board needs no sine or cosine. Defaults: SEL's for a 5 A relay. */
+                add_in({"va", "a", "v_a", "voltage_a"}, LE_CONST_ZERO_C);
+                add_in({"vb", "b", "v_b", "voltage_b"}, LE_CONST_ZERO_C);
+                add_in({"vc", "c", "v_c", "voltage_c"}, LE_CONST_ZERO_C);
+                add_in({"ia", "i_a", "current_a"}, LE_CONST_ZERO_C);
+                add_in({"ib", "i_b", "current_b"}, LE_CONST_ZERO_C);
+                add_in({"ic", "i_c", "current_c"}, LE_CONST_ZERO_C);
+                add_in({"enable", "en", "on"}, LE_CONST_TRUE);
+                add_in({"block"}, LE_CONST_FALSE);
+                add_in({"phase_permit", "phase_supervision"}, LE_CONST_TRUE);
+                add_in({"ground_permit", "ground_supervision"}, LE_CONST_TRUE);
+
+                const double degree = 3.14159265358979323846 / 180.0;
+                auto unit = [&](double degrees) { return le_c_make((float)std::cos(degrees * degree), (float)std::sin(degrees * degree)); };
+                auto shape = [&](const char* property, uint8_t otherwise) -> uint8_t {
+                    if (word(property, "mho")) return LE_DIST_MHO;
+                    if (word(property, "quadrilateral") || word(property, "quad")) return LE_DIST_QUAD;
+                    if (word(property, "both")) return LE_DIST_BOTH;
+                    if (word(property, "off")) return LE_DIST_OFF;
+                    return otherwise;
+                };
+                le_distance_state_t st{};
+                const double line_angle = prop(el, "line_angle", 84.0);
+                st.reverse = word("direction", "reverse");
+                st.line = unit(line_angle + (st.reverse ? 180.0 : 0.0));
+                st.sin_line = (float)std::sin(line_angle * degree);
+                st.k0 = le_c_scale(unit(prop(el, "k0_angle", -3.69)), (float)prop(el, "k0", 0.726));
+                st.tilt = unit(prop(el, "tilt", -3.0));
+                st.reach_phase = (float)prop(el, "reach_phase", 6.24);
+                st.reach_ground = (float)prop(el, "reach_ground", 6.24);
+                st.resistance_phase = (float)prop(el, "resistance_phase", 6.24);
+                st.resistance_ground = (float)prop(el, "resistance_ground", 12.48);
+                st.min_current_phase = (float)prop(el, "min_current_phase", 0.5);
+                st.min_current_ground = (float)prop(el, "min_current_ground", 0.5);
+                st.min_voltage = (float)prop(el, "min_voltage", 1.0);
+                st.memory_s = (float)prop(el, "memory_time", 0.25);
+                st.shape_phase = shape("shape_phase", LE_DIST_MHO);
+                st.shape_ground = shape("shape_ground", LE_DIST_MHO);
+                st.zero_sequence_pol = word("quad_polarizing", "zero sequence") || word("quad_polarizing", "zero") ||
+                                       word("quad_polarizing", "ig") || word("quad_polarizing", "3i0");
+                state_descs[LE_BLK_DISTANCE]++;
+                append_state(LE_BLK_DISTANCE, &st, sizeof(st));
+
+                add_out(TempType::Bool, {"trip", "out"});
+                for (const char* port : {"phase", "ground", "ag", "bg", "cg", "ab", "bc", "ca", "polarized"}) add_out(TempType::Bool, {port});
+                push_block(LE_FUNC_DISTANCE_21, args, 10, 10, static_cast<uint8_t>(state_instances[LE_BLK_DISTANCE].size() - 1));
                 continue;
             }
 
@@ -4098,6 +4149,7 @@ if (type == "FREQ_EST") {
                     case LE_FUNC_DIRECTIONAL_67: return 14;
                     case LE_FUNC_RECLOSE_79: return 14;
                     case LE_FUNC_BREAKER_FAILURE_50BF: return 12;
+                    case LE_FUNC_DISTANCE_21: return 90;                                   /* six loops, sequence values, memory */
                     default: return 4;      /* custom node / future builtin */
                 }
             }

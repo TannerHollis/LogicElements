@@ -130,6 +130,7 @@ add("FREQ_EST", lambda: standalone("FREQ_EST", nominal_freq_hz=60.0, hysteresis=
 add("DIRECTIONAL_67", lambda: standalone("DIRECTIONAL_67", method="Angle", angle=60.0, min_current=0.5))
 add("RECLOSE_79", lambda: standalone("RECLOSE_79", shots=2, open_time_1=0.5, open_time_2=10.0))
 add("BREAKER_FAILURE_50BF", lambda: standalone("BREAKER_FAILURE_50BF", pickup=0.5, trip_time=0.2))
+add("DISTANCE_21", lambda: standalone("DISTANCE_21", reach_phase=1.56, reach_ground=1.56, line_angle=84.0, shape_ground="Both"))
 add("PHASOR_1P_HARMONIC", lambda: standalone("PHASOR_1P", harmonic=2))
 add("SYM_COMP", lambda: standalone("SYM_COMP"))
 add("DIFF_87", lambda: standalone("DIFF_87", input_count=3, o87p=0.3, slp1=0.25, irs1=1.5, slp2=0.6))

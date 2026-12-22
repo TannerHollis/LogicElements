@@ -767,6 +767,128 @@ static inline le_status_t le_eval_relay_dist_21(const le_block_desc_t* desc, con
     return LE_OK;
 }
 
+/** @brief Remembers the positive-sequence voltage for DISTANCE_21. The memory follows the voltage with the
+ *  time constant memory_s, and turns with it, so phasors that aren't aligned to a reference work too.
+ *  Without voltage it keeps turning and fades. Returns true while it is large enough to polarize. */
+static inline bool le_distance_memory(le_distance_state_t* s, le_complex_t v1, float dt)
+{
+    const float part = (s->memory_s > dt) ? dt / s->memory_s : 1.0f;
+    const float size = le_c_mag(v1);
+    if (size > 0.0f && size >= s->min_voltage) {
+        if (s->learned == 0) {
+            s->memory = v1;
+            s->learned = 1;
+        } else {
+            const float both = size * le_c_mag(s->prev_v1);
+            if (both > 1e-30f) {
+                const le_complex_t moved = le_c_scale(le_c_mul(v1, le_c_make(s->prev_v1.r, -s->prev_v1.i)), 1.0f / both);
+                /* Slowly, so that the jump at the start of a fault hardly counts */
+                const float slow = (s->learned == 1) ? 1.0f : (dt < 0.5f ? dt * 2.0f : 1.0f);
+                const le_complex_t step = le_c_add(le_c_scale(s->step, 1.0f - slow), le_c_scale(moved, slow));
+                const float length = le_c_mag(step);
+                s->step = (length > 1e-6f) ? le_c_scale(step, 1.0f / length) : moved;
+                s->learned = 2;
+            }
+            const le_complex_t kept = (s->learned == 2) ? le_c_mul(s->memory, s->step) : s->memory;
+            s->memory = le_c_add(le_c_scale(kept, 1.0f - part), le_c_scale(v1, part));
+        }
+        s->prev_v1 = v1;
+    } else if (s->learned) {
+        const le_complex_t kept = (s->learned == 2) ? le_c_mul(s->memory, s->step) : s->memory;
+        s->memory = le_c_scale(kept, 1.0f - part);
+    }
+    return s->learned != 0 && le_c_mag(s->memory) > 0.0f && le_c_mag(s->memory) >= s->min_voltage;
+}
+
+/** @brief One loop of DISTANCE_21: true if the fault is inside the zone.
+ *  @param v   loop voltage
+ *  @param i   loop current, with the zero-sequence compensation for a ground loop
+ *  @param vp  polarizing voltage, from the memory
+ *  @param ip  current that sets the slope of the reactance line */
+static inline bool le_distance_loop(const le_distance_state_t* s, uint8_t shape, float reach, float resistance,
+                                    le_complex_t v, le_complex_t i, le_complex_t vp, le_complex_t ip)
+{
+    const le_complex_t iz = le_c_mul(i, s->line);          /* the voltage of one ohm of line */
+    const float toward = iz.r * vp.r + iz.i * vp.i;          /* Re(iz vp*): in the direction of the zone */
+    if (!(toward > 0.0f)) return false;
+    if (shape & LE_DIST_MHO) {
+        /* Inside the circle: Re((reach iz - v) vp*) >= 0. The memory widens it toward the source. */
+        if (v.r * vp.r + v.i * vp.i <= reach * toward) return true;
+    }
+    if (shape & LE_DIST_QUAD) {
+        if (s->reverse) ip = le_c_make(-ip.r, -ip.i);       /* it turns with the current, as line does */
+        const float below = iz.i * ip.r - iz.r * ip.i;       /* Im(iz ip*) */
+        const float measured = v.i * ip.r - v.r * ip.i;      /* Im(v ip*) */
+        if (below > 0.0f && measured <= reach * below) {
+            /* Fault resistance: how far v / i lies beside the line through the origin */
+            const le_complex_t z = le_c_div(v, i);
+            const float beside = z.i * s->line.r - z.r * s->line.i;
+            if (beside <= resistance * s->sin_line && -beside <= resistance * s->sin_line) return true;
+        }
+    }
+    return false;
+}
+
+/** @brief One zone of distance protection over the six loops (block function LE_FUNC_DISTANCE_21). */
+static inline le_status_t le_eval_relay_distance_21(const le_block_desc_t* desc, const uint16_t* args,
+                                                    le_process_image_t* img, float dt)
+{
+    if (desc->in_count < 10 || desc->out_count < 10) return LE_ERR_OUT_OF_BOUNDS;
+    le_distance_state_t* s = (le_distance_state_t*)le_process_image_kind_state(img, LE_BLK_DISTANCE, desc->reserved);
+    if (!s) return LE_ERR_OUT_OF_BOUNDS;
+    const le_complex_t v[3] = {le_pi_get_complex_fast(img, args[0]), le_pi_get_complex_fast(img, args[1]), le_pi_get_complex_fast(img, args[2])};
+    const le_complex_t i[3] = {le_pi_get_complex_fast(img, args[3]), le_pi_get_complex_fast(img, args[4]), le_pi_get_complex_fast(img, args[5])};
+    const bool enable = le_pi_get_bool_fast(img, args[6]);
+    const bool block = le_pi_get_bool_fast(img, args[7]);
+    const bool phase_permit = le_pi_get_bool_fast(img, args[8]);
+    const bool ground_permit = le_pi_get_bool_fast(img, args[9]);
+    const uint16_t* out = args + desc->in_count;
+
+    const le_complex_t a = le_c_make(-0.5f, 0.86602540f);   /* 1 at 120 degrees */
+    const le_complex_t a2 = le_c_make(-0.5f, -0.86602540f); /* 1 at 240 degrees */
+    const le_complex_t v1 = le_c_scale(le_c_add(v[0], le_c_add(le_c_mul(a, v[1]), le_c_mul(a2, v[2]))), 1.0f / 3.0f);
+    const bool polarized = le_distance_memory(s, v1, dt);
+
+    uint8_t loops = 0;
+    if (enable && !block && polarized) {
+        const le_complex_t m = s->memory;
+        /* The positive-sequence memory of each phase: A, B = a^2 A, C = a A */
+        const le_complex_t mp[3] = {m, le_c_mul(a2, m), le_c_mul(a, m)};
+        if (s->shape_ground && s->reach_ground > 0.0f && ground_permit) {
+            const le_complex_t residual = le_c_add(i[0], le_c_add(i[1], i[2]));
+            if (le_c_mag(residual) >= s->min_current_ground) {
+                const le_complex_t kr = le_c_mul(s->k0, residual);
+                const le_complex_t i2 = le_c_scale(le_c_add(i[0], le_c_add(le_c_mul(a2, i[1]), le_c_mul(a, i[2]))), 1.0f / 3.0f);
+                const le_complex_t i2p[3] = {i2, le_c_mul(a, i2), le_c_mul(a2, i2)};
+                for (int k = 0; k < 3; k++) {
+                    if (le_c_mag(i[k]) < s->min_current_ground) continue;
+                    const le_complex_t ip = le_c_mul(s->zero_sequence_pol ? residual : i2p[k], s->tilt);
+                    if (le_distance_loop(s, s->shape_ground, s->reach_ground, s->resistance_ground, v[k], le_c_add(i[k], kr), mp[k], ip))
+                        loops |= (uint8_t)(1u << k);
+                }
+            }
+        }
+        if (s->shape_phase && s->reach_phase > 0.0f && phase_permit) {
+            for (int k = 0; k < 3; k++) {             /* AB, BC, CA */
+                const int n = (k + 1) % 3;
+                const le_complex_t il = le_c_sub(i[k], i[n]);
+                if (le_c_mag(il) < s->min_current_phase) continue;
+                if (le_distance_loop(s, s->shape_phase, s->reach_phase, s->resistance_phase,
+                                     le_c_sub(v[k], v[n]), il, le_c_sub(mp[k], mp[n]), il))
+                    loops |= (uint8_t)(1u << (3 + k));
+            }
+        }
+    }
+    s->loops = loops;
+    const bool phase = (loops & 0x38u) != 0, ground = (loops & 0x07u) != 0;
+    le_pi_set_bool_fast(img, out[0], phase || ground);
+    le_pi_set_bool_fast(img, out[1], phase);
+    le_pi_set_bool_fast(img, out[2], ground);
+    for (int k = 0; k < 6; k++) le_pi_set_bool_fast(img, out[3 + k], (loops >> k) & 1u);
+    le_pi_set_bool_fast(img, out[9], polarized);
+    return LE_OK;
+}
+
 static inline le_status_t le_eval_relay_overcurrent_51(const le_block_desc_t* desc, const uint16_t* args,
                                                       le_process_image_t* img, float scan_dt)
 {

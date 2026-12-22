@@ -189,6 +189,7 @@ std::string format_opcode(uint8_t op, uint8_t mod)
                 case LE_FUNC_DIRECTIONAL_67: return "DIRECTIONAL_67";
                 case LE_FUNC_RECLOSE_79: return "RECLOSE_79";
                 case LE_FUNC_BREAKER_FAILURE_50BF: return "BREAKER_50BF"; /* the column has 14 places */
+                case LE_FUNC_DISTANCE_21: return "DISTANCE_21";
                 default: return "BLOCK";
             }
 
@@ -424,6 +425,24 @@ static void emit_state_props(std::ostringstream& out, uint8_t kind, const uint8_
             row("restraint_mode", MODES[s->restraint_mode & 3]);
             row("slope_from", s->from_zero ? "zero" : "pickup");
             row("harmonics", s->harmonic_restraint ? "restrain" : "block");
+            break;
+        }
+        case LE_BLK_DISTANCE: {
+            const le_distance_state_t* s = (const le_distance_state_t*)p;
+            static const char* const SHAPES[] = {"off", "mho", "quadrilateral", "both"};
+            const double degrees = 180.0 / 3.14159265358979323846;
+            const double line = std::atan2((double)s->line.i, (double)s->line.r) * degrees;
+            row("direction", s->reverse ? "reverse" : "forward");
+            rows("line_angle", (float)(s->reverse ? line + (line < 0 ? 180.0 : -180.0) : line));
+            row("shape_phase", SHAPES[s->shape_phase & 3]); row("shape_ground", SHAPES[s->shape_ground & 3]);
+            rows("reach_phase", s->reach_phase); rows("reach_ground", s->reach_ground);
+            rows("resistance_phase", s->resistance_phase); rows("resistance_ground", s->resistance_ground);
+            rows("k0", std::sqrt(s->k0.r * s->k0.r + s->k0.i * s->k0.i));
+            rows("k0_angle", (float)(std::atan2((double)s->k0.i, (double)s->k0.r) * degrees));
+            rows("tilt", (float)(std::atan2((double)s->tilt.i, (double)s->tilt.r) * degrees));
+            row("quad_polarizing", s->zero_sequence_pol ? "zero sequence" : "negative sequence");
+            rows("min_current_phase", s->min_current_phase); rows("min_current_ground", s->min_current_ground);
+            rows("min_voltage", s->min_voltage); rows("memory_time", s->memory_s);
             break;
         }
         case LE_BLK_BREAKER_FAILURE: {
