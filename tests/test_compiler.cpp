@@ -7102,6 +7102,8 @@ void test_words_and_ranges()
         {"DISTANCE_21", "\"quad_polarizing\":\"ig\"", "\"quad_polarizing\":\"i1\"", "'Negative sequence'"},
         {"DISTANCE_21", "\"line_angle\":90", "\"line_angle\":95", "from 5 to 90"},
         {"DISTANCE_21", "\"tilt\":-45", "\"tilt\":50", "from -45 to 45"},
+        {"FAULT_TYPE", "\"a0\":10", "\"a0\":11", "from 0 to 10"},
+        {"FAULT_TYPE", "\"min_current\":0", "\"min_current\":-1", "from 0 to"},
         {"DIRECTIONAL_67", "\"method\":\"angle\"", "\"method\":\"torque\"", "'Impedance'"},
         {"DIRECTIONAL_67", "\"sector\":90", "\"sector\":91", "from 1 to 90"},
         {"DIRECTIONAL_67", "\"z_forward\":-2,\"z_reverse\":-1", "\"z_forward\":1,\"z_reverse\":-1", "'z_reverse'"},
@@ -7139,7 +7141,7 @@ void test_states_keep_their_size()
         {LE_BLK_DERIVATIVE, 17}, {LE_BLK_ZERO_CROSSING, 13}, {LE_BLK_LUT_1D, 130}, {LE_BLK_TOTALIZER, 25}, {LE_BLK_MIN_MAX_HOLD, 10},
         {LE_BLK_I2C, 69}, {LE_BLK_SPI, 68}, {LE_BLK_PID, 32}, {LE_BLK_OVERCURRENT, 26}, {LE_BLK_PHASOR, 277}, {LE_BLK_SYMCOMP, 48},
         {LE_BLK_21, 67}, {LE_BLK_DIFF_87, 25}, {LE_BLK_PHASE_COMP, 1}, {LE_BLK_PHASOR3, 825}, {LE_BLK_FREQ_EST, 39}, {LE_BLK_DIRECTIONAL, 81},
-        {LE_BLK_RECLOSE, 71}, {LE_BLK_DIFF_87H, 44}, {LE_BLK_BREAKER_FAILURE, 39}, {LE_BLK_DISTANCE, 90}};
+        {LE_BLK_RECLOSE, 71}, {LE_BLK_DIFF_87H, 44}, {LE_BLK_BREAKER_FAILURE, 39}, {LE_BLK_DISTANCE, 90}, {LE_BLK_FAULT_TYPE, 17}};
     for (int kind = 1; kind < LE_BLK_LAST; kind++) {
         TEST_ASSERT(sizes.count(kind), "kind " << kind << " (" << le_rt_kind_name((uint8_t)kind) << ") is new: add its size here");
         TEST_ASSERT(le_rt_kind_size((uint8_t)kind) == sizes.at(kind), le_rt_kind_name((uint8_t)kind) << " has " << le_rt_kind_size((uint8_t)kind)
@@ -7203,6 +7205,8 @@ void test_no_setting_is_ignored()
         {"DIFF_87", "second_ratio", "0", "0.7"}, {"DIFF_87", "fourth_ratio", "0", "0.7"}, {"DIFF_87", "fifth_ratio", "0", "0.7"},
         {"DIFF_87", "restraint_mode", "\"Average\"", "\"Largest\""}, {"DIFF_87", "slope_from", "\"Pickup\"", "\"Zero\""},
         {"DIFF_87", "harmonics", "\"Block\"", "\"Restrain\""},
+        {"FAULT_TYPE", "min_current", "0.5", "2"}, {"FAULT_TYPE", "a0", "0.1", "0.2"}, {"FAULT_TYPE", "a2", "0.1", "0.2"},
+        {"FAULT_TYPE", "three_phase_current", "0", "20"},
         {"DISTANCE_21", "reach_phase", "1", "7"}, {"DISTANCE_21", "reach_ground", "1", "7"},
         {"DISTANCE_21", "resistance_phase", "1", "7"}, {"DISTANCE_21", "resistance_ground", "1", "7"},
         {"DISTANCE_21", "line_angle", "70", "80"}, {"DISTANCE_21", "k0", "0.5", "1"}, {"DISTANCE_21", "k0_angle", "0", "-10"},
@@ -8351,6 +8355,73 @@ void test_distance_21()
     }
 }
 
+/* FAULT_TYPE: the type of each fault on the line, also with load and with fault resistance */
+void test_fault_type()
+{
+    static const char* const LOOPS[6] = {"ag", "bg", "cg", "ab", "bc", "ca"};
+    struct Seen { int type; std::string phases, loops; bool ground, single; };
+    auto run = [&](const LineFault& f, double load, const std::string& more = "", bool enable = true) {
+        ElementBench b("FAULT_TYPE", "\"min_current\":0.5" + more, {{"ia", 'c'}, {"ib", 'c'}, {"ic", 'c'}, {"enable", 'b'}},
+                       {{"type", 'i'}, {"a", 'b'}, {"b", 'b'}, {"c", 'b'}, {"ground", 'b'}, {"single", 'b'},
+                        {"ag", 'b'}, {"bg", 'b'}, {"cg", 'b'}, {"ab", 'b'}, {"bc", 'b'}, {"ca", 'b'}});
+        static const char* const I[3] = {"ia", "ib", "ic"};
+        for (int p = 0; p < 3; p++) b.set(I[p], f.i[p] + std::polar(load, (-25.0 - 120.0 * p) * LF_DEG)); /* load, lagging 25 degrees */
+        b.set("enable", enable);
+        b.step();
+        Seen seen{b.number("type"), "", "", b.on("ground"), b.on("single")};
+        for (const char* ph : {"a", "b", "c"}) if (b.on(ph)) seen.phases += ph;
+        for (const char* l : LOOPS) if (b.on(l)) seen.loops += std::string(seen.loops.empty() ? "" : " ") + l;
+        return seen;
+    };
+    static const char* const ONE[3] = {"a", "b", "c"};
+    static const char* const TWO[3] = {"bc", "ac", "ab"}; /* the phases other than k, in the order a, b, c */
+    static const char* const PAIR_LOOP[3] = {"bc", "ca", "ab"};
+    static const int PAIR_TYPE[3] = {8, 9, 7};               /* BCG, CAG, ABG */
+    for (double load : {0.0, 5.0}) {
+        for (double rf : {0.0, 3.0}) {
+            for (double m : {0.1, 0.5, 1.0}) {
+                for (int k = 0; k < 3; k++) {
+                    const std::string what = std::string(" at ") + std::to_string(m) + " with " + std::to_string(load) + " A of load and " + std::to_string(rf) + " ohms";
+                    Seen g = run(line_fault('G', k, m, rf), load);
+                    TEST_ASSERT(g.type == 1 + k && g.phases == ONE[k] && g.loops == LOOPS[k] && g.ground && g.single,
+                                ONE[k] << " to ground" << what << ": type " << g.type << ", " << g.phases << ", " << g.loops);
+                    Seen d = run(line_fault('D', k, m, rf), load);
+                    /* Through resistance, little current returns by the ground: it can look like a fault between the two */
+                    const bool between = rf > 0 && d.type == 4 + (k + 1) % 3 && !d.ground;
+                    TEST_ASSERT((between || (d.type == PAIR_TYPE[k] && d.ground)) && d.phases == TWO[k] && d.loops == PAIR_LOOP[k] && !d.single,
+                                TWO[k] << " to ground" << what << ": type " << d.type << ", " << d.phases << ", " << d.loops);
+                    Seen p = run(line_fault('P', k, m, rf), load);
+                    TEST_ASSERT(p.type == 4 + (k + 1) % 3 && p.phases == TWO[k] && p.loops == PAIR_LOOP[k] && !p.ground && !p.single,
+                                TWO[k] << what << ": type " << p.type << ", " << p.phases << ", " << p.loops);
+                }
+            }
+        }
+    }
+    {   /* Balanced: the loops between phases, and a fault on all three only above three_phase_current */
+        Seen t = run(line_fault('3', 0, 0.5, 0), 5.0);
+        TEST_ASSERT(t.type == 0 && t.phases.empty() && t.loops == "ab bc ca" && !t.ground, "three phases, not reported: " << t.type << ", " << t.loops);
+        t = run(line_fault('3', 0, 0.5, 0), 5.0, ",\"three_phase_current\":20");
+        TEST_ASSERT(t.type == 10 && t.phases == "abc" && t.loops == "ab bc ca" && !t.single, "three phases: " << t.type << ", " << t.phases);
+        Seen l = run(line_fault('3', 0, 1.0, 1e9), 5.0, ",\"three_phase_current\":20");
+        TEST_ASSERT(l.type == 0 && l.loops == "ab bc ca", "load alone: " << l.type << ", " << l.loops);
+    }
+    {   /* Small unbalance stays below the settings */
+        LineFault f = line_fault('3', 0, 1.0, 1e9);
+        f.i[0] += std::polar(0.1, 0.0);
+        Seen s = run(f, 5.0);
+        TEST_ASSERT(s.type == 0 && s.loops == "ab bc ca", "an unbalance of 0.1 A: " << s.type << ", " << s.loops);
+        f.i[0] += std::polar(2.0, 0.0);
+        s = run(f, 50.0, ",\"a0\":0.2,\"a2\":0.2");
+        TEST_ASSERT(s.type == 0, "under a0 and a2 of the load: " << s.type);
+        s = run(f, 50.0, ",\"a0\":0.001,\"a2\":0.001");
+        TEST_ASSERT(s.type == 1 && s.loops == "ag", "above them: " << s.type << ", " << s.loops);
+    }
+    {   /* Off: every loop may trip */
+        Seen o = run(line_fault('G', 1, 0.5, 0), 5.0, "", false);
+        TEST_ASSERT(o.type == 0 && o.phases.empty() && o.loops == "ag bg cg ab bc ca" && !o.ground, "off: " << o.type << ", " << o.loops);
+    }
+}
+
 /* A loop through a timer or a relay has to keep one of its values, or it reads nothing. */
 void test_loops_through_elements_with_memory()
 {
@@ -8906,6 +8977,7 @@ int main()
     RUN_TEST(test_differential_with_harmonics);
     RUN_TEST(test_breaker_failure);
     RUN_TEST(test_distance_21);
+    RUN_TEST(test_fault_type);
     RUN_TEST(test_loops_through_elements_with_memory);
     RUN_TEST(test_many_scaled_inputs);
     RUN_TEST(test_custom_functions_count_from_zero);

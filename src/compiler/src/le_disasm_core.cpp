@@ -190,6 +190,7 @@ std::string format_opcode(uint8_t op, uint8_t mod)
                 case LE_FUNC_RECLOSE_79: return "RECLOSE_79";
                 case LE_FUNC_BREAKER_FAILURE_50BF: return "BREAKER_50BF"; /* the column has 14 places */
                 case LE_FUNC_DISTANCE_21: return "DISTANCE_21";
+                case LE_FUNC_FAULT_TYPE: return "FAULT_TYPE";
                 default: return "BLOCK";
             }
 
@@ -443,6 +444,12 @@ static void emit_state_props(std::ostringstream& out, uint8_t kind, const uint8_
             row("quad_polarizing", s->zero_sequence_pol ? "zero sequence" : "negative sequence");
             rows("min_current_phase", s->min_current_phase); rows("min_current_ground", s->min_current_ground);
             rows("min_voltage", s->min_voltage); rows("memory_time", s->memory_s);
+            break;
+        }
+        case LE_BLK_FAULT_TYPE: {
+            const le_fault_type_state_t* s = (const le_fault_type_state_t*)p;
+            rows("min_current", s->min_current); rows("a0", s->a0); rows("a2", s->a2);
+            rows("three_phase_current", s->three_phase);
             break;
         }
         case LE_BLK_BREAKER_FAILURE: {

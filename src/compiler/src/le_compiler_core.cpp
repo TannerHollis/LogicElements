@@ -2433,7 +2433,7 @@ int CompilerCore::compile_ex(const std::string& circuit_json_str,
             if (state_descs.find(LE_BLK_PID) == state_descs.end()) state_descs[LE_BLK_PID] = 1; }
         else if (type == "OVERCURRENT_51") { opcode = LE_OP_BLOCK; uses_protection = true;
             if (state_descs.find(LE_BLK_OVERCURRENT) == state_descs.end()) state_descs[LE_BLK_OVERCURRENT] = 1; }
-        else if (type == "DIRECTIONAL_67" || type == "RECLOSE_79" || type == "BREAKER_FAILURE_50BF" || type == "DISTANCE_21") { opcode = LE_OP_BLOCK; uses_protection = true; }
+        else if (type == "DIRECTIONAL_67" || type == "RECLOSE_79" || type == "BREAKER_FAILURE_50BF" || type == "DISTANCE_21" || type == "FAULT_TYPE") { opcode = LE_OP_BLOCK; uses_protection = true; }
         else if (type == "RECT2POLAR") { opcode = LE_OP_BLOCK; is_float_op = true; }
         else if (type == "POLAR2RECT") { opcode = LE_OP_BLOCK; is_float_op = true; }
         else if (type == "PHASOR_SHIFT") { opcode = LE_OP_BLOCK; is_float_op = true; }
@@ -2899,7 +2899,7 @@ if (type == "DIST_21") {
                        static_cast<uint8_t>(state_instances[LE_BLK_21].size() - 1));
             continue;
         }
-        if (type == "DIRECTIONAL_67" || type == "RECLOSE_79" || type == "BREAKER_FAILURE_50BF" || type == "DISTANCE_21") {
+        if (type == "DIRECTIONAL_67" || type == "RECLOSE_79" || type == "BREAKER_FAILURE_50BF" || type == "DISTANCE_21" || type == "FAULT_TYPE") {
             std::vector<uint16_t> args;
             auto add_in = [&](const std::vector<std::string>& ports, uint16_t def_addr) {
                 const std::string src = find_port(ports);
@@ -2953,6 +2953,24 @@ if (type == "DIST_21") {
                 continue;
             }
 
+            if (type == "FAULT_TYPE") {
+                /* Three currents -> the type of the fault, its phases, and which distance loops may trip */
+                add_in({"ia", "a", "i_a", "current_a"}, LE_CONST_ZERO_C);
+                add_in({"ib", "b", "i_b", "current_b"}, LE_CONST_ZERO_C);
+                add_in({"ic", "c", "i_c", "current_c"}, LE_CONST_ZERO_C);
+                add_in({"enable", "en", "on"}, LE_CONST_TRUE);
+                le_fault_type_state_t st{};
+                st.min_current = (float)prop(el, "min_current", 0.5);
+                st.a0 = (float)prop(el, "a0", 0.1);
+                st.a2 = (float)prop(el, "a2", 0.1);
+                st.three_phase = (float)prop(el, "three_phase_current", 0.0);
+                state_descs[LE_BLK_FAULT_TYPE]++;
+                append_state(LE_BLK_FAULT_TYPE, &st, sizeof(st));
+                add_out(TempType::Int, {"type", "out"});
+                for (const char* port : {"a", "b", "c", "ground", "single", "ag", "bg", "cg", "ab", "bc", "ca"}) add_out(TempType::Bool, {port});
+                push_block(LE_FUNC_FAULT_TYPE, args, 4, 12, static_cast<uint8_t>(state_instances[LE_BLK_FAULT_TYPE].size() - 1));
+                continue;
+            }
             if (type == "DISTANCE_21") {
                 /* Three voltages and three currents -> the six loops of one zone. The angles are baked as
                  * numbers of size 1, so that the board needs no sine or cosine. Defaults: SEL's for a 5 A relay. */
@@ -4149,6 +4167,7 @@ if (type == "FREQ_EST") {
                     case LE_FUNC_DIRECTIONAL_67: return 14;
                     case LE_FUNC_RECLOSE_79: return 14;
                     case LE_FUNC_BREAKER_FAILURE_50BF: return 12;
+                    case LE_FUNC_FAULT_TYPE: return 30;                                    /* sequence currents and a sector */
                     case LE_FUNC_DISTANCE_21: return 90;                                   /* six loops, sequence values, memory */
                     default: return 4;      /* custom node / future builtin */
                 }

@@ -280,6 +280,16 @@ For faults with a lot of resistance, use the quadrilateral: `shape_ground` set t
 
 Use one element for each zone. For a zone that looks behind, such as zone 3 of a POTT scheme, set `direction` to `Reverse`. The outputs trip at once: add the time of the zone with a `TON`.
 
+### Which phases: `FAULT_TYPE`
+
+In a fault of two phases to ground, the loop to ground of the third phase can see an impedance inside its zone, although that phase is healthy. A single-pole trip would then open the wrong phase. `FAULT_TYPE` finds the phases of the fault from the currents alone. Load is balanced, so the negative-sequence current $I_2$ and the zero-sequence current $I_0$ come only from the fault. For a fault of A to ground, both are the same current:
+
+```math
+I_{2A} = I_0 \qquad \text{and for B and C:} \qquad I_{2A} = a^2 I_0 \ \text{(B)}, \quad I_{2A} = a\, I_0 \ \text{(C)} \qquad \text{(12.7)}
+```
+
+So the angle of $I_{2A}$ against $I_0$ is near 0°, -120°, or +120°, and tells the phase. A fault of B and C to ground lies in the same sector as A to ground; then phase A has the smallest current, not the largest. The outputs `ag` to `ca` say which loops may trip: connect each one with an `AND` to the same loop of `DISTANCE_21`. The output `single` is on only for one phase to ground, when a single-pole trip is right.
+
 > **Caution:** The memory needs the angle of the voltage from before the fault. If the phasors are synchronized to one of the voltages, that angle is lost when the voltage collapses. Use phasors that are synchronized to a fixed reference, or not at all.
 
 ## What to remember

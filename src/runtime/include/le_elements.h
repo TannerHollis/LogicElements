@@ -374,6 +374,28 @@ typedef struct {
     uint8_t loops;                  /**< Loops that picked up: bits AG BG CG AB BC CA */
 } le_distance_state_t;
 
+/** Fault types that FAULT_TYPE reports */
+typedef enum {
+    LE_FAULT_NONE = 0,
+    LE_FAULT_AG = 1, LE_FAULT_BG = 2, LE_FAULT_CG = 3,
+    LE_FAULT_AB = 4, LE_FAULT_BC = 5, LE_FAULT_CA = 6,
+    LE_FAULT_ABG = 7, LE_FAULT_BCG = 8, LE_FAULT_CAG = 9,
+    LE_FAULT_ABC = 10
+} le_fault_type_t;
+
+/**
+ * @brief Fault-type selection: which phases a fault involves, from the three currents.
+ * A fault to ground lies in the sector of the angle between I2 and I0; the largest current
+ * then tells one phase from the two others. Without ground, the largest loop current tells the pair.
+ */
+typedef struct LE_PACKED {
+    float min_current;      ///< |3 I2| and |3 I0| must reach this
+    float a0;               ///< |I0| / |I1| for a fault to ground
+    float a2;               ///< |I2| / |I1| for an unbalanced fault
+    float three_phase;      ///< Balanced, and a phase current above this: a fault on all three. 0: not reported
+    uint8_t type;           ///< Remembered: the last type (le_fault_type_t)
+} le_fault_type_state_t;
+
 /**
  * @brief Dual-slope differential protection characteristic (ANSI 87).
  */

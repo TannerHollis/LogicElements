@@ -889,6 +889,75 @@ static inline le_status_t le_eval_relay_distance_21(const le_block_desc_t* desc,
     return LE_OK;
 }
 
+/** @brief Which phases a fault involves (block function LE_FUNC_FAULT_TYPE). */
+static inline le_status_t le_eval_relay_fault_type(const le_block_desc_t* desc, const uint16_t* args, le_process_image_t* img)
+{
+    if (desc->in_count < 4 || desc->out_count < 12) return LE_ERR_OUT_OF_BOUNDS;
+    le_fault_type_state_t* s = (le_fault_type_state_t*)le_process_image_kind_state(img, LE_BLK_FAULT_TYPE, desc->reserved);
+    if (!s) return LE_ERR_OUT_OF_BOUNDS;
+    const le_complex_t i[3] = {le_pi_get_complex_fast(img, args[0]), le_pi_get_complex_fast(img, args[1]), le_pi_get_complex_fast(img, args[2])};
+    const bool enable = le_pi_get_bool_fast(img, args[3]);
+    const uint16_t* out = args + desc->in_count;
+
+    /* Loops: bits 0-2 AG BG CG, bits 3-5 AB BC CA. Phases: bits 0-2 A B C. */
+    uint8_t type = LE_FAULT_NONE, loops = 0x3Fu, phases = 0;
+    bool ground = false;
+    if (enable) {
+        const le_complex_t a = le_c_make(-0.5f, 0.86602540f), a2 = le_c_make(-0.5f, -0.86602540f);
+        const le_complex_t i0 = le_c_scale(le_c_add(i[0], le_c_add(i[1], i[2])), 1.0f / 3.0f);
+        const le_complex_t i1 = le_c_scale(le_c_add(i[0], le_c_add(le_c_mul(a, i[1]), le_c_mul(a2, i[2]))), 1.0f / 3.0f);
+        const le_complex_t i2 = le_c_scale(le_c_add(i[0], le_c_add(le_c_mul(a2, i[1]), le_c_mul(a, i[2]))), 1.0f / 3.0f);
+        const float m0 = le_c_mag(i0), m1 = le_c_mag(i1), m2 = le_c_mag(i2);
+        ground = 3.0f * m0 >= s->min_current && m0 >= s->a0 * m1 && m0 > 0.0f;
+        const bool unbalanced = 3.0f * m2 >= s->min_current && m2 >= s->a2 * m1 && m2 > 0.0f;
+        const float mag[3] = {le_c_mag(i[0]), le_c_mag(i[1]), le_c_mag(i[2])};
+        if (ground && unbalanced) {
+            /* I2 of phase A against I0: near 0 degrees for A, -120 for B, +120 for C */
+            const le_complex_t d = le_c_mul(i2, le_c_make(i0.r, -i0.i));
+            int k = 0;
+            if (d.r < 0.5f * le_c_mag(d)) k = d.i < 0.0f ? 1 : 2;   /* outside +-60 degrees */
+            const int n = (k + 1) % 3, p = (k + 2) % 3;
+            if (mag[k] >= mag[n] && mag[k] >= mag[p]) {             /* one phase to ground */
+                type = (uint8_t)(LE_FAULT_AG + k);
+                loops = (uint8_t)(1u << k);
+                phases = (uint8_t)(1u << k);
+            } else {                                                 /* the two others to ground: BCG, CAG, ABG */
+                static const uint8_t PAIR[3] = {LE_FAULT_BCG, LE_FAULT_CAG, LE_FAULT_ABG};
+                type = PAIR[k];
+                loops = (uint8_t)(1u << (3 + n));                    /* the loop BC for A, CA for B, AB for C */
+                phases = (uint8_t)((1u << n) | (1u << p));
+            }
+        } else if (unbalanced) {
+            /* Between two phases: the loop with the largest current */
+            int best = 0;
+            float most = -1.0f;
+            for (int k = 0; k < 3; k++) {
+                const float m = le_c_mag(le_c_sub(i[k], i[(k + 1) % 3]));
+                if (m > most) { most = m; best = k; }
+            }
+            type = (uint8_t)(LE_FAULT_AB + best);
+            loops = (uint8_t)(1u << (3 + best));
+            phases = (uint8_t)((1u << best) | (1u << ((best + 1) % 3)));
+        } else {
+            /* Balanced: only the loops between phases. With a current above three_phase, a fault on all three */
+            loops = 0x38u;
+            const float largest = mag[0] > mag[1] ? (mag[0] > mag[2] ? mag[0] : mag[2]) : (mag[1] > mag[2] ? mag[1] : mag[2]);
+            if (s->three_phase > 0.0f && largest >= s->three_phase) {
+                type = LE_FAULT_ABC;
+                phases = 0x07u;
+            }
+            ground = ground && type == LE_FAULT_ABC;
+        }
+    }
+    s->type = type;
+    le_pi_set_int_fast(img, out[0], type);
+    for (int k = 0; k < 3; k++) le_pi_set_bool_fast(img, out[1 + k], (phases >> k) & 1u);
+    le_pi_set_bool_fast(img, out[4], ground && type != LE_FAULT_NONE);
+    le_pi_set_bool_fast(img, out[5], type >= LE_FAULT_AG && type <= LE_FAULT_CG);
+    for (int k = 0; k < 6; k++) le_pi_set_bool_fast(img, out[6 + k], (loops >> k) & 1u);
+    return LE_OK;
+}
+
 static inline le_status_t le_eval_relay_overcurrent_51(const le_block_desc_t* desc, const uint16_t* args,
                                                       le_process_image_t* img, float scan_dt)
 {

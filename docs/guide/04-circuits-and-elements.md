@@ -34,7 +34,7 @@ Each element has a unique `name`, a `type`, and the properties of its type. The 
 | Timers and counters | `TON`, `TOF`, `TP`, `CTU` |
 | Arithmetic and comparison | `ADD`, `MUL`, `CLAMP`, `CMP_GT` |
 | Filters and control | `LPF`, `RMS`, `TOTALIZER`, `PID` |
-| Phasors and protection | `PHASOR_1P`, `OVERCURRENT_51`, `DIRECTIONAL_67`, `RECLOSE_79`, `BREAKER_FAILURE_50BF`, `DIFF_87`, `DISTANCE_21` |
+| Phasors and protection | `PHASOR_1P`, `OVERCURRENT_51`, `DIRECTIONAL_67`, `RECLOSE_79`, `BREAKER_FAILURE_50BF`, `DIFF_87`, `DISTANCE_21`, `FAULT_TYPE` |
 | Blocks of code | `HDL_BLOCK`, which has [its own chapter](05-hdl-blocks.md) |
 
 A signal is a Boolean value, a 32-bit floating-point number, a 32-bit integer, or a complex number, which carries a [phasor](12-protection.md#phasors).

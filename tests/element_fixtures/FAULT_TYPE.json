@@ -1,0 +1,12 @@
+{
+  "name": "Element_FAULT_TYPE",
+  "elements": [
+    {
+      "name": "N1",
+      "type": "FAULT_TYPE",
+      "min_current": 0.5,
+      "three_phase_current": 20.0
+    }
+  ],
+  "nets": []
+}

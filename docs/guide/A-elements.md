@@ -115,11 +115,12 @@ The output of a relay is the trip. Angles in the properties are in degrees. [Cha
 | `DIFF_87` | `input_0`, `input_1`, and so on, up to 30, and optional ones: `second`, `fourth`, `fifth`, `enable`, `block` | `input_count`, `o87p`, `slp1`, `irs1`, `slp2`, `u87p`, and [more](../ELEMENTS.md#diff--diff_87-variable-arity-block-dynamic-n-input-dual-slope) |
 | `PHASE_COMP` | `a`, `b`, `c`. The outputs have the same names. | `compensation`: 1 to 12 |
 | `DISTANCE_21` | `va`, `vb`, `vc`, `ia`, `ib`, `ic`, and optional ones: `enable`, `block`, `phase_permit`, `ground_permit` | `reach_phase`, `reach_ground`, `line_angle`, `k0`, `k0_angle`, `shape_phase`, `shape_ground`, `direction`, and [more](../ELEMENTS.md#distance_21) |
+| `FAULT_TYPE` | `ia`, `ib`, `ic`, `enable`: on if not connected | `min_current`, `a0`, `a2`, `three_phase_current` |
 | `DIST_21` | `v`, `i`, `offset_on` | `reach`, `line_angle`, `offset`, `offset_angle`, `prefault_v_threshold`, `prefault_v_duration` |
 
 `curve_type` can be `IEC_NORMAL`, `IEC_VERY`, `IEC_EXTREME`, `IEC_LONG`, `IEC_SHORT`, `US_MODERATELY`, `US_INVERSE`, `US_VERY`, `US_EXTREME`, `US_SHORT`, `IEEE_MODERATELY`, `IEEE_VERY`, `IEEE_EXTREME`, `IEEE_SHORT`, `IEEE_LONG`, or `DEFINITE_TIME`. With the last one, `time_dial` is the time in seconds.
 
-`DIRECTIONAL_67` has the outputs `forward`, which is also `out`, `reverse`, and `measured`. `RECLOSE_79` has `close`, which is also `out`, `ready`, `cycle`, `lockout`, `success`, `shot`, `state`, `reason`, and `time_left`. `BREAKER_FAILURE_50BF` has `trip`, `retrip`, `timing`, `flowing`, and `time_left`. `DISTANCE_21` has `trip`, `phase`, `ground`, one output for each loop (`ag`, `bg`, `cg`, `ab`, `bc`, `ca`), and `polarized`. `OVERCURRENT_51` has `trip` and `pickup`. `DIFF_87` has `trip`, `restrained`, `unrestrained`, `blocked`, `operate`, and `restraint`.
+`DIRECTIONAL_67` has the outputs `forward`, which is also `out`, `reverse`, and `measured`. `RECLOSE_79` has `close`, which is also `out`, `ready`, `cycle`, `lockout`, `success`, `shot`, `state`, `reason`, and `time_left`. `BREAKER_FAILURE_50BF` has `trip`, `retrip`, `timing`, `flowing`, and `time_left`. `DISTANCE_21` has `trip`, `phase`, `ground`, one output for each loop (`ag`, `bg`, `cg`, `ab`, `bc`, `ca`), and `polarized`. `FAULT_TYPE` has `type`, a number from 0 to 10, which is also `out`, the phases `a`, `b`, and `c`, `ground`, `single`, and one output for each loop that may trip. `OVERCURRENT_51` has `trip` and `pickup`. `DIFF_87` has `trip`, `restrained`, `unrestrained`, `blocked`, `operate`, and `restraint`.
 
 <a id="code"></a>
 

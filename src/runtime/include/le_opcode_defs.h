@@ -350,7 +350,10 @@ typedef enum {
 #define LE_FUNC_DISTANCE_21      0x1D   /* [va, vb, vc, ia, ib, ic, enable, block, phase_permit, ground_permit] ->
                                          * [trip, phase, ground, ag, bg, cg, ab, bc, ca, polarized]: one zone of distance (ANSI 21) */
 
-/* Reserved block func handles (0x1E - 0x7F) */
+#define LE_FUNC_FAULT_TYPE       0x1E   /* [ia, ib, ic, enable] ->
+                                         * [type, a, b, c, ground, single, ag, bg, cg, ab, bc, ca]: fault-type selection */
+
+/* Reserved block func handles (0x1F - 0x7F) */
 #define LE_FUNC_RESERVED_1D      0x1D
 #define LE_FUNC_RESERVED_1E      0x1E
 #define LE_FUNC_RESERVED_1F      0x1F

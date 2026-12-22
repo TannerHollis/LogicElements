@@ -43,6 +43,7 @@ circuit compiles into expected bytecode/state.
 | DIRECTIONAL_67 | Y | Y | Y | impedance + angle, voltage memory at 0, 50, 60, and 61.7 Hz |
 | RECLOSE_79 | Y | Y | Y | whole cycles with a breaker model, every input and setting, swap |
 | BREAKER_FAILURE_50BF | Y | Y | Y | every input and setting, clock overflow, swap |
+| FAULT_TYPE | Y | Y | Y | every type on each phase, at three places, with and without load and fault resistance, small unbalance, off |
 | DISTANCE_21 | Y | Y | Y | faults from sequence networks: each loop picks only its own, reach of both shapes, fault resistance, memory with fixed and turning phasors, reverse zones, inputs |
 | Rect/Polar conversions (6) | Y | Y | Y | |
 | PHASOR_1P | Y | Y | Y | DFT golden, harmonics 1 to 5 in one signal, swap |
