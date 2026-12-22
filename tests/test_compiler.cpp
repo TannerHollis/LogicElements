@@ -5180,6 +5180,27 @@ void test_circuit_driven_nvram_board_overflow()
 
     rc = le_compile_json_ex(circuit_json.c_str(), board(16384).c_str(), &opts, &res);
     TEST_ASSERT(rc == 0 && res.success == 1, "They fit 16 KB");
+    TEST_ASSERT(res.keeps_values == 1 && res.kept_values_bytes > 1600 && res.kept_values_bytes <= res.kept_room_bytes,
+                "The result says the board keeps them, and how much room they take");
+    TEST_ASSERT(res.kept_changes_bytes == 0 && res.kept_records_bytes == 0, "There is no list of changes and no record to keep");
+    le_compile_result_free(&res);
+
+    /* A list of changes too long for what is left: kept only in RAM, with a warning */
+    const char* listing = R"({"name":"L","elements":[
+        {"name":"A","type":"DIGITALINPUT","address":"%DIN0"},
+        {"name":"K","type":"INTREGISTER","retentive":true}],
+        "nets":[],"ser":{"capacity":2000,"channels":["A"]}})";
+    rc = le_compile_json_ex(listing, board(4096).c_str(), &opts, &res);
+    TEST_ASSERT(rc == 0 && res.success == 1, "A long list of changes compiles for a board with 4 KB");
+    TEST_ASSERT(res.keeps_values == 1 && res.keeps_changes == 0 && res.kept_changes_bytes > res.kept_room_bytes,
+                "The board keeps the retained value, and not the list");
+    TEST_ASSERT(res.warnings && std::string(res.warnings).find("list of changes needs") != std::string::npos,
+                "A warning says the list is lost in a power cycle");
+    le_compile_result_free(&res);
+
+    rc = le_compile_json_ex(listing, nullptr, &opts, &res);
+    TEST_ASSERT(rc == 0 && res.success == 1 && res.kept_room_bytes > 0 && (!res.warnings || std::string(res.warnings).find("list of changes") == std::string::npos),
+                "Without a board, the default region is reported, and nothing warns");
     le_compile_result_free(&res);
 }
 

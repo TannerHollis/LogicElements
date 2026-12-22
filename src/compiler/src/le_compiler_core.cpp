@@ -1128,6 +1128,7 @@ bool CompilerCore::validate_board_limits(
     bool uses_event_recorder,
     uint32_t record_bytes,
     uint32_t ser_bytes,
+    const le_nvram_plan_t& kept,
     std::vector<std::string>& out_errors)
 {
     bool board_valid = true;
@@ -1283,20 +1284,12 @@ bool CompilerCore::validate_board_limits(
                 " bytes) exceeds slot storage capacity (" + std::to_string(slot_size) + " bytes) of target board '" + dev_name + "'.");
         }
 
-        // The board keeps two saves of the retained values: the newest, and room for one more at
-        // a power failure. The list of changes and the records are kept only if room is left.
-        const int nv_total = limits.get("nvram_total_bytes").as_int(0);
-        const int nv_block = std::max(256, limits.get("nvram_block_size").as_int(LE_NVRAM_BLOCK_SIZE));
-        if (has_nvmd && nv_total > 0) {
-            const uint32_t sectors = static_cast<uint32_t>(nv_total / nv_block);
-            const uint32_t room = sectors > 2 ? (sectors - 2u) * static_cast<uint32_t>(nv_block - 16) : 0u;
-            const uint32_t need = 2u * le_nvram_save_cost(nvmd.payload_bytes, static_cast<uint32_t>(nv_block), 1u);
-            if (need > room) {
-                board_valid = false;
-                out_errors.push_back("Board Validation Error: The retained values need " + std::to_string(need) +
-                    " bytes of the board's storage for kept values, but target board '" + dev_name + "' has room for " +
-                    std::to_string(room) + " bytes.");
-            }
+        // The retained values must fit; the list of changes and the records are kept only if room is left
+        if (has_nvmd && limits.get("nvram_total_bytes").as_int(0) > 0 && !kept.keeps_values) {
+            board_valid = false;
+            out_errors.push_back("Board Validation Error: The retained values need " + std::to_string(kept.values_need) +
+                " bytes of the board's storage for kept values, but target board '" + dev_name + "' has room for " +
+                std::to_string(kept.room) + " bytes.");
         }
 
         if (uses_event_recorder && !features.get("event_recorder").as_bool(true)) {
@@ -4374,6 +4367,37 @@ if (type == "FREQ_EST") {
     out_result->abstract_cycles = (int)abstract_cycles;
     out_result->estimated_exec_us = 0.0;
 
+    // What the board keeps through a restart, decided as the board decides it
+    le_nvram_plan_t kept;
+    {
+        const JsonValue& nv = board_doc.get("limits");
+        const uint32_t nv_total = static_cast<uint32_t>(std::max(0, nv.get("nvram_total_bytes").as_int(LE_NVRAM_TOTAL_BYTES)));
+        const uint32_t nv_block = static_cast<uint32_t>(std::max(256, nv.get("nvram_block_size").as_int(LE_NVRAM_BLOCK_SIZE)));
+        const std::vector<uint32_t> levels = recorder.level_bytes();
+        if (!le_nvram_plan(nv_total, nv_block, 1u, has_nvmd ? nvmd.payload_bytes : 0u, recorder.ser_capacity(),
+                           levels.data(), static_cast<uint8_t>(levels.size()), &kept)) {
+            std::memset(&kept, 0, sizeof(kept));
+        }
+        out_result->kept_room_bytes = kept.room;
+        out_result->kept_values_bytes = kept.values_need;
+        out_result->kept_changes_bytes = kept.changes_need;
+        out_result->kept_records_bytes = kept.records_need;
+        out_result->keeps_values = kept.keeps_values ? 1 : 0;
+        out_result->keeps_changes = kept.keeps_changes ? 1 : 0;
+        out_result->keeps_records = kept.keeps_records ? 1 : 0;
+        if (board.has_board && nv.get("nvram_total_bytes").as_int(0) > 0) {
+            const std::string dev_name = board_doc.get("device").get("name").as_string("Target Board");
+            if (kept.changes_need && !kept.keeps_changes) {
+                warning_list.push_back("Warning: The list of changes needs " + std::to_string(kept.changes_need) +
+                    " bytes of the storage for kept values, and board '" + dev_name + "' has no room left for it. It is lost in a power cycle.");
+            }
+            if (kept.records_need && !kept.keeps_records) {
+                warning_list.push_back("Warning: The records need " + std::to_string(kept.records_need) +
+                    " bytes of the storage for kept values, and board '" + dev_name + "' has no room left for them. They are lost in a power cycle.");
+            }
+        }
+    }
+
     // Step 6: Validate against Board Profile Limits & Version Constraints
     std::vector<std::string> validation_errors;
     bool board_valid = validate_board_limits(
@@ -4386,7 +4410,7 @@ if (type == "FREQ_EST") {
         total_bool_regs, total_float_regs, total_int_regs, total_complex_regs,
         state_descs, uses_protection, uses_serial_bus, uses_dsp,
         total_bin_size, recorder.active() || recorder.ser_active(),
-        recorder.sample_bytes(), recorder.ser_bytes(), validation_errors);
+        recorder.sample_bytes(), recorder.ser_bytes(), kept, validation_errors);
     if (!too_many.empty()) {
         board_valid = false;
         validation_errors.push_back(too_many);

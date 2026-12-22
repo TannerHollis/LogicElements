@@ -68,7 +68,7 @@ The following headers are in `src/runtime/include`.
 | `le_hal.h` | 119 | The table of functions that a port fills in |
 | `le_loader.h` | 260 | Interface of the loader |
 | `le_math.h` | 277 | Fast sine and other mathematical helpers |
-| `le_nvram.h` | 176 | Interface for kept values: retained registers, the list of changes, records |
+| `le_nvram.h` | 208 | Interface for kept values: retained registers, the list of changes, records |
 | `le_opcode_defs.h` | 459 | Numbers of instructions and block functions |
 | `le_opcodes.h` | 65 | Interface of the instructions |
 | `le_process_image.h` | 671 | Access to signals |
@@ -92,7 +92,7 @@ The following files are in `src/runtime/src`.
 | `le_eval_relay.h` | 1,159 | Runs phasors, relays, and bus transfers |
 | `le_event_rec.c` | 393 | Records signals around a trigger |
 | `le_loader.c` | 1,329 | Checks a program, and loads it |
-| `le_nvram.c` | 1,126 | Kept values, in one log for RAM, FRAM and flash |
+| `le_nvram.c` | 1,155 | Kept values, in one log for RAM, FRAM and flash |
 | `le_opcodes.c` | 1,399 | Runs the instructions of one scan |
 | `le_process_image.c` | 648 | Cuts the workspace into regions |
 | `le_ringbuf.c` | 157 | The ring buffer |
@@ -109,21 +109,21 @@ The following files are in `src/compiler/src`.
 
 | File | Lines | What it holds |
 | --- | ---: | --- |
-| `le_cb_ast.h` | 251 | The syntax tree of an HDL block |
-| `le_cb_lexer.h` | 283 | Splits the code of an HDL block into words |
-| `le_cb_parser.h` | 613 | Reads the code of an HDL block |
+| `le_cb_ast.h` | 253 | The syntax tree of an HDL block |
+| `le_cb_lexer.h` | 284 | Splits the code of an HDL block into words |
+| `le_cb_parser.h` | 625 | Reads the code of an HDL block |
 | `le_circuit_check.cpp` | 717 | Looks up all names in a circuit, and reports the ones that don't exist |
-| `le_code_block.cpp` | 1,713 | Turns an HDL block into elements |
+| `le_code_block.cpp` | 1,716 | Turns an HDL block into elements |
 | `le_code_block.h` | 121 | Interface of the HDL compiler |
 | `le_compiler_c_api.cpp` | 228 | The C interface |
-| `le_compiler_core.cpp` | 4,518 | Most steps: variables, order, places, instructions, states, checks, and chunks |
-| `le_compiler_core.h` | 356 | Interface of the compiler core |
+| `le_compiler_core.cpp` | 4,542 | Most steps: variables, order, places, instructions, states, checks, and chunks |
+| `le_compiler_core.h` | 358 | Interface of the compiler core |
 | `le_disasm_core.cpp` | 941 | Makes the listing |
 | `le_disasm_core.h` | 89 | Interface of the disassembler |
 | `le_element_registry.cpp` | 262 | The table of all element types |
 | `le_element_registry.h` | 140 | What the table says about each type |
-| `le_event_recorder.cpp` | 515 | Finds the signals to record, and writes the settings into the program |
-| `le_event_recorder.h` | 115 | Interface of it |
+| `le_event_recorder.cpp` | 526 | Finds the signals to record, and writes the settings into the program |
+| `le_event_recorder.h` | 121 | Interface of it |
 | `le_formula.cpp` | 183 | Works out formulas |
 | `le_formula.h` | 33 | Interface of the formulas |
 | `le_json.h` | 656 | Reads and writes JSON |
@@ -136,7 +136,7 @@ The following files are in `src/compiler/include`. The folder `src/compiler/tool
 | File | Lines | What it holds |
 | --- | ---: | --- |
 | `le_compile_driver.h` | 317 | Options of `le compile` |
-| `le_compiler.h` | 270 | The C interface of the compiler |
+| `le_compiler.h` | 280 | The C interface of the compiler |
 | `le_compiler_options.h` | 121 | Options for optimization and format |
 | `le_compiler_types.h` | 120 | Results of a compilation |
 

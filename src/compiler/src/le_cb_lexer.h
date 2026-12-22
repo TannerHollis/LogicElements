@@ -66,6 +66,7 @@ public:
             else if (word == "for") tt = TokenType::KwFor;
             else if (word == "return") tt = TokenType::KwReturn;
             else if (word == "reg") tt = TokenType::KwReg;
+            else if (word == "retain") tt = TokenType::KwRetain;
             else if (word == "wire") tt = TokenType::KwWire;
             else if (word == "true") tt = TokenType::KwTrue;
             else if (word == "false") tt = TokenType::KwFalse;

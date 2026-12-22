@@ -32,6 +32,7 @@ enum class TokenType {
     KwFor,
     KwReturn,
     KwReg,
+    KwRetain,
     KwWire,
     KwTrue,
     KwFalse,
@@ -188,6 +189,7 @@ struct VarDeclStmt : public Stmt {
     VarType type;
     std::string name;
     bool is_reg{false};
+    bool is_retain{false}; /**< `retain reg`: the board keeps it through a restart */
     bool is_wire{false};
     std::shared_ptr<Expr> init_expr;
 };
