@@ -4,7 +4,8 @@
  *
  * The flash here behaves like a real one: a write can only turn bits from 1 to 0, writes must be
  * aligned to the write size, and an erase sets a whole sector to 0xFF. The power can fail at any
- * write or erase, which leaves it half done.
+ * write or erase, which leaves it half done. It can also erase in the background, as a QSPI flash
+ * does: an erase then takes 250 ms, and the chip refuses reads and writes until it is done.
  */
 
 #include "le_compiler.h"
@@ -40,6 +41,10 @@ struct Device {
     int violations = 0;    /* writes that a real flash would refuse */
     long ops = 0;
     std::vector<uint32_t> erases;
+    bool bg = false;           /* erases in the background */
+    int erasing = -1;          /* sector being erased */
+    uint32_t now = 0, erase_until = 0;
+    int erase_starts = 0;
 };
 
 static Device D;
@@ -53,8 +58,16 @@ static bool power_goes(void)
     return false;
 }
 
+/** A chip that is erasing refuses reads and writes. */
+static bool chip_busy(void)
+{
+    if (D.erasing >= 0 && D.now < D.erase_until) { D.violations++; return true; }
+    return false;
+}
+
 static bool dev_read(uint32_t off, void* buf, size_t len)
 {
+    if (chip_busy()) return false;
     if (off + len > D.mem.size()) return false;
     std::memcpy(buf, &D.mem[off], len);
     return true;
@@ -62,6 +75,7 @@ static bool dev_read(uint32_t off, void* buf, size_t len)
 
 static bool dev_write(uint32_t off, const void* buf, size_t len)
 {
+    if (chip_busy()) return false;
     if (off + len > D.mem.size()) { D.violations++; return false; }
     if (D.flash && (off % D.write != 0 || len % D.write != 0)) D.violations++;
     const uint8_t* b = (const uint8_t*)buf;
@@ -91,6 +105,42 @@ static bool dev_erase(uint32_t off)
     return true;
 }
 
+static bool dev_erase_start(uint32_t off)
+{
+    if (chip_busy()) return false;
+    if (off % D.sector != 0 || off + D.sector > D.mem.size()) { D.violations++; return false; }
+    if (power_goes()) {
+        std::memset(&D.mem[off], 0xFF, D.sector / 2);
+        return false;
+    }
+    D.erasing = (int)(off / D.sector);
+    D.erase_until = D.now + 250;
+    D.erase_starts++;
+    return true;
+}
+
+/** Each poll takes a millisecond, as waiting for the chip does. */
+static bool dev_erase_busy(void)
+{
+    if (D.erasing < 0) return false;
+    if (D.now >= D.erase_until) {
+        std::memset(&D.mem[(size_t)D.erasing * D.sector], 0xFF, D.sector);
+        D.erases[(size_t)D.erasing]++;
+        D.erasing = -1;
+        return false;
+    }
+    D.now++;
+    return true;
+}
+
+/** The power fails while the chip erases in the background: half the sector is erased. */
+static void cut_during_erase(void)
+{
+    if (D.erasing >= 0) std::memset(&D.mem[(size_t)D.erasing * D.sector], 0xFF, D.sector / 2);
+    D.erasing = -1;
+    D.dead = true;
+}
+
 static void make_device(bool flash, uint32_t size, uint32_t sector, uint32_t write)
 {
     D = Device();
@@ -112,6 +162,10 @@ static le_nvram_device_t device(void)
     d.read = dev_read;
     d.write = dev_write;
     d.erase = D.flash ? dev_erase : nullptr;
+    if (D.flash && D.bg) {
+        d.erase_start = dev_erase_start;
+        d.erase_busy = dev_erase_busy;
+    }
     return d;
 }
 
@@ -188,6 +242,7 @@ static void scan(int n, bool trip = false, bool rst = false)
         le_process_image_set_bool(&s_vm.image, LE_ADDR_MAKE_DIN(1), rst);
         s_now_us += 1000;
         s_now_ms += 1;
+        D.now += 1;
         le_vm_step_us(&s_vm, s_now_us);
         le_nvram_service(s_now_ms);
     }
@@ -503,6 +558,91 @@ static void test_power_fail(const std::vector<uint8_t>& a)
     CHECK(s_vm.ser.last_id >= n, "And its numbers go on from where they were");
 }
 
+/** A flash that erases in the background: the scan never waits for an erase. */
+static void test_background_erase(const std::vector<uint8_t>& a, const std::vector<uint8_t>& big)
+{
+    std::printf("Erases in the background\n");
+    make_device(true, 8 * 1024, 1024, 8);
+    D.bg = true;
+    CHECK(boot(FLASH, a), "Starts on a flash that erases in the background");
+    le_nvram_policy_t fast = { 1, 1 };
+    le_nvram_set_policy(&fast);
+    scan(5);
+    scan(2, true);
+    scan(40);
+    for (int32_t i = 1; i <= 3000; i++) {
+        set_all(i);
+        scan(1);
+    }
+    le_nvram_stats_t st;
+    le_nvram_get_stats(&st);
+    CHECK(D.erase_starts > 10, "Sectors were erased in the background");
+    CHECK(st.erase_waits == 0, "The scan never waited for an erase");
+    CHECK(D.violations == 0, "Nothing touched the flash while it erased");
+    CHECK(st.failed_saves == 0, "No save failed");
+    CHECK(st.saves > 20, "Saves went on between the erases");
+    uint32_t lo = 0xFFFFFFFFu, hi = 0;
+    for (uint32_t e : D.erases) { if (e < lo) lo = e; if (e > hi) hi = e; }
+    CHECK(hi - lo <= 2, "The wear is still spread over every sector");
+
+    /* The power fails, perhaps in the middle of an erase: the save waits for it, and then saves everything */
+    while (!(le_nvram_get_stats(&st), st.erasing)) { set_all(s_now_ms % 1000 + 5000); scan(1); }
+    const int32_t last = setpt();
+    le_nvram_power_fail();
+    le_nvram_service(s_now_ms);
+    le_nvram_get_stats(&st);
+    CHECK(st.erase_waits == 1 && !st.erasing, "A power failure during an erase waits for it");
+    D.budget = 0;
+    power_on();
+    CHECK(boot(FLASH, a), "The power comes back");
+    scan(1);
+    CHECK(setpt() == last && consistent() && locked(), "The values from just before the power failed are back");
+    CHECK(D.violations == 0, "Still nothing touched the flash while it erased");
+
+    /* The power is cut in the middle of an erase, without a warning */
+    int good = 0, tries = 0;
+    for (int k = 0; k < 12; k++) {
+        int32_t before = setpt();
+        int guard = 0;
+        while (!(le_nvram_get_stats(&st), st.erasing) && guard++ < 5000) { set_all(before + 1 + guard); scan(1); }
+        scan(k * 20);
+        cut_during_erase();
+        power_on();
+        tries++;
+        if (boot(FLASH, a)) {
+            scan(1);
+            if (consistent() && locked() && setpt() > before) good++;
+        }
+        le_nvram_set_policy(&fast);
+    }
+    CHECK(good == tries, "After a cut in the middle of an erase, the values are whole, and from after the erase began");
+    CHECK(D.violations == 0, "And recovering touched nothing out of turn");
+
+    /* A record larger than the free room: the save waits for erases in the background */
+    make_device(true, 128 * 1024, 4096, 8);
+    D.bg = true;
+    CHECK(boot(FLASH, big), "Starts with a long record");
+    le_nvram_set_policy(&fast);
+    scan(20);
+    for (int32_t i = 1; i <= 2500; i++) { set_all(i); scan(1); } /* the region fills with old saves */
+    scan(3, true);
+    le_event_rec_level_t* lvl = &s_vm.event_rec.levels[0];
+    int guard = 0;
+    while (!lvl->state.completed && guard++ < 20000) scan(1, true);
+    CHECK(lvl->state.completed, "A record was taken");
+    std::vector<uint8_t> samples(lvl->sample_buffer, lvl->sample_buffer + lvl->buffer_bytes);
+    le_nvram_stats_t before;
+    le_nvram_get_stats(&before);
+    scan(6000); /* enough for the erases that make its room */
+    le_nvram_get_stats(&st);
+    CHECK(st.failed_saves == 0 && st.erase_waits == 0, "It was saved, once the room was erased, and the scan never waited");
+    CHECK(st.erases > before.erases, "It needed erases first");
+    CHECK(boot(FLASH, big), "The power cycles");
+    lvl = &s_vm.event_rec.levels[0];
+    CHECK(lvl->state.completed && std::memcmp(samples.data(), lvl->sample_buffer, samples.size()) == 0, "The whole record is back");
+    CHECK(D.violations == 0, "Nothing touched the flash while it erased");
+}
+
 /** Event records: a finished record survives a power cycle, and re-arming clears it there too. */
 static void test_records(const std::vector<uint8_t>& prog, uint32_t region, uint32_t sector, const char* what)
 {
@@ -711,6 +851,7 @@ int main()
     test_flash_power_cuts(a);
     test_large_values(many);
     test_power_fail(a);
+    test_background_erase(a, big);
     test_records(a, 16 * 1024, 1024, "one sector each");
     test_records(big, 128 * 1024, 4096, "40 KB, over many sectors");
     test_small_region(big);

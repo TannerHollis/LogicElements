@@ -502,7 +502,7 @@ The port gives the runtime one region, of one of three kinds, before the program
 | `le_nvram_init_bytes(&dev)` | FRAM, MRAM, EEPROM, RAM with a battery | A power cycle |
 | `le_nvram_init_flash(&dev)` | 3 to 64 sectors of flash | A power cycle |
 
-`le_nvram_device_t` holds the size, the sector size and the smallest write (flash), and three functions: `read`, `write`, and for flash `erase`. Offsets count from the start of the region. The runtime lays the region out, decides what fits (retained values first, then the list of changes, then records), and spreads the wear over all sectors.
+`le_nvram_device_t` holds the size, the sector size and the smallest write (flash), and three functions: `read`, `write`, and for flash `erase`. A flash that can erase in the background adds `erase_start` and `erase_busy`, and then the runtime never waits for an erase between scans. Offsets count from the start of the region. The runtime lays the region out, decides what fits (retained values first, then the list of changes, then records), and spreads the wear over all sectors.
 
 In the main loop, between scans:
 
@@ -510,7 +510,7 @@ In the main loop, between scans:
 le_nvram_service(now_ms);
 ```
 
-It saves what changed: on flash, retained values at most once a second and new changes within 10 seconds; on bytes and RAM, at once; finished records at once everywhere. `le_nvram_set_policy` changes the times. A call can take one sector erase plus a save.
+It saves what changed: on flash, retained values at most once a second and new changes within 10 seconds; on bytes and RAM, at once; finished records at once everywhere. `le_nvram_set_policy` changes the times. A call can take one sector erase plus a save, or only a save with `erase_start` and `erase_busy`.
 
 With a power-fail comparator, call `le_nvram_power_fail()` from its interrupt. The next `le_nvram_service` saves everything at once, into room that is kept erased for it.
 

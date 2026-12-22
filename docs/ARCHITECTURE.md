@@ -298,7 +298,7 @@ allowing several independent programs to be stored and switched live.
 2. **The list of changes (SER)** and its numbers.
 3. **Finished event records**, until they are armed again.
 
-All three are records in one log: each save goes behind the last one with checksums, and counts only when its last byte is written, so a power cut leaves the save before it. When room runs out, the oldest sector is cleared: what is still current in it is copied ahead, then it is erased, so the wear is spread over all sectors. `le_nvram_service`, called from the main loop, saves what changed and erases at most one sector per call; `le_nvram_power_fail` makes the next call save everything into room kept erased for it.
+All three are records in one log: each save goes behind the last one with checksums, and counts only when its last byte is written, so a power cut leaves the save before it. When room runs out, the oldest sector is cleared: what is still current in it is copied ahead, then it is erased, so the wear is spread over all sectors. `le_nvram_service`, called from the main loop, saves what changed and erases at most one sector per call. A flash that can erase in the background (`erase_start` and `erase_busy`) costs the call no erase time: it starts the erase and returns, and saves wait for a later call; `le_nvram_power_fail` makes the next call save everything into room kept erased for it.
 
 ---
 

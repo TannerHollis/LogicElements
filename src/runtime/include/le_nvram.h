@@ -22,6 +22,9 @@
  *  2. `le_nvram_service(now_ms)` from its main loop, between scans. It saves what changed, as
  *     often as `le_nvram_policy_t` allows, and makes room in the region. A call can take as long
  *     as one erase of a sector and one save, so it must not run where the scan waits for it.
+ *     A flash that can erase in the background (`erase_start` and `erase_busy`) takes no
+ *     erase time out of a call: the call starts the erase and returns, and later calls leave
+ *     the flash alone until it is done.
  *  3. `le_nvram_power_fail()` when the supply is going down, for example from the interrupt of a
  *     power-fail comparator. The next `le_nvram_service` then saves everything at once, without
  *     erasing, into room that was kept free for this.
@@ -73,6 +76,15 @@ typedef struct {
     bool (*read)(uint32_t offset, void* buf, size_t len);
     bool (*write)(uint32_t offset, const void* buf, size_t len);
     bool (*erase)(uint32_t offset);  /**< Flash only: erase the sector that starts at offset */
+    /**
+     * Flash, optional: start the erase of the sector at offset, and return at once. With this
+     * and erase_busy, le_nvram_service no longer waits for erases, so the scan goes on while
+     * the flash erases. The library doesn't touch the region until erase_busy says false; a
+     * save that must happen at once (le_nvram_power_fail, le_nvram_save_now) waits for it.
+     * A port whose program or code is read from the same chip must not use this.
+     */
+    bool (*erase_start)(uint32_t offset);
+    bool (*erase_busy)(void);        /**< With erase_start: true while the erase runs */
 } le_nvram_device_t;
 
 /**
@@ -105,6 +117,8 @@ typedef struct {
     uint32_t max_erase_count;   /**< Most erase cycles of a sector */
     uint32_t rated_erases;
     float    wear_pct;          /**< max_erase_count / rated_erases, in percent */
+    bool     erasing;           /**< An erase runs in the background */
+    uint32_t erase_waits;       /**< Times a save had to wait for an erase in the background */
 } le_nvram_stats_t;
 
 /* ========================================================================== */
