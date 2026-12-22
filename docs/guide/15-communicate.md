@@ -59,7 +59,7 @@ The following table lists the commands. The board answers with data, with `ACK` 
 | `0x02` | `GET_CAPS` | | `0x82`, limits and name of the board |
 | `0x03` | `GET_CUSTOM_NODES` | | `0x83`, JSON |
 | `0x10` | `PROG_BEGIN` | Size (4 bytes), slot (1) | `ACK` |
-| `0x11` | `PROG_CHUNK` | Offset (2), data | `ACK` |
+| `0x11` | `PROG_CHUNK` | Offset (4), data | `ACK` |
 | `0x12` | `PROG_END` | | `ACK` with the slot |
 | `0x15` | `SELECT_SLOT` | Slot (1) | `ACK` with the slot |
 | `0x20` | `GET_IMAGE` | | `0xA0`, the process image |

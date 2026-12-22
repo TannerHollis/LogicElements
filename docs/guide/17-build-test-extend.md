@@ -56,7 +56,8 @@ The suites cover the following:
 | `SafeOutputsTests` | 82 | The safe values of outputs, after a stop, a failed scan, a load, and a swap |
 | `ElementAssemblyTests` | 85 | One circuit for each element, and the instruction that it has to give |
 | `SimulatorCompile`, `Simulator_le`, `Simulator_le_sim` | One program | Both simulators run a program that needs more than 2 KB of memory, at its own scan rate |
-| `StorageCommit_SINGLE_CACHE`, `StorageCommit_ZERO_RAM` | 15 each | Broken uploads on boards that keep their slots in flash only: the slot keeps its program |
+| `StorageCommit_SINGLE_CACHE`, `StorageCommit_ZERO_RAM`, `StorageCommit_RAM_UPLOAD` | 15 each | Broken uploads on boards that keep their slots in flash only: the slot keeps its program |
+| `BigProgram` | 17 | A program of more than 64 KB, uploaded over the packet protocol to a board with one slot of 128 KB, the upload in RAM, and the slot run from flash. A restart, and a broken upload that the running program survives. |
 | `PortStorage` | One upload to each slot | The storage of `ports/template`. Not with the Microsoft compiler, where a port can't replace the tables of the runtime. |
 | `PicoPort` | 1054 power failures | Uploads, swaps, and restarts with `ports/rp2040`, and a power failure at each write to the flash. The flash and the USB port are simulated. Not with the Microsoft compiler either. |
 

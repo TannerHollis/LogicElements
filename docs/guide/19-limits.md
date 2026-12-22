@@ -54,8 +54,9 @@ The following limits belong to the concept, and the defaults can be changed in `
 | What | Limit |
 | --- | --- |
 | Memory for signals and states | 2048 bytes |
-| Size of a program | 2048 bytes per slot, 3 slots |
+| Size of a program | 2048 bytes per slot, 3 slots. A board can have one slot of 128 KB or more: see [Slots](14-storage-and-swaps.md) |
 | Pins | 64 digital inputs, 64 digital outputs, 16 analog each. The simulators take 32 analog inputs. |
+| Elements of one kind that keep a state, such as timers or latches | 255 |
 | Aliases | 32, with up to 7 characters |
 | Window of `RMS` and `MOVING_AVG` | 32 values |
 | Points of `LUT_1D` | 16 |

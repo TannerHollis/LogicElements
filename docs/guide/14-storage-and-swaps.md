@@ -18,6 +18,10 @@ An upload first goes to a hidden slot. When it's complete, the board checks it l
 
 Boards with a single buffer in memory, or none, keep the hidden copy in flash. They check it there, a few bytes at a time, before they erase the slot.
 
+A board with RAM to spare can keep the hidden copy in RAM instead, and run its slots straight from flash: set `LE_STORAGE_PARTITION_MODE` to `LE_STORAGE_PARTITION_RAM_UPLOAD`. This takes one slot of RAM and no flash for the hidden copy, and the port needs `storage_get_xip_ptr`. With such a board, one large slot is a good choice, for example 128 KB.
+
+With only one slot, an upload replaces the program that runs. The board checks the whole upload first, and refuses a broken one while the old program keeps running. Only a valid upload stops the old program, and the new one starts as soon as it's in flash.
+
 > **Caution:** If the power goes off while the board writes the program to the slot, the slot is left empty or damaged. The board then refuses to start it, and a restart [picks another program](#start-slot). Upload again to repair the slot.
 
 <a id="start-slot"></a>

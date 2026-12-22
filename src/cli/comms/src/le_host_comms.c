@@ -620,11 +620,10 @@ int le_host_upload_program(
         size_t current_chunk = lebin_size - offset;
         if (current_chunk > chunk_size) current_chunk = chunk_size;
 
-        chunk_buf[0] = (uint8_t)(offset & 0xFF);
-        chunk_buf[1] = (uint8_t)((offset >> 8) & 0xFF);
-        memcpy(&chunk_buf[2], &lebin_data[offset], current_chunk);
+        for (size_t b = 0; b < 4; b++) chunk_buf[b] = (uint8_t)((offset >> (8u * b)) & 0xFF);
+        memcpy(&chunk_buf[4], &lebin_data[offset], current_chunk);
 
-        uint16_t chunk_pkt_len = (uint16_t)(2 + current_chunk);
+        uint16_t chunk_pkt_len = (uint16_t)(4 + current_chunk);
         if (le_host_send_packet(client, LE_CMD_PROG_CHUNK, chunk_buf, chunk_pkt_len) != 0) {
             if (error_buf) snprintf(error_buf, error_buf_size, "Failed sending chunk at offset %zu.", offset);
             return -4;

@@ -38,7 +38,7 @@ extern "C" {
 #define LE_CMD_CUSTOM_NODES_DATA 0x83
 /** @brief Program transfer initiation command. */
 #define LE_CMD_PROG_BEGIN       0x10
-/** @brief Program payload chunk command. */
+/** @brief Program payload chunk command: [offset: uint32_t] [data...]. */
 #define LE_CMD_PROG_CHUNK       0x11
 /** @brief Program transfer completion and validation command. */
 #define LE_CMD_PROG_END         0x12
@@ -135,7 +135,7 @@ extern "C" {
  * compilers and IDEs can validate logic programs against target capabilities.
  */
 typedef struct {
-    uint8_t  protocol_version;       /**< Comms protocol version (currently 3). */
+    uint8_t  protocol_version;       /**< Comms protocol version (currently 4). */
     uint8_t  firmware_major;         /**< Major firmware version. */
     uint8_t  firmware_minor;         /**< Minor firmware version. */
     char     platform_name[32];      /**< Null-terminated platform or board identifier string. */

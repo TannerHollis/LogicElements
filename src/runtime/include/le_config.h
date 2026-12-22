@@ -125,10 +125,14 @@ extern "C" {
  *                                           caching or staging uploads.
  *   LE_STORAGE_PARTITION_FULL_RAM     (2) : All slots + phantom scratch buffer in RAM.
  *                                           ((LE_MAX_CONFIG_SLOTS + 1) * LE_SLOT_SIZE_BYTES).
+ *   LE_STORAGE_PARTITION_RAM_UPLOAD   (3) : The slots are in flash and run from there (storage_get_xip_ptr),
+ *                                           and the phantom slot that receives uploads is in RAM.
+ *                                           One slot buffer of RAM, and no flash for the phantom.
  */
 #define LE_STORAGE_PARTITION_ZERO_RAM     0
 #define LE_STORAGE_PARTITION_SINGLE_CACHE 1
 #define LE_STORAGE_PARTITION_FULL_RAM     2
+#define LE_STORAGE_PARTITION_RAM_UPLOAD   3
 
 #ifndef LE_STORAGE_PARTITION_MODE
 #define LE_STORAGE_PARTITION_MODE       LE_STORAGE_PARTITION_FULL_RAM
@@ -140,12 +144,16 @@ extern "C" {
 #ifndef LE_PHYSICAL_SLOT_COUNT
 #if (LE_STORAGE_PARTITION_MODE == LE_STORAGE_PARTITION_ZERO_RAM)
 #define LE_PHYSICAL_SLOT_COUNT          0
-#elif (LE_STORAGE_PARTITION_MODE == LE_STORAGE_PARTITION_SINGLE_CACHE)
+#elif (LE_STORAGE_PARTITION_MODE == LE_STORAGE_PARTITION_SINGLE_CACHE) || \
+      (LE_STORAGE_PARTITION_MODE == LE_STORAGE_PARTITION_RAM_UPLOAD)
 #define LE_PHYSICAL_SLOT_COUNT          1
 #else
 #define LE_PHYSICAL_SLOT_COUNT          (LE_MAX_CONFIG_SLOTS + 1)
 #endif
 #endif
+
+/** @brief 1 when uploads go to RAM and the slots run from flash (LE_STORAGE_PARTITION_RAM_UPLOAD). */
+#define LE_STORAGE_UPLOAD_IN_RAM (LE_STORAGE_PARTITION_MODE == LE_STORAGE_PARTITION_RAM_UPLOAD)
 
 /**
  * @brief Program Storage Hardware Backend:
