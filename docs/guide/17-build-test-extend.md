@@ -48,8 +48,8 @@ The suites cover the following:
 
 | Suite | Checks | What it covers |
 | --- | ---: | --- |
-| `CRuntimeTests` | 1254 | Every instruction, loading, storage, packets, and the virtual machine |
-| `CompilerTests` | 136 | Compiling circuits, the optimizer, HDL blocks, and error messages |
+| `CRuntimeTests` | 1103 | Every instruction, loading, storage, packets, and the virtual machine |
+| `CompilerTests` | 143 | Compiling circuits, the optimizer, HDL blocks, and error messages |
 | `HostCommsTests` | 5 | Packets on the side of the computer |
 | `EventRecorderTests` | 2424 | Recording signals, from the circuit to the rows that the computer reads |
 | `SequenceOfEventsTests` | 383 | Listing changes, from the circuit to the entries that the computer reads, also while scans run on another thread |
@@ -58,6 +58,7 @@ The suites cover the following:
 | `SimulatorCompile`, `Simulator_le`, `Simulator_le_sim` | One program | Both simulators run a program that needs more than 2 KB of memory, at its own scan rate |
 | `StorageCommit_SINGLE_CACHE`, `StorageCommit_ZERO_RAM`, `StorageCommit_RAM_UPLOAD` | 15 each | Broken uploads on boards that keep their slots in flash only: the slot keeps its program |
 | `BigProgram` | 17 | A program of more than 64 KB, uploaded over the packet protocol to a board with one slot of 128 KB, the upload in RAM, and the slot run from flash. A restart, and a broken upload that the running program survives. |
+| `KeptValues` | 97 | Retained values, the list of changes, and records through a restart, in RAM, FRAM, and flash. The power fails at each write and each erase, and the values come back old or new, never mixed. 3000 saves spread the wear over all sectors of flash. |
 | `PortStorage` | One upload to each slot | The storage of `ports/template`. Not with the Microsoft compiler, where a port can't replace the tables of the runtime. |
 | `PicoPort` | 1054 power failures | Uploads, swaps, and restarts with `ports/rp2040`, and a power failure at each write to the flash. The flash and the USB port are simulated. Not with the Microsoft compiler either. |
 

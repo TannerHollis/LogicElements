@@ -144,7 +144,8 @@ le_status_t le_loader_convert_to_chunked_ex(const uint8_t* flat_bin, size_t flat
  * @param flat_bin Pointer to validated flat .lebin payload.
  * @param flat_size Size of flat_bin in bytes.
  * @param rate Optional pointer to multi-rate descriptor chunk (or NULL).
- * @param nvmd Optional pointer to non-volatile RAM requirements descriptor chunk (or NULL).
+ * @param nvmd Optional NVMD chunk: le_nvram_desc_t and its ranges (or NULL).
+ * @param nvmd_size Bytes of the NVMD chunk.
  * @param out_buf Output buffer to receive the chunked container.
  * @param max_out_size Maximum capacity of out_buf.
  * @param out_size Pointer receiving the total written bytes of the container.
@@ -152,7 +153,7 @@ le_status_t le_loader_convert_to_chunked_ex(const uint8_t* flat_bin, size_t flat
  */
 le_status_t le_loader_convert_to_chunked_nv(const uint8_t* flat_bin, size_t flat_size,
                                             const le_rate_desc_t* rate,
-                                            const le_nvram_desc_t* nvmd,
+                                            const uint8_t* nvmd, size_t nvmd_size,
                                             uint8_t* out_buf, size_t max_out_size, size_t* out_size);
 
 /**
@@ -161,7 +162,8 @@ le_status_t le_loader_convert_to_chunked_nv(const uint8_t* flat_bin, size_t flat
  * @param flat_bin Pointer to validated flat .lebin payload.
  * @param flat_size Size of flat_bin in bytes.
  * @param rate Optional pointer to multi-rate descriptor chunk (or NULL).
- * @param nvmd Optional pointer to non-volatile RAM requirements descriptor chunk (or NULL).
+ * @param nvmd Optional NVMD chunk: le_nvram_desc_t and its ranges (or NULL).
+ * @param nvmd_size Bytes of the NVMD chunk.
  * @param rimg Optional pointer to initial register image bytes (or NULL).
  * @param rimg_size Size of initial register image in bytes (0 if none).
  * @param bprp Optional pointer to board properties payload chunk (or NULL).
@@ -173,7 +175,7 @@ le_status_t le_loader_convert_to_chunked_nv(const uint8_t* flat_bin, size_t flat
  */
 le_status_t le_loader_convert_to_chunked_all(const uint8_t* flat_bin, size_t flat_size,
                                              const le_rate_desc_t* rate,
-                                             const le_nvram_desc_t* nvmd,
+                                             const uint8_t* nvmd, size_t nvmd_size,
                                              const uint8_t* rimg, size_t rimg_size,
                                              const uint8_t* bprp, size_t bprp_size,
                                              uint8_t* out_buf, size_t max_out_size, size_t* out_size);

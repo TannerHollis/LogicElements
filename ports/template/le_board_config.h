@@ -98,32 +98,16 @@ extern "C" {
 /* ========================================================================== */
 
 /**
- * NVRAM Hardware Backend:
- *   LE_NVRAM_BACKEND_FLASH (0) : Flash memory using runtime log-structured wear-leveling.
- *   LE_NVRAM_BACKEND_FRAM  (1) : Direct byte-addressable external NVRAM (SPI FRAM, MRAM).
- *   LE_NVRAM_BACKEND_RAM   (2) : RAM mirror (simulation / rapid bring-up).
+ * The region for values kept through a restart. le_port.c chooses its kind with LE_PORT_KEEP,
+ * and gives it to the library. These numbers go into the board profile too, so that the
+ * compiler checks that a program's retained values fit.
  */
-#ifndef LE_NVRAM_BACKEND
-#define LE_NVRAM_BACKEND                LE_NVRAM_BACKEND_RAM
-#endif
 
-/** Total logical NVRAM capacity in bytes. */
+/** Bytes of the region. */
 #define LE_NVRAM_TOTAL_BYTES            16384UL
 
-/** Physical sector erase block size in bytes (e.g. 4096 on NOR flash). */
+/** Erase sector of the region, for flash (e.g. 4096 on NOR flash). */
 #define LE_NVRAM_BLOCK_SIZE             4096UL
-
-/** Write page size in bytes (e.g. 256 for NOR flash/SPI FRAM). */
-#define LE_NVRAM_PAGE_SIZE              256UL
-
-/**
- * Note: Retentive registers, SER transition log, and Event Recorder waveform
- * partitions are dynamically allocated per active circuit (circuit-driven NVRAM).
- * No static partition boundaries are imposed by the board.
- */
-
-/** Working image cache for active retentive registers and manifest. */
-#define LE_NVRAM_CACHE_SIZE             12288UL
 
 /* ========================================================================== */
 /* 5. Physical Hardware I/O Capacity                                          */

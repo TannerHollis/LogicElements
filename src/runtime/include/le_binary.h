@@ -148,31 +148,28 @@ typedef struct {
 
 #define LE_RATE_DESC_BYTES sizeof(le_rate_desc_t)
 
-#define LE_NVRAM_MAX_RANGES 8
-
 /**
- * @brief Address range for retentive registers.
+ * @brief Address range of retained registers.
  */
+#pragma pack(push, 1)
 typedef struct {
-    uint16_t start_addr;        /**< Virtual address (e.g. LE_ADDR_MAKE_BOOL_REG(0)) */
-    uint16_t count;             /**< Number of registers in range */
+    uint16_t start_addr;        /**< Virtual address of the first one */
+    uint16_t count;             /**< Registers in the range */
 } le_nvram_range_t;
 
 /**
- * @brief Circuit-declared non-volatile RAM requirements descriptor chunk (NVMD).
+ * @brief Values that the program keeps through a restart: the NVMD chunk.
+ *
+ * `range_count` ranges of `le_nvram_range_t` follow it. The values of all ranges, packed in their
+ * order, take `payload_bytes`: 1 byte for a bool, 4 for an int or a float, 8 for a complex.
  */
 typedef struct {
-    uint32_t retentive_bytes;       /**< Total bytes required for retentive registers payload + header */
-    uint32_t ser_records;           /**< Maximum SER transition event records to retain (0 = none) */
-    uint32_t ser_bytes;             /**< Exact bytes for SER NVRAM log */
-    uint32_t event_records;         /**< Maximum Event Recorder sample records to retain (0 = none) */
-    uint32_t event_bytes;           /**< Exact bytes for Event Recorder NVRAM buffer */
-    uint16_t retentive_range_count; /**< Number of retentive address ranges */
-    uint16_t reserved;              /**< Alignment padding */
-    le_nvram_range_t ranges[LE_NVRAM_MAX_RANGES]; /**< Retentive register address ranges */
+    uint32_t ident;          /**< CRC-32 of the names and types of the retained elements */
+    uint32_t payload_bytes;  /**< Bytes of the packed values */
+    uint16_t range_count;
+    uint16_t reserved;
 } le_nvram_desc_t;
-
-#define LE_NVRAM_DESC_BYTES sizeof(le_nvram_desc_t)
+#pragma pack(pop)
 
 /** @brief Layout version of the event recorder chunk (EVRC). */
 #define LE_EVRC_VERSION 1
@@ -293,7 +290,8 @@ typedef struct {
     uint32_t                     alis_count;
     const le_timing_desc_t*      time;
     const le_rate_desc_t*        rate;
-    const le_nvram_desc_t*       nvmd;
+    const uint8_t*               nvmd;      /**< le_nvram_desc_t and its ranges */
+    uint32_t                     nvmd_len;
     const uint8_t*               sign;
     uint32_t                     sign_len;
     const uint8_t*               bprp;

@@ -4,6 +4,7 @@
  */
 
 #include "le_vm.h"
+#include "le_nvram.h"
 #include "le_binary.h"
 #include "le_opcodes.h"
 #include "le_rt.h"
@@ -361,6 +362,7 @@ void le_vm_start(le_vm_t* vm)
 void le_vm_stop(le_vm_t* vm)
 {
     if (!vm) return;
+    le_nvram_save_values(vm); /* while the program is still there to say which values */
     vm->running = false;
     le_vm_apply_safe_outputs(vm);
 }
@@ -368,6 +370,7 @@ void le_vm_stop(le_vm_t* vm)
 void le_vm_reset(le_vm_t* vm)
 {
     if (!vm) return;
+    le_nvram_save_values(vm);
     /* Clear the shared RAM workspace: register arena + state slice. */
     memset(vm->ram_workspace, 0, sizeof(vm->ram_workspace));
     if (vm->regs_len > 0) {
@@ -396,6 +399,7 @@ void le_vm_reset(le_vm_t* vm)
     vm->observed_worst_us = 0;
     vm->scan_overruns = 0;
     vm->safe_active = false; /* the program starts over, so what it had written is gone */
+    le_nvram_restore_values(vm); /* retained values come back after a reset too */
     if (!vm->running) le_vm_apply_safe_outputs(vm);
 }
 

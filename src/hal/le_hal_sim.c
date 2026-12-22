@@ -5,7 +5,6 @@
 
 #include "le_hal.h"
 #include "le_storage.h"
-#include "le_nvram.h"
 #include <stdio.h>
 #include <string.h>
 #include <math.h>
@@ -30,7 +29,6 @@ static float s_sim_adc[SIM_ADC_CHANNELS] = {0.0f};
 static uint32_t s_sim_adc_raw[SIM_ADC_CHANNELS] = {0};
 static float s_sim_dac[16] = {0.0f};
 static uint8_t s_sim_flash[LE_SLOT_SIZE_BYTES * (LE_MAX_CONFIG_SLOTS + 1)] = {0};
-static uint8_t s_sim_nvram[LE_NVRAM_TOTAL_BYTES] = {0};
 
 #if LE_ENABLE_SERIAL_BUS
 static uint8_t s_sim_i2c_last_startup[16] = {0};
@@ -51,7 +49,6 @@ static bool sim_init(void)
     memset(s_sim_adc_raw, 0, sizeof(s_sim_adc_raw));
     memset(s_sim_dac, 0, sizeof(s_sim_dac));
     memset(s_sim_flash, 0, sizeof(s_sim_flash));
-    memset(s_sim_nvram, 0, sizeof(s_sim_nvram));
 #if LE_ENABLE_SERIAL_BUS
     s_sim_i2c_transfers = 0;
     s_sim_i2c_startup_len = 0;
@@ -222,43 +219,6 @@ static const uint8_t* sim_storage_get_xip_ptr(const le_storage_sector_t* sector,
     return NULL;
 }
 
-static bool sim_nvram_read(uint32_t offset, uint8_t* buf, size_t len)
-{
-    if (offset + len <= sizeof(s_sim_nvram)) {
-        memcpy(buf, &s_sim_nvram[offset], len);
-        return true;
-    }
-    return false;
-}
-
-static bool sim_nvram_write(uint32_t offset, const uint8_t* buf, size_t len)
-{
-    if (offset + len <= sizeof(s_sim_nvram)) {
-        memcpy(&s_sim_nvram[offset], buf, len);
-        return true;
-    }
-    return false;
-}
-
-static bool sim_nvram_erase_sector(uint32_t sector_idx, uint32_t phys_addr)
-{
-    (void)sector_idx;
-    if (phys_addr + LE_NVRAM_BLOCK_SIZE <= sizeof(s_sim_nvram)) {
-        memset(&s_sim_nvram[phys_addr], 0xFF, LE_NVRAM_BLOCK_SIZE);
-        return true;
-    }
-    return false;
-}
-
-static bool sim_nvram_write_page(uint32_t phys_addr, const uint8_t* buf, size_t len)
-{
-    if (phys_addr + len <= sizeof(s_sim_nvram)) {
-        memcpy(&s_sim_nvram[phys_addr], buf, len);
-        return true;
-    }
-    return false;
-}
-
 #if LE_ENABLE_SERIAL_BUS
 static bool sim_i2c_write(uint8_t addr_7bit, const uint8_t* tx_data, size_t len)
 {
@@ -379,10 +339,6 @@ static const le_hal_t s_sim_hal = {
     .storage_erase_sector = sim_storage_erase_sector,
     .storage_write_page = sim_storage_write_page,
     .storage_get_xip_ptr = sim_storage_get_xip_ptr,
-    .nvram_read = sim_nvram_read,
-    .nvram_write = sim_nvram_write,
-    .nvram_write_page = sim_nvram_write_page,
-    .nvram_erase_sector = sim_nvram_erase_sector,
 #if LE_ENABLE_SERIAL_BUS
     .i2c_write = sim_i2c_write,
     .i2c_read = sim_i2c_read,

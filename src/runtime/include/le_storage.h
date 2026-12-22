@@ -51,7 +51,6 @@ typedef struct le_storage_sector_s {
  */
 extern const le_storage_sector_t g_board_storage_sectors[];
 extern const size_t g_board_storage_sector_count;
-extern const le_storage_sector_t g_board_nvram_sector;
 
 /**
  * @brief Finds the storage sector descriptor for a given slot index.

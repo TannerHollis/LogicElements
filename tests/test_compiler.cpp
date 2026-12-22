@@ -5082,14 +5082,25 @@ void test_timer_inputs_and_outputs()
     le_compile_result_free(&res);
 }
 
+/** The NVMD chunk of a compiled program: its header, and how many ranges follow. */
+static le_nvram_desc_t nvmd_of(const le_compile_result_t& res, bool* found = nullptr)
+{
+    le_nvram_desc_t d;
+    std::memset(&d, 0, sizeof(d));
+    le_chunked_view_t view;
+    bool ok = le_loader_parse_chunks(res.binary_data, res.binary_size, &view) == LE_OK && view.nvmd &&
+              view.nvmd_len >= sizeof(d);
+    if (ok) std::memcpy(&d, view.nvmd, sizeof(d));
+    if (found) *found = ok;
+    return d;
+}
+
 void test_circuit_driven_nvram_compilation()
 {
     const char* circuit_json = R"({
         "name": "CircuitDrivenNVRAM",
         "nvram": {
-            "retentive_registers": ["RUN", "TOTAL", "%DIN0", "%DOUT0-%DOUT1"],
-            "ser_records": 100,
-            "event_records": 20
+            "retentive_registers": ["RUN", "TOTAL", "%DIN0", "%DOUT0-%DOUT1"]
         },
         "elements": [
             { "name": "IN1", "type": "DIGITALINPUT", "address": "%DIN0" },
@@ -5106,60 +5117,69 @@ void test_circuit_driven_nvram_compilation()
     le_compile_result_t res;
     int rc = le_compile_json_ex(circuit_json, nullptr, &opts, &res);
     TEST_ASSERT(rc == 0 && res.success == 1, "Circuit-driven NVRAM compilation succeeds");
-    TEST_ASSERT(res.binary_data != nullptr && res.binary_size > 0, "Binary emitted");
-
-    le_chunked_view_t view;
-    le_status_t st = le_loader_parse_chunks(res.binary_data, res.binary_size, &view);
-    TEST_ASSERT(st == LE_OK, "parse container chunks succeeds");
-    TEST_ASSERT(view.nvmd != nullptr, "NVMD chunk present in container");
-    TEST_ASSERT(view.nvmd->ser_records == 100, "NVMD ser_records matches declaration");
-    TEST_ASSERT(view.nvmd->event_records == 20, "NVMD event_records matches declaration");
-    TEST_ASSERT(view.nvmd->retentive_range_count >= 1, "NVMD contains retentive ranges");
-    TEST_ASSERT(view.nvmd->retentive_bytes > 0, "NVMD retentive_bytes calculated");
+    bool found = false;
+    le_nvram_desc_t d = nvmd_of(res, &found);
+    TEST_ASSERT(found, "NVMD chunk present in container");
+    TEST_ASSERT(d.payload_bytes == 1 + 4 + 1 + 2, "The kept values take a byte for each bool and 4 for the float");
+    TEST_ASSERT(d.range_count >= 3, "In ranges by region");
+    TEST_ASSERT(d.ident != 0, "With a number that tells this program's values apart");
 
     le_vm_t vm;
     std::memset(&vm, 0, sizeof(vm));
-    st = le_loader_load(&vm, res.binary_data, res.binary_size);
-    TEST_ASSERT(st == LE_OK, "le_loader_load dynamically configures NVRAM and succeeds");
-    TEST_ASSERT(le_nvram_get_ser_bytes() == view.nvmd->ser_bytes, "Runtime NVRAM SER layout matches NVMD chunk");
-
+    TEST_ASSERT(le_loader_load(&vm, res.binary_data, res.binary_size) == LE_OK, "The board loads it");
     le_compile_result_free(&res);
+
+    /* The number depends on the names and types of the kept values, and not on the rest */
+    auto ident = [](const std::string& kept, const std::string& more) {
+        const std::string json = R"({"name":"I","elements":[{"name":"A","type":"INTREGISTER","retentive":true},)"
+            R"({"name":"B","type":")" + kept + R"(","retentive":true})" + more + R"(],"nets":[]})";
+        le_compile_result_t r;
+        uint32_t id = 0;
+        if (le_compile_json(json.c_str(), nullptr, &r) == 0 && r.success) id = nvmd_of(r).ident;
+        le_compile_result_free(&r);
+        return id;
+    };
+    const uint32_t base = ident("FLOATREGISTER", "");
+    TEST_ASSERT(base != 0 && ident("FLOATREGISTER", R"(,{"name":"C","type":"BOOLREGISTER"})") == base,
+                "A program with more logic, but the same kept values, gets them back");
+    TEST_ASSERT(ident("INTREGISTER", "") != base, "Another type for a kept value is another program");
+
+    /* Kept values in many separate places: more than the 8 ranges of the old format */
+    std::string many = R"({"name":"M","elements":[)";
+    for (int i = 0; i < 20; i++) {
+        many += R"({"name":"K)" + std::to_string(i) + R"(","type":"INTREGISTER","retentive":true},)";
+        many += R"({"name":"F)" + std::to_string(i) + R"(","type":"INTREGISTER"},)";
+    }
+    many += R"({"name":"Z","type":"BOOLREGISTER"}],"nets":[]})";
+    le_compile_result_t mr;
+    TEST_ASSERT(le_compile_json(many.c_str(), nullptr, &mr) == 0 && mr.success, "20 kept values among others compile");
+    d = nvmd_of(mr);
+    TEST_ASSERT(d.payload_bytes == 80, "All 20 are kept");
+    le_compile_result_free(&mr);
 }
 
 void test_circuit_driven_nvram_board_overflow()
 {
-    const char* circuit_json = R"({
-        "name": "HugeNVRAMCircuit",
-        "nvram": {
-            "ser_records": 5000
-        },
-        "elements": [
-            { "name": "IN1", "type": "DIGITALINPUT", "address": "%DIN0" },
-            { "name": "OUT1", "type": "DIGITALOUTPUT", "address": "%DOUT0" }
-        ],
-        "nets": [
-            { "output": { "name": "IN1", "port": "out" }, "inputs": [ { "name": "OUT1", "port": "in" } ] }
-        ]
-    })";
+    std::string circuit_json = R"({"name":"Huge","elements":[)";
+    for (int i = 0; i < 400; i++) circuit_json += R"({"name":"K)" + std::to_string(i) + R"(","type":"FLOATREGISTER","retentive":true},)";
+    circuit_json += R"({"name":"Z","type":"BOOLREGISTER"}],"nets":[]})";
 
-    const char* board_json = R"({
-        "device": { "name": "ConstrainedBoard", "firmware_version": "1.0", "protocol_version": 1 },
-        "limits": {
-            "nvram_total_bytes": 16384,
-            "slot_size_bytes": 1048576,
-            "workspace_bytes": 65536
-        }
-    })";
+    auto board = [](int total) {
+        return std::string(R"({"device":{"name":"ConstrainedBoard","firmware_version":"1.0","protocol_version":1},)"
+                           R"("limits":{"nvram_total_bytes":)") + std::to_string(total) +
+               R"(,"nvram_block_size":1024,"slot_size_bytes":1048576,"workspace_bytes":65536}})";
+    };
 
     le_compiler_options_t opts = le_compiler_options_init_default();
     le_compile_result_t res;
-    int rc = le_compile_json_ex(circuit_json, board_json, &opts, &res);
-    TEST_ASSERT(rc != 0 || res.success == 0, "Compilation fails when NVRAM exceeds board capacity");
-    TEST_ASSERT(res.error_message != nullptr, "Error message provided");
-    std::string err(res.error_message);
-    TEST_ASSERT(err.find("Circuit requires") != std::string::npos, "Error mentions required NVRAM");
-    TEST_ASSERT(err.find("bytes of NVRAM") != std::string::npos, "Error indicates NVRAM overflow");
+    int rc = le_compile_json_ex(circuit_json.c_str(), board(4096).c_str(), &opts, &res);
+    TEST_ASSERT(rc != 0 || res.success == 0, "1600 bytes of kept values don't fit 4 KB of storage");
+    std::string err(res.error_message ? res.error_message : "");
+    TEST_ASSERT(err.find("retained values need") != std::string::npos, "The error says what needs the room");
+    le_compile_result_free(&res);
 
+    rc = le_compile_json_ex(circuit_json.c_str(), board(16384).c_str(), &opts, &res);
+    TEST_ASSERT(rc == 0 && res.success == 1, "They fit 16 KB");
     le_compile_result_free(&res);
 }
 
@@ -5180,14 +5200,10 @@ void test_circuit_inline_element_retentive()
     le_compile_result_t res;
     int rc = le_compile_json_ex(circuit_json, nullptr, &opts, &res);
     TEST_ASSERT(rc == 0 && res.success == 1, "Inline retentive element circuit compiles");
-    TEST_ASSERT(res.binary_data != nullptr, "Binary data produced");
-
-    le_chunked_view_t view;
-    le_status_t st = le_loader_parse_chunks(res.binary_data, res.binary_size, &view);
-    TEST_ASSERT(st == LE_OK, "parse chunks succeeds");
-    TEST_ASSERT(view.nvmd != nullptr, "NVMD chunk generated for inline retentive element");
-    TEST_ASSERT(view.nvmd->retentive_range_count >= 1, "At least one retentive range generated");
-    TEST_ASSERT(view.nvmd->retentive_bytes > 0, "Retentive bytes allocated");
+    bool found = false;
+    le_nvram_desc_t d = nvmd_of(res, &found);
+    TEST_ASSERT(found, "NVMD chunk generated for inline retentive element");
+    TEST_ASSERT(d.range_count == 1 && d.payload_bytes == 1, "One bool is kept");
 
     le_compile_result_free(&res);
 }
@@ -6995,7 +7011,7 @@ void test_alias_and_retentive_of_elements()
             le_compile_result_t r;
             TEST_ASSERT(le_compile_json(json.c_str(), nullptr, &r) == 0 && r.success, "retentive " << type);
             le_chunked_view_t view;
-            TEST_ASSERT(le_loader_parse_chunks(r.binary_data, r.binary_size, &view) == LE_OK && view.nvmd && view.nvmd->retentive_range_count == 1,
+            TEST_ASSERT(le_loader_parse_chunks(r.binary_data, r.binary_size, &view) == LE_OK && nvmd_of(r).range_count == 1,
                         "the board keeps the " << type << " with or without an id");
             le_compile_result_free(&r);
         }

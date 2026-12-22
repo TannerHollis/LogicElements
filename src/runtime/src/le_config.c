@@ -68,17 +68,6 @@ LE_WEAK const le_storage_sector_t g_board_storage_sectors[LE_MAX_CONFIG_SLOTS + 
 
 LE_WEAK const size_t g_board_storage_sector_count = sizeof(g_board_storage_sectors) / sizeof(g_board_storage_sectors[0]);
 
-LE_WEAK const le_storage_sector_t g_board_nvram_sector = {
-    .slot_id = 0,
-    .medium = (LE_NVRAM_BACKEND == LE_NVRAM_BACKEND_RAM) ? LE_MEDIUM_RAM :
-              (LE_NVRAM_BACKEND == LE_NVRAM_BACKEND_FRAM) ? LE_MEDIUM_DIRECT_NVRAM : LE_MEDIUM_INTERNAL_FLASH,
-    .phys_addr = (uint32_t)(LE_MAX_CONFIG_SLOTS + 1) * LE_SLOT_SIZE_BYTES,
-    .size_bytes = LE_NVRAM_TOTAL_BYTES,
-    .erase_size = (LE_NVRAM_BACKEND == LE_NVRAM_BACKEND_RAM || LE_NVRAM_BACKEND == LE_NVRAM_BACKEND_FRAM) ? 0 : LE_NVRAM_BLOCK_SIZE,
-    .page_size = (LE_NVRAM_BACKEND == LE_NVRAM_BACKEND_RAM || LE_NVRAM_BACKEND == LE_NVRAM_BACKEND_FRAM) ? 1 : LE_NVRAM_PAGE_SIZE,
-    .hw_sector_id = 0
-};
-
 const le_storage_sector_t* le_storage_get_sector(uint8_t slot)
 {
     static le_storage_sector_t s_synth_sec;
@@ -476,7 +465,6 @@ void le_config_stream_profile_json(le_json_write_fn write_fn, void* user_data)
     snprintf(buf, sizeof(buf), "    \"ns_per_abstract_cycle\": %d,\n", LE_NS_PER_ABSTRACT_CYCLE); write_fn(buf, user_data);
     snprintf(buf, sizeof(buf), "    \"nvram_total_bytes\": %d,\n", (int)LE_NVRAM_TOTAL_BYTES); write_fn(buf, user_data);
     snprintf(buf, sizeof(buf), "    \"nvram_block_size\": %d,\n", (int)LE_NVRAM_BLOCK_SIZE); write_fn(buf, user_data);
-    snprintf(buf, sizeof(buf), "    \"nvram_page_size\": %d,\n", (int)LE_NVRAM_PAGE_SIZE); write_fn(buf, user_data);
     snprintf(buf, sizeof(buf), "    \"nvram_max_erase_cycles\": %lu\n", (unsigned long)LE_NVRAM_MAX_ERASE_CYCLES); write_fn(buf, user_data);
     write_fn("  },\n", user_data);
 

@@ -18,7 +18,7 @@ extern "C" {
 /**
  * @brief Virtual machine instance managing process image state and bytecode execution.
  */
-typedef struct {
+typedef struct le_vm_s {
     le_process_image_t        image;             /**< Arena-backed process image descriptor (see le_process_image_bind). */
 
     /* Unified RAM workspace: one board-tunable pool (LE_RAM_WORKSPACE_BYTES)

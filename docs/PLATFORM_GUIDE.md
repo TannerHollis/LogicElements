@@ -15,9 +15,8 @@ This guide covers everything an adopter needs to build or port a microcontroller
   - [Recipe A: STM32 on-chip flash memory](#recipe-a-stm32-on-chip-flash-memory)
   - [Recipe B: Raspberry Pi Pico (RP2040 / RP2350 QSPI flash)](#recipe-b-raspberry-pi-pico-rp2040--rp2350-qspi-flash)
   - [Recipe C: Static RAM mirror (bring-up & simulation)](#recipe-c-static-ram-mirror-bring-up--simulation)
-- [Step 1B: Implement Non-Volatile Runtime Memory (NVRAM) & Wear Leveling](#step-1b-implement-non-volatile-runtime-memory-nvram--wear-leveling)
-  - [Circuit-Driven Dynamic NVRAM Allocation](#circuit-driven-dynamic-nvram-allocation)
-  - [Choosing your NVRAM Backend](#choosing-your-nvram-backend)
+- [Step 1B: Give the runtime a region for kept values](#step-1b-give-the-runtime-a-region-for-kept-values)
+  - [What the runtime does with the region](#what-the-runtime-does-with-the-region)
 - [Step 2: Implement asynchronous UART reception](#step-2-implement-asynchronous-uart-reception)
 - [Step 3: Integrate the runtime and upload engines](#step-3-integrate-the-runtime-and-upload-engines)
   - [Option 1: Interactive terminal CLI (`le_cli`)](#option-1-interactive-terminal-cli-le_cli)
@@ -146,14 +145,6 @@ typedef struct {
     bool        (*storage_erase_sector)(const struct le_storage_sector_s* sector);
     bool        (*storage_write_page)(const struct le_storage_sector_s* sector, uint32_t offset_in_sector, const uint8_t* buf, size_t len);
     const uint8_t* (*storage_get_xip_ptr)(const struct le_storage_sector_s* sector, uint32_t offset_in_sector);
-
-    /* ------------------------------------------------------------------ */
-    /* Dedicated Non-volatile RAM (NV registers, SER log, Event recording)*/
-    /* ------------------------------------------------------------------ */
-    bool        (*nvram_read)(uint32_t offset, uint8_t* buf, size_t len);
-    bool        (*nvram_write)(uint32_t offset, const uint8_t* buf, size_t len);
-    bool        (*nvram_write_page)(uint32_t phys_addr, const uint8_t* buf, size_t len);
-    bool        (*nvram_erase_sector)(uint32_t sector_idx, uint32_t phys_addr);
 
 #if LE_ENABLE_SERIAL_BUS
     /* I2C and SPI master bus callbacks */
@@ -329,161 +320,58 @@ static const uint8_t* ram_storage_get_xip_ptr(const le_storage_sector_t* sector,
 
 ---
 
-## Step 1B: Implement Non-Volatile Runtime Memory (NVRAM) & Wear Leveling
+## Step 1B: Give the runtime a region for kept values
 
-LogicElements strictly decouples **static program configuration slots** (`storage_read` / `storage_write` for `.lebin` program code) from **operational non-volatile runtime memory** (`nvram_read` / `nvram_write`).
+Programs live in the storage slots (`storage_read` and the others in `le_hal_t`). Values that survive a restart live apart from them, in one region that the port hands to the runtime: retained registers, the list of changes (SER), and finished event records. The runtime lays the region out, decides what fits, saves what changes, and spreads the wear. The port only reads, writes, and erases.
 
-Operational NVRAM persists:
-1. **Retentive Registers**: User-configured subsets of boolean `%B`, integer `%N`, float `%F`, and complex `%C` registers that survive power loss.
-2. **Sequence of Events (SER)**: High-resolution timestamped digital transitions logged to a circular journal.
-3. **Event Recorder**: Pre-trigger and post-trigger waveform sample captures during electrical protection trips or fault events.
-
-> **Event records and the sequence of events stay in RAM for now.** What a circuit configures is kept in the RAM workspace, so it is lost with the power. Writing it to flash could stop the scan for longer than its period. The NVRAM regions below are only used by firmware that calls `le_event_rec_init` or `le_ser_init` itself.
-
-### Circuit-Driven Dynamic NVRAM Allocation
-
-LogicElements defines the total physical NVRAM pool capacity via `LE_NVRAM_TOTAL_BYTES` (default 16 KB) in `include/le_board_config.h` and [`le_nvram.h`](../src/runtime/include/le_nvram.h).
-
-Rather than hardcoding static partition offsets at compile time, the loaded `.lebin` circuit designates its required retentive registers, SER history depth, and oscillography event records. The runtime validates that the circuit's total requirements fit within `LE_NVRAM_TOTAL_BYTES`, dynamically calculates region offsets, and writes them into the 64-byte NVRAM manifest (`le_nvram_manifest_t`) at offset `0x0000`:
-
-| Region Component | Offset Determination | Description |
-| :--- | :--- | :--- |
-| **Manifest Header** | Offset `0x0000` (64 B) | Magic `0x4D564E4C` (`LNVM`), schema version, dynamic component lengths and offsets |
-| **Retentive Registers** | Offset from manifest | Slot-isolated snapshot of active retentive registers (CRC32 validated) |
-| **SER Event Journal** | Offset from manifest | Circular Sequence of Events buffer tracking contact and breaker trips |
-| **Event Recorder** | Offset from manifest | Analog oscillography pre-fault and post-fault sample capture buffers |
-
-The runtime accesses this region exclusively through `g_le_hal->nvram_read`, `g_le_hal->nvram_write`, `g_le_hal->nvram_write_page`, and `g_le_hal->nvram_erase_sector`.
-
-### Choosing your NVRAM Backend
-
-Depending on your board's hardware design, choose one of two options:
-
-#### Option 1: Direct Byte-Addressable NVRAM (External SPI FRAM, EEPROM, Battery-Backed SRAM)
-Industrial PLCs frequently include an SPI FRAM (e.g., Cypress/Infineon FM25V02 or Fujitsu MB85RS64) or an I2C/SPI EEPROM. FRAM supports trillions of write cycles and byte-level writing with zero erase latency.
-
-In this setup, implement `port_nvram_read` and `port_nvram_write` as internal `static` callbacks in `le_port.c` by directly calling your SPI/I2C driver:
-
-```c
-/* In le_port.c */
-static bool port_nvram_read(uint32_t offset, uint8_t* buf, size_t len)
-{
-    if (!buf || (offset + len > LE_NVRAM_TOTAL_BYTES)) return false;
-    return bsp_spi_fram_read(offset, buf, len);
-}
-
-static bool port_nvram_write(uint32_t offset, const uint8_t* buf, size_t len)
-{
-    if (!buf || (offset + len > LE_NVRAM_TOTAL_BYTES)) return false;
-    return bsp_spi_fram_write(offset, buf, len);
-}
-
-static bool port_nvram_write_page(uint32_t phys_addr, const uint8_t* buf, size_t len)
-{
-    return port_nvram_write(phys_addr, buf, len);
-}
-
-static bool port_nvram_erase_sector(uint32_t sector_idx, uint32_t phys_addr)
-{
-    (void)sector_idx; (void)phys_addr;
-    /* FRAM supports direct byte writes without sector erase cycles */
-    return true;
-}
-
-/* Initialize runtime in direct mode */
-void board_nvram_init(void)
-{
-    bsp_spi_fram_init();
-    le_nvram_init_direct();
-}
-```
-
-In your `s_my_mcu_hal` table:
-```c
-const le_hal_t s_my_mcu_hal = {
-    // ...
-    .nvram_read         = port_nvram_read,
-    .nvram_write        = port_nvram_write,
-    .nvram_write_page   = port_nvram_write_page,
-    .nvram_erase_sector = port_nvram_erase_sector,
-    // ...
-};
-```
-
-#### Option 2: Flash with Built-In Runtime Wear Leveling (Zero User Algorithm Required)
-When using on-chip MCU Flash (e.g., STM32, RP2040, RP2350, ESP32), raw flash sectors wear out quickly (typically rated for 10,000 to 100,000 erase cycles). 
-
-**The board implementer does not need to design or write a wear-leveling algorithm.** The LogicElements runtime includes a built-in log-structured wear-leveling journal:
-- Sectors rotate cyclically using monotonic sequence IDs and erase counters.
-- Writes are appended sequentially with CRC32 records without erasing sectors prematurely.
-- Automatic compaction reclaims space by gathering the latest active data into the next clean sector.
-
-The board implementer only provides raw sector erase, page program, and memory read callbacks in an `le_flash_wl_driver_t` descriptor:
+Pick one of three kinds, before the program is loaded:
 
 ```c
 #include "le_nvram.h"
-#include "hardware/flash.h"
-#include "hardware/sync.h"
 
-#define PICO_NVRAM_FLASH_BASE   (1472 * 1024) /* 64 KB reserved below config slots */
-#define PICO_NVRAM_SECTOR_SIZE  LE_NVRAM_BLOCK_SIZE /* 4096 */
-#define PICO_NVRAM_PAGE_SIZE    LE_NVRAM_PAGE_SIZE  /* 256 */
-#define PICO_NVRAM_SECTOR_COUNT 4                   /* 4 sectors = 16 KB pool */
+/* 1. An array in RAM. Survives a reset and a new upload, not a power cycle. Good for bring-up. */
+static uint8_t s_kept[16 * 1024];
+le_nvram_init_ram(s_kept, sizeof(s_kept));
 
-static bool pico_wl_erase(uint32_t sector_idx, uint32_t phys_addr)
-{
-    (void)sector_idx;
-    uint32_t ints = save_and_disable_interrupts();
-    flash_range_erase(phys_addr, PICO_NVRAM_SECTOR_SIZE);
-    restore_interrupts(ints);
-    return true;
-}
-
-static bool pico_wl_program(uint32_t phys_addr, const uint8_t* data, size_t len)
-{
-    uint32_t ints = save_and_disable_interrupts();
-    flash_range_program(phys_addr, data, len);
-    restore_interrupts(ints);
-    return true;
-}
-
-static bool pico_wl_read(uint32_t phys_addr, uint8_t* data, size_t len)
-{
-    const uint8_t* flash_ptr = (const uint8_t*)(XIP_BASE + phys_addr);
-    memcpy(data, flash_ptr, len);
-    return true;
-}
-
-static const le_flash_wl_driver_t s_pico_wl_driver = {
-    .flash_base_offset = PICO_NVRAM_FLASH_BASE,
-    .sector_size       = PICO_NVRAM_SECTOR_SIZE,
-    .page_size         = PICO_NVRAM_PAGE_SIZE,
-    .sector_count      = PICO_NVRAM_SECTOR_COUNT,
-    .erase_sector      = pico_wl_erase,
-    .program           = pico_wl_program,
-    .read              = pico_wl_read,
+/* 2. Memory that writes any byte: FRAM, MRAM, EEPROM, RAM with a battery */
+static const le_nvram_device_t s_fram = {
+    .size  = 32 * 1024,
+    .read  = fram_read,    /* bool fram_read(uint32_t offset, void* buf, size_t len) */
+    .write = fram_write,
 };
+le_nvram_init_bytes(&s_fram);
 
-/* Port NVRAM functions delegate to the runtime wear-leveling engine */
-static bool port_nvram_read(uint32_t offset, uint8_t* buf, size_t len)
-{
-    return le_nvram_read(offset, buf, len);
-}
-
-static bool port_nvram_write(uint32_t offset, const uint8_t* buf, size_t len)
-{
-    return le_nvram_write(offset, buf, len);
-}
-
-/* Call once at boot */
-void board_nvram_init(void)
-{
-    le_nvram_init_flash(&s_pico_wl_driver);
-}
+/* 3. Sectors of flash that nothing else uses: at least 3, at most LE_NVRAM_MAX_SECTORS (64) */
+static const le_nvram_device_t s_flash = {
+    .size        = 64 * 1024,
+    .sector_size = 4096,
+    .write_size  = 256,        /* the smallest write: 1 for most SPI flash, 8 or 32 on some MCUs */
+    .read        = flash_read,
+    .write       = flash_write, /* offset and length are multiples of write_size */
+    .erase       = flash_erase, /* bool flash_erase(uint32_t offset): one sector */
+};
+le_nvram_init_flash(&s_flash);
 ```
 
-Bind `port_nvram_read`, `port_nvram_write`, `pico_wl_program`, and `pico_wl_erase` to `s_my_mcu_hal.nvram_read`, `s_my_mcu_hal.nvram_write`, `s_my_mcu_hal.nvram_write_page`, and `s_my_mcu_hal.nvram_erase_sector` so the runtime engine automatically manages persistent memory.
+Offsets count from the start of the region. Then call the runtime from the main loop, between scans:
 
+```c
+le_nvram_service(now_ms); /* saves what changed, and makes room */
+```
+
+A call can take as long as one erase of a sector plus a save, which is tens of milliseconds on flash. A board with a fast scan runs the scan from a timer interrupt or a task of higher priority, so that the scan doesn't wait.
+
+If the board can tell that its supply is failing, for example with a comparator, call `le_nvram_power_fail()` from that interrupt. The next `le_nvram_service` saves everything at once, without an erase: the runtime keeps room for this erased ahead of time. Size the hold-up capacitor for one save of the retained values and the list of changes, plus the time to the next `le_nvram_service`.
+
+### What the runtime does with the region
+
+- Each save goes behind the last one, with checksums, and counts only once its last byte is written. A power cut in the middle leaves the save before it.
+- When room runs short, it clears the oldest sector: the newest save of each value in it is copied ahead, then the sector is erased.
+- On flash, retained values are saved at most once a second, and new entries in the list of changes within 10 seconds (`le_nvram_set_policy` changes this). On bytes and RAM, at once. A finished record is saved at once.
+- If the region is too small for everything, retained values come first, then the list of changes, then the records.
+- `le_nvram_get_stats` reports what is kept, the saves, and the wear; the terminal command `status` prints it.
+
+Tell the compiler about the region in the board profile, so that it refuses a program whose retained values can't fit: `"nvram_total_bytes"` and `"nvram_block_size"` under `"limits"`, from `LE_NVRAM_TOTAL_BYTES` and `LE_NVRAM_BLOCK_SIZE`.
 
 ---
 

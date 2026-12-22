@@ -151,18 +151,14 @@ static void cmd_info(le_cli_t* cli)
 #endif
     le_nvram_stats_t nvs;
     if (le_nvram_get_stats(&nvs)) {
-        if (nvs.is_flash) {
-            snprintf(buf, sizeof(buf), "  NVRAM Storage:   Flash WL (%u KB across %u sectors of %u B, endurance %u cycles)\r\n",
-                     (unsigned int)(LE_NVRAM_TOTAL_BYTES / 1024),
-                     (unsigned int)nvs.sector_count,
-                     (unsigned int)nvs.sector_size,
-                     (unsigned int)nvs.rated_erase_cycles);
-        } else {
-            snprintf(buf, sizeof(buf), "  NVRAM Storage:   Direct FRAM / EEPROM / RAM (%u KB)\r\n",
-                     (unsigned int)(LE_NVRAM_TOTAL_BYTES / 1024));
-        }
-        cli_print(buf);
+        static const char* const kinds[] = { "none", "RAM (lost at power off)", "FRAM / EEPROM", "flash" };
+        snprintf(buf, sizeof(buf), "  Kept Values:     %s, %u KB in %u sectors of %u B\r\n",
+                 kinds[nvs.kind & 3u], (unsigned int)(nvs.size / 1024u),
+                 (unsigned int)nvs.sector_count, (unsigned int)nvs.sector_size);
+    } else {
+        snprintf(buf, sizeof(buf), "  Kept Values:     none: nothing survives a restart\r\n");
     }
+    cli_print(buf);
     (void)cli;
 }
 
@@ -199,15 +195,15 @@ static void cmd_status(le_cli_t* cli)
     }
     le_nvram_stats_t nvs;
     if (le_nvram_get_stats(&nvs)) {
-        if (nvs.is_flash) {
-            snprintf(buf, sizeof(buf), "  Flash NVRAM:     Sector %u/%u (seq %u), Erase: %u (wear: %.2f%%, health: %.2f%%) [%u B used, %u B slack]\r\n",
-                     (unsigned int)nvs.active_sector_idx, (unsigned int)nvs.sector_count, (unsigned int)nvs.active_seq,
-                     (unsigned int)nvs.active_erase_count, nvs.wear_pct, nvs.health_pct,
-                     (unsigned int)nvs.sector_bytes_used, (unsigned int)nvs.sector_bytes_free);
-        } else {
-            snprintf(buf, sizeof(buf), "  NVRAM Status:    Direct FRAM / EEPROM (Health: 100.00%%)\r\n");
+        snprintf(buf, sizeof(buf), "  Kept Values:     %s%s%s, %u saves (%u failed), %u B free\r\n",
+                 nvs.keeps_regs ? "retained values " : "", nvs.keeps_ser ? "changes " : "",
+                 nvs.keeps_records ? "records" : "", (unsigned int)nvs.saves, (unsigned int)nvs.failed_saves,
+                 (unsigned int)nvs.free_bytes); cli_print(buf);
+        if (nvs.kind == LE_NVRAM_FLASH) {
+            snprintf(buf, sizeof(buf), "  Flash Wear:      %u to %u erases of %u (%.2f%%)\r\n",
+                     (unsigned int)nvs.min_erase_count, (unsigned int)nvs.max_erase_count,
+                     (unsigned int)nvs.rated_erases, (double)nvs.wear_pct); cli_print(buf);
         }
-        cli_print(buf);
     }
 }
 

@@ -8,7 +8,6 @@
 
 #include "le_types.h"
 #include "le_process_image.h"
-#include "le_nvram.h"
 #include "le_ser.h"
 
 #ifdef __cplusplus
@@ -17,7 +16,6 @@ extern "C" {
 
 #define LE_EVENT_REC_MAX_LEVELS     4
 #define LE_EVENT_REC_MAX_CHANNELS   16
-#define LE_EVENT_REC_MAGIC          0x45565231UL /* ASCII 'EVR1' */
 
 typedef struct {
     bool     enabled;                                 /**< Whether level is active */
@@ -49,12 +47,6 @@ typedef struct {
     le_event_level_cfg_t levels[LE_EVENT_REC_MAX_LEVELS];
 } le_event_rec_cfg_t;
 
-typedef struct {
-    uint32_t               magic;                     /**< LE_EVENT_REC_MAGIC */
-    uint8_t                active_levels;             /**< Number of valid level states */
-    uint8_t                reserved[3];
-    le_event_level_state_t levels[LE_EVENT_REC_MAX_LEVELS];
-} le_event_rec_nv_header_t;
 
 /**
  * @brief Runtime level tracking for Event Recorder.
@@ -76,10 +68,6 @@ typedef struct {
     uint8_t              active_levels;
     le_event_rec_level_t levels[LE_EVENT_REC_MAX_LEVELS];
 
-    /* Non-volatile backing & timing */
-    uint32_t             nv_offset; /**< Logical NVRAM offset (e.g. LE_NVRAM_OFFSET_EVENT_REC) */
-    bool                 is_dirty;
-    uint64_t             last_activity_time_us; /**< Timestamp of last trigger or sample capture */
     uint32_t             last_record_id;        /**< Number given to the most recent completed record */
 
     /* 64-bit clock, extended from the 32-bit scan time that wraps after 71 minutes */
@@ -87,9 +75,6 @@ typedef struct {
     uint32_t             clock_low;
     bool                 clock_started;
 } le_event_rec_t;
-
-/** @brief Value of nv_offset that keeps records in RAM and never touches NVRAM. */
-#define LE_EVENT_REC_NO_NVRAM       0xFFFFFFFFUL
 
 /** @brief State of a level, as reported in @ref le_event_rec_status_t. */
 typedef enum {
@@ -193,41 +178,16 @@ bool le_event_rec_arm_level(le_event_rec_t* rec, uint8_t index);
  * @brief Initializes the Multi-Level Event Recorder (Oscillography) instance.
  *
  * Partitions the provided RAM pool among active recording levels according to their
- * configured capacities and sample row widths. Configures the trigger source address
- * and edge mode, sets up the NVRAM persistence offset, and restores existing captures
- * if persistent data is present in NVRAM.
+ * configured capacities and sample row widths, and configures the trigger source address
+ * and edge mode. le_nvram then brings back the finished records that the same program kept.
  *
  * @param rec Pointer to the Event Recorder instance to initialize.
  * @param cfg Configuration structure specifying trigger criteria and per-level settings.
  * @param ram_pool Pointer to caller-allocated contiguous RAM storage for sample circular buffers.
  * @param pool_size Total byte capacity of @p ram_pool.
- * @param nv_offset Logical NVRAM byte offset for persistence (defaults to `LE_NVRAM_OFFSET_EVENT_REC` if 0).
- *                  Pass @ref LE_EVENT_REC_NO_NVRAM to keep records in RAM only.
  */
 void le_event_rec_init(le_event_rec_t* rec, const le_event_rec_cfg_t* cfg,
-                       uint8_t* ram_pool, size_t pool_size, uint32_t nv_offset);
-
-/**
- * @brief Restores Event Recorder state and recorded samples from non-volatile RAM.
- *
- * Reads the persistent header at `rec->nv_offset`, verifies `LE_EVENT_REC_MAGIC`
- * and active level definitions, and restores sample circular buffer contents from NVRAM.
- *
- * @param rec Pointer to the initialized Event Recorder instance.
- * @return Returns `true` if valid capture records were restored; otherwise, `false`.
- */
-bool le_event_rec_restore_nvram(le_event_rec_t* rec);
-
-/**
- * @brief Flushes a completed Event Recorder capture to non-volatile RAM.
- *
- * Serializes the header metadata and all recorded sample circular buffers across
- * active levels into persistent NVRAM storage, clearing the dirty flag on success.
- *
- * @param rec Pointer to the Event Recorder instance to flush.
- * @return Returns `true` if NVRAM write succeeded; otherwise, `false`.
- */
-bool le_event_rec_flush_nvram(le_event_rec_t* rec);
+                       uint8_t* ram_pool, size_t pool_size);
 
 /**
  * @brief Executes one periodic scan step of the Event Recorder.

@@ -102,26 +102,43 @@ Some values have to survive, such as a total or a setpoint. Mark a register for 
 
 Besides registers, latches can be retentive. Other elements can't, and the compiler tells you so. To keep their value, connect them to a register.
 
-When the board loads a program, it restores the saved values. But the runtime never *saves* them on its own. Your firmware has to call `le_nvram_save_regs`, for example once per minute.
+The board saves them by itself, whenever they change, and restores them when it loads the program, after a reset, and after a power cycle. It keeps two more things there when it has room: the [list of changes](15-communicate.md#changes), and finished [records of signals](15-communicate.md#records).
 
-Where the values go depends on the board:
+A program gets back only the values that it saved itself. The compiler marks them with a number made from the names and types of the retained elements. Upload the same program again, or one with more logic but the same retained elements, and the values come back. Rename a retained element, or change its type, and the program starts from its own values. A board keeps the values of a few programs at once: one for each slot, and one more.
 
-- **FRAM or EEPROM** can be written directly and very often. Start with `le_nvram_init_direct`.
-- **Flash** wears out after a limited number of erases, often 100,000. `le_nvram_init_flash` spreads the writes over several sectors, and writes a journal so that a power failure in the middle leaves the last good copy.
+### Where the values go
 
-### Worked example: how often can you save?
+The board has one region for this, of one of three kinds:
 
-The default assumes that a sector of flash survives 100,000 erases. Suppose that a saved record takes 256 bytes, and that the journal uses four sectors of 4096 bytes. Then 16 records fit into a sector, and each sector is erased after $4 \cdot 16 = 64$ saves. The memory lasts for this many:
+| Kind | Examples | Survives |
+| --- | --- | --- |
+| RAM | An array, while you bring the board up, and the simulators | A reset and a new upload, not a power cycle |
+| Bytes | FRAM, MRAM, EEPROM, RAM with a battery | Everything |
+| Flash | Sectors of the chip's own flash, or a flash chip | Everything |
+
+The runtime lays the region out by itself, and uses it the same way for all three kinds: each save goes behind the last one, and counts only once its last byte is written. If the power fails in the middle of a save, the board comes back with the save before it. When the region fills, the board clears the oldest sector, so the wear is spread over all of them.
+
+### When the board saves
+
+On flash, the board saves a retained value at most once a second, and a new entry in the list of changes within 10 seconds. On FRAM and RAM it saves at once. A finished event record is saved at once on every kind. A port can change the times with `le_nvram_set_policy`.
+
+So on flash, a change in the last second before the power goes off can be lost. A board with a power-fail warning, such as a comparator on the supply, avoids that: it calls `le_nvram_power_fail`, and the board saves everything at once. The room for that save is erased ahead of time, so it needs no erase, which would take too long.
+
+If the region is too small for everything, the board keeps the retained values first, then the list of changes, then the records. The terminal command `status` shows what it keeps.
+
+### Worked example: how long does flash last?
+
+Suppose that a program keeps 64 bytes of values, on a board with 16 sectors of 4096 bytes. Each save takes about 100 bytes with its checksums, so about 40 saves fill a sector, and the board erases each sector once per $16 \cdot 40 = 640$ saves. With 100,000 erases per sector:
 
 ```math
-64 \cdot 100\,000 = 6.4\ \text{million saves}
+640 \cdot 100\,000 = 64\ \text{million saves}
 ```
 
-At one save per minute, that's about 12 years. At one per second, it's 74 days. Your numbers depend on the sectors and on the size of your record.
+If a value changes all the time, the board saves once a second, and that's about two years. A lockout that trips a few times a year never comes close. The terminal command `status` shows the wear.
 
 ## What to remember
 
 - Select starts a program fresh. Swap keeps times, counts, and outputs, and takes the settings from the new program.
-- Retained registers need an `id`, and firmware that saves them.
+- Retained values, the list of changes, and records survive a restart. The board saves them by itself, into a region of RAM, FRAM, or flash.
 
 Next, [Communicate with a board](15-communicate.md) shows how programs and values travel over the serial port.

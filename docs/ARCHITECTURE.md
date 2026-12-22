@@ -21,7 +21,7 @@ overview first, then reference detail.
 - [Variable-arity block mechanism](#variable-arity-block-mechanism)
   - [State block X-Macro architecture (`le_blocks.def`)](#state-block-x-macro-architecture-le_blocksdef)
 - [Zero-heap unified RAM workspace (`src/runtime/src/le_rt.c`, `le_process_image.c`)](#zero-heap-unified-ram-workspace-srcruntimesrcle_rtc-le_process_imagec)
-- [Loader, storage & NVRAM (`le_loader.c`, `le_storage.c`, `le_nvram.c`)](#loader-storage--nvram-le_loaderc-le_storagec-le_nvramc)
+- [Loader, storage & kept values (`le_loader.c`, `le_storage.c`, `le_nvram.c`)](#loader-storage--kept-values-le_loaderc-le_storagec-le_nvramc)
 - [Compiler (`src/compiler`)](#compiler-srccompiler)
   - [Pipeline (`le_compiler_core.cpp`, `le_code_block.cpp`, `le_optimizer.cpp`)](#pipeline-le_compiler_corecpp-le_code_blockcpp-le_optimizercpp)
   - [Public API (`src/compiler/include/le_compiler.h`)](#public-api-srccompilerincludele_compilerh)
@@ -135,7 +135,7 @@ The following table provides the typical Flash (ROM) and static RAM footprint fo
 | **DSP & Real-Time Filtering** | `LE_ENABLE_DSP` | ~4.5 KB | 0 B *(workspace)* | Lowpass filters (`LPF`), biquad IIR filters (`BIQUAD`), moving average (`MOVING_AVG`), rate limiter (`RATE_LIMITER`), deadband (`DEADBAND`), washout filter (`WASHOUT`), peak detector (`PEAK_DETECTOR`), true RMS (`RMS`), median filter (`MEDIAN`), derivative (`DERIVATIVE`), zero-crossing detector (`ZERO_CROSSING`), 1D lookup table (`LUT_1D`), totalizer (`TOTALIZER`), min/max hold (`MIN_MAX_HOLD`), PID controller (`PID`). |
 | **Protective Relay Elements** | `LE_ENABLE_PROTECTION` | ~6.2 KB | 0 B *(workspace)* | ANSI 51 Time-Overcurrent (`OVERCURRENT_51`), ANSI 67 Direction (`DIRECTIONAL_67`), ANSI 79 Reclosing (`RECLOSE_79`), ANSI 50BF Breaker Failure (`BREAKER_FAILURE_50BF`), ANSI 87 Differential (`DIFF_87`), ANSI 21 Distance Impedance (`DIST_21`), ANSI 87T Phase Angle Transformer Compensation (`PHASE_COMP`), Phasor DFT Extraction (`PHASOR_1P`, `PHASOR_3P`), Symmetrical Components (`SYM_COMP`), Frequency Tracking (`FREQ_EST`, ANSI 81). |
 | **Program Storage Manager** | *(Standard loader)* | ~1.6 KB | 0 B *(XIP)* / $(N+1)\times S$ *(RAM)* | Multi-slot flash/EEPROM manager, staging in a hidden phantom slot, checked before the target is erased, sector pre-erase, page programming, and CRC32 verification. |
-| **Operational NVRAM & Journal** | `LE_NVRAM_BACKEND` | ~2.2 KB | ~80 B | Retentive register persistence, Sequence of Events (SER) log, Transient Disturbance Recorder (oscillography), circular sector wear-leveling journal. |
+| **Kept Values** | *(Standard)* | ~4 KB | ~1.6 KB | Retained registers, the list of changes (SER) and finished event records through a restart, in RAM, FRAM or flash, with a log that spreads the wear and survives a power cut. |
 | **Serial Comms Protocol** | *(Optional comms)* | ~2.8 KB | ~320 B | Framed packet transport (`le_comms.c`), CCITT CRC-16 validation, live program streaming, process-image telemetry streaming, force/override I/O. |
 | **Interactive Terminal CLI** | *(Optional CLI)* | ~3.1 KB | ~128 B | ASCII debug shell (`help`, `status`, `caps`, `image`, `set`, `pulse`, `slot`, `start`, `stop`, `reset`, `timing`). Stripped in production. |
 | **Ed25519 Cryptographic Auth** | `LE_ENABLE_CRYPTO` | ~4.2 KB | ~256 B *(stack)* | Constant-time Ed25519 digital signature verification (`le_crypto.c`). Blocks execution of unsigned or tampered `.lebin` containers. |
@@ -282,7 +282,7 @@ for state and vice versa); still *zero heap* at runtime.
 
 ---
 
-## Loader, storage & NVRAM (`le_loader.c`, `le_storage.c`, `le_nvram.c`)
+## Loader, storage & kept values (`le_loader.c`, `le_storage.c`, `le_nvram.c`)
 
 `le_loader_validate()` checks the container header `LEB2` magic (`0x4C454232`), container version 13,
 resource bounds, individual chunk boundaries and payload IEEE 802.3 **CRC32** checksums.
@@ -293,12 +293,12 @@ slices, and config, then autostarts if flagged.
 activation with a hidden **phantom slot** for CRC32-verified uploads,
 allowing several independent programs to be stored and switched live.
 
-`le_nvram` provides persistent storage for:
-1. **Retentive process-image registers** (`%B`, `%N`, `%F`, `%C`), dynamically partitioned and isolated per configuration slot so program setpoints never collide.
-2. **Sequence of Events (SER)** transition logs with microsecond timestamps, for firmware that sets the log up itself. The list that a circuit configures stays in the RAM workspace.
-3. **Event Recorder (Oscillography)** waveform fault captures, for firmware that sets the recorder up itself. Records that a circuit configures stay in the RAM workspace.
+`le_nvram` keeps three things through a restart, in one region that the port hands over with `le_nvram_init_ram`, `le_nvram_init_bytes` (FRAM, EEPROM) or `le_nvram_init_flash`:
+1. **Retained registers and latches** (`%B`, `%N`, `%F`, `%C`), saved when they change. The `NVMD` chunk lists them, with a number made from their names and types, so a program gets back only its own values. The values of each slot's program are kept apart.
+2. **The list of changes (SER)** and its numbers.
+3. **Finished event records**, until they are armed again.
 
-The loaded `.lebin` circuit designates required retentive registers, SER depth, and oscillography records. The runtime validates that these fit within `LE_NVRAM_TOTAL_BYTES` and dynamically writes offsets into the NVRAM manifest at boot. Supports direct byte-addressable NVRAM (FRAM, EEPROM, battery SRAM) or plain Flash via a built-in log-structured wear-leveling journal.
+All three are records in one log: each save goes behind the last one with checksums, and counts only when its last byte is written, so a power cut leaves the save before it. When room runs out, the oldest sector is cleared: what is still current in it is copied ahead, then it is erased, so the wear is spread over all sectors. `le_nvram_service`, called from the main loop, saves what changed and erases at most one sector per call; `le_nvram_power_fail` makes the next call save everything into room kept erased for it.
 
 ---
 
@@ -348,7 +348,6 @@ tests lock in.
 | Time & Pacing | `get_time_ms`, `get_time_us`, `set_timer_rate` |
 | UART | `uart_available`, `uart_read`, `uart_write` |
 | Program Storage | `storage_read`, `storage_erase_sector`, `storage_write_page`, `storage_get_xip_ptr` |
-| NVRAM / Persistent | `nvram_read`, `nvram_write`, `nvram_write_page`, `nvram_erase_sector` |
 | Bus (optional) | `i2c_write`, `i2c_read`, `i2c_write_read`, `spi_transfer` |
 | Custom nodes | `ext_call(func_id, args, in_count, out_count, img)` (or declarative `g_board_custom_nodes[]`) |
 
@@ -372,7 +371,7 @@ The repository ships the following automated test suites (see root `CMakeLists.t
 
 | Suite | Coverage |
 | :--- | :--- |
-| `test_c_runtime` | Process image, opcodes, timers/counters, DSP, protection, loader/storage, NVRAM wear leveling, comms, serial bus, blocks, phasors, workspace. |
+| `test_c_runtime` | Process image, opcodes, timers/counters, DSP, protection, loader/storage, comms, serial bus, blocks, phasors, workspace. |
 | `test_compiler` | Compilation, optimizer passes, multi-output selection, state-image binding, workspace-backed timer execution. |
 | `test_element_assembly` | One fixture per element -> compile + parse disassembly for the exact opcode (see [ELEMENT_FIXTURES.md](ELEMENT_FIXTURES.md)). |
 | `test_host_comms` | Host-side packet framing, command dispatch, capabilities parsing, and UART transport layer. |
