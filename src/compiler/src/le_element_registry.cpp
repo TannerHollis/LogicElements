@@ -139,6 +139,7 @@ struct RegistryData {
         add({"RECLOSE_79", LE_OP_BLOCK, ElemDataType::Bool, ElemCategory::StatefulBlock, true, LE_BLK_RECLOSE, 14});
         add({"BREAKER_FAILURE_50BF", LE_OP_BLOCK, ElemDataType::Bool, ElemCategory::StatefulBlock, true, LE_BLK_BREAKER_FAILURE, 12});
         add({"DISTANCE_21", LE_OP_BLOCK, ElemDataType::Bool, ElemCategory::StatefulBlock, true, LE_BLK_DISTANCE, 90});
+        add({"FAULT_TYPE", LE_OP_BLOCK, ElemDataType::Int, ElemCategory::StatefulBlock, true, LE_BLK_FAULT_TYPE, 30});
 
         // Complex Math & Conversions
         add({"CADD", LE_OP_CADD_F, ElemDataType::Complex, ElemCategory::Combinatorial, false, LE_BLK_NONE, 2});

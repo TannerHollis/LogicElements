@@ -103,6 +103,8 @@ const ElementNames NAMES[] = {
      "input_count o87p pickup slp1 irs1 ips1 slp2 u87p second_ratio fourth_ratio fifth_ratio", "restraint_mode slope_from harmonics", true, Inputs::Differential},
     {"DIST_21", "v,voltage,v_c,cplx_v,a,in_a i,current,i_c,cplx_i,b,in_b offset_on,offset_en,offset,oe", "trip",
      "reach reach_ohms line_angle line_angle_deg offset offset_ohms offset_angle offset_angle_deg prefault_v_threshold prefault_v_duration prefault_duration_ms"},
+    {"FAULT_TYPE", "ia,a,i_a,current_a ib,b,i_b,current_b ic,c,i_c,current_c enable,en,on",
+     "type a b c ground single ag bg cg ab bc ca", "min_current a0 a2 three_phase_current", ""},
     {"DISTANCE_21", "va,a,v_a,voltage_a vb,b,v_b,voltage_b vc,c,v_c,voltage_c ia,i_a,current_a ib,i_b,current_b ic,i_c,current_c "
      "enable,en,on block phase_permit,phase_supervision ground_permit,ground_supervision", "trip phase ground ag bg cg ab bc ca polarized",
      "reach_phase reach_ground resistance_phase resistance_ground line_angle k0 k0_angle tilt min_current_phase min_current_ground min_voltage memory_time",
@@ -152,6 +154,8 @@ const Range RANGES[] = {
     {"DISTANCE_21", "k0_angle", -180, 180, false},
     {"DISTANCE_21", "tilt", -45, 45, false},
     {"DISTANCE_21", "memory_time", 0, 10, false},
+    {"FAULT_TYPE", "min_current three_phase_current", 0, 1e9, false},
+    {"FAULT_TYPE", "a0 a2", 0, 10, false},
     {"DIRECTIONAL_67", "min_current min_current_reverse min_voltage restraint_ratio memory_time", 0, 1e9, false},
     {"DIRECTIONAL_67", "margin", 0, 1, false},
     {"DIRECTIONAL_67", "sector", 1, 90, false},

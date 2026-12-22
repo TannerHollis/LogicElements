@@ -177,6 +177,9 @@ static inline le_status_t le_eval_block(uint8_t func_id,
             case LE_FUNC_DISTANCE_21:
                 return le_eval_relay_distance_21(desc, args, img, scan_dt);
 
+            case LE_FUNC_FAULT_TYPE:
+                return le_eval_relay_fault_type(desc, args, img);
+
             case LE_FUNC_DIFF_87_HARMONIC:
                 return le_eval_relay_diff_87_harmonic(desc, args, img);
 

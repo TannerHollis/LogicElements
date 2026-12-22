@@ -74,6 +74,7 @@ A circuit net connects an element port to a consumer port:
   - [`DIFF` / `DIFF_87` (variable-arity block, dynamic N-input, dual-slope)](#diff--diff_87-variable-arity-block-dynamic-n-input-dual-slope)
   - [`PHASE_COMP` (variable-arity block, 3-in/3-out, ANSI 87T)](#phase_comp-variable-arity-block-3-in3-out-ansi-87t)
   - [`DISTANCE_21`](#distance_21)
+  - [`FAULT_TYPE`](#fault_type)
   - [`DIST_21` - Mho distance relay with prefault-voltage memory](#dist_21---mho-distance-relay-with-prefault-voltage-memory)
 - [Serial bus](#serial-bus)
   - [`I2C` / `SPI`](#i2c--spi)
@@ -121,6 +122,7 @@ fields with the circuit's properties, then appends the raw bytes to the image.
 | `BREAKER_FAILURE_50BF` | `pickup`, `ground_pickup`, `trip_time`, `retrip_time`, `hold_time`, `check`, `seal_in`, `reset_mode` |
 | `PID` | `kp`,`ki`,`kd`,`out_min`,`out_max` |
 | `DISTANCE_21` | `reach_phase`, `reach_ground`, `resistance_phase`, `resistance_ground`, `line_angle`, `k0`, `k0_angle`, `shape_phase`, `shape_ground`, `direction`, `tilt`, `quad_polarizing`, `min_current_phase`, `min_current_ground`, `min_voltage`, `memory_time` |
+| `FAULT_TYPE` | `min_current`, `a0`, `a2`, `three_phase_current` |
 | `DIST_21` | `reach`,`line_angle`,`offset`,`offset_angle`,`prefault_v_threshold`,`prefault_v_duration` |
 | `PHASOR_1P` | `samples_per_cycle`, `self_sync`, `harmonic` |
 | `PHASOR_3P` | `samples_per_cycle`, `self_sync`, `harmonic` |
@@ -1022,6 +1024,50 @@ the directional line through the origin, from the memory.
 ```
 
 The outputs trip at once: add the zone's time with a `TON`, and the scheme logic (POTT, DCB) with gates.
+
+### `FAULT_TYPE`
+Fault-type selection. From the three currents of a line, it tells which phases a fault involves, and so
+which loops of a distance element may trip, and whether a single-pole trip is right. Load is balanced,
+so the negative-sequence current I2 and the zero-sequence current I0 come only from the fault.
+
+| Input | If not connected | Meaning |
+| --- | --- | --- |
+| `ia`, `ib`, `ic` | 0 | Phase currents, as phasors |
+| `enable` | on | Off: no type, and every loop may trip |
+
+| Output | Meaning |
+| --- | --- |
+| `type`, also `out` | 0 none, 1 AG, 2 BG, 3 CG, 4 AB, 5 BC, 6 CA, 7 ABG, 8 BCG, 9 CAG, 10 ABC |
+| `a`, `b`, `c` | The phase is in the fault |
+| `ground` | The fault involves the ground |
+| `single` | One phase to ground: a single-pole trip is right |
+| `ag`, `bg`, `cg`, `ab`, `bc`, `ca` | This loop of a distance element may trip. Connect them to the loops of `DISTANCE_21` with `AND` gates |
+
+| Property | Default | Meaning |
+| --- | --- | --- |
+| `min_current` | 0.5 | `3 I0` and `3 I2` must reach this |
+| `a0` | 0.1 | `I0` must be at least this part of `I1` for a fault to ground |
+| `a2` | 0.1 | `I2` must be at least this part of `I1` for an unbalanced fault |
+| `three_phase_current` | 0 | Balanced currents, and one above this: `type` 10, a fault on all three. 0: not reported |
+
+**How it decides.**
+- *With ground and unbalance:* the angle of I2 (of phase A) against I0 is near 0° for A, -120° for B,
+  and +120° for C, each in a sector of 120°. A fault of one phase to ground and a fault of the two other
+  phases to ground share a sector. If the phase of the sector has the largest current, it is one phase to
+  ground (`AG`). Otherwise, it is the two others to ground (`BCG`), and only their loop between phases may
+  trip.
+- *Unbalance without ground:* the pair of phases with the largest loop current.
+- *Balanced:* only the loops between phases may trip.
+
+Through a large fault resistance, little current returns by the ground, so a fault of two phases to
+ground can be reported as a fault between them. The same loop may trip.
+
+```json
+{ "name": "FT", "type": "FAULT_TYPE", "min_current": 0.5, "three_phase_current": 20 }
+```
+```
+[0000]  FAULT_TYPE     fn:0x1E   BLK[0]       -            -> 4->12 [%C[0] %C[1] %C[2] TRUE | %N[1] %B[0] %B[1] %B[2] %B[3] %B[4] %B[5] %B[6] %B[7] %B[8] %B[9] %B[10]]
+```
 
 ### `DIST_21` - Mho distance relay with prefault-voltage memory
 Mho-circle distance relay (ANSI 21). Takes two **complex phasor** inputs
