@@ -214,3 +214,4 @@ Most functions of the runtime return one of the following codes. The names are i
 | -14 | `LE_ERR_INVALID_HEADER` | The file lacks a required part |
 | -15 | `LE_ERR_SIGNATURE_MISSING` | The firmware has a key, and the program isn't [signed](09-program-file.md#sign) |
 | -16 | `LE_ERR_SIGNATURE_INVALID` | The program was signed with another key, or changed |
+| -17 | `LE_ERR_NOT_RUNNING` | An output can't be [pulsed](08-scan-cycle.md#pulse) while the program is stopped |

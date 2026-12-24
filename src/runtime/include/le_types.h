@@ -57,10 +57,14 @@ typedef struct {
  * @brief A single runtime pulse slot used to implement alias/register pulse
  * commands. A pulse sets a writable register to its active (non-zero) state,
  * then clears it to zero once `now_ms` reaches @p clear_after_ms.
+ *
+ * A digital output is held on instead: after each scan it is on, whatever the program wrote.
+ * The program doesn't notice, and what it wrote last comes back at the end.
  */
 typedef struct {
     uint16_t addr;              /**< Process-image address being pulsed. */
     bool     active;            /**< Set while the pulse slot is in use. */
+    bool     program_value;     /**< Digital outputs: what the program wrote. */
     uint32_t duration_ms;       /**< Requested pulse duration in milliseconds. */
     uint32_t clear_after_ms;    /**< Absolute VM timestamp when the pulse clears (0 = not yet anchored to a scan). */
 } le_pulse_t;
@@ -85,7 +89,8 @@ typedef enum {
     LE_ERR_STORAGE          = -13, /**< Non-volatile storage read/write failed. */
     LE_ERR_INVALID_HEADER   = -14, /**< Program or container header format is invalid or missing required sections. */
     LE_ERR_SIGNATURE_MISSING = -15, /**< Program container lacks required cryptographic signature chunk. */
-    LE_ERR_SIGNATURE_INVALID = -16  /**< Cryptographic signature verification failed (tampered binary or wrong public key). */
+    LE_ERR_SIGNATURE_INVALID = -16, /**< Cryptographic signature verification failed (tampered binary or wrong public key). */
+    LE_ERR_NOT_RUNNING      = -17  /**< Only possible while the program runs. */
 } le_status_t;
 
 #ifdef __cplusplus

@@ -53,7 +53,7 @@ The suites cover the following:
 | `HostCommsTests` | 5 | Packets on the side of the computer |
 | `EventRecorderTests` | 2424 | Recording signals, from the circuit to the rows that the computer reads |
 | `SequenceOfEventsTests` | 383 | Listing changes, from the circuit to the entries that the computer reads, also while scans run on another thread |
-| `SafeOutputsTests` | 82 | The safe values of outputs, after a stop, a failed scan, a load, and a swap |
+| `SafeOutputsTests` | 251 | The safe values of outputs, after a stop, a failed scan, a load, and a swap, and pulses of outputs |
 | `ElementAssemblyTests` | 85 | One circuit for each element, and the instruction that it has to give |
 | `SimulatorCompile`, `Simulator_le`, `Simulator_le_sim` | One program | Both simulators run a program that needs more than 2 KB of memory, at its own scan rate |
 | `StorageCommit_SINGLE_CACHE`, `StorageCommit_ZERO_RAM`, `StorageCommit_RAM_UPLOAD` | 15 each | Broken uploads on boards that keep their slots in flash only: the slot keeps its program |

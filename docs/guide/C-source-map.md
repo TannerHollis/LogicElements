@@ -76,14 +76,14 @@ The following headers are in `src/runtime/include`.
 | `le_rt.h` | 115 | The workspace, and the time between two scans |
 | `le_ser.h` | 157 | Interface of the list of changes |
 | `le_storage.h` | 260 | Interface of the program slots |
-| `le_types.h` | 95 | Basic types, and the status codes |
+| `le_types.h` | 99 | Basic types, and the status codes |
 | `le_vm.h` | 442 | The virtual machine and its functions |
 
 The following files are in `src/runtime/src`.
 
 | File | Lines | What it holds |
 | --- | ---: | --- |
-| `le_cli.c` | 714 | Commands of the terminal |
+| `le_cli.c` | 716 | Commands of the terminal |
 | `le_comms.c` | 607 | Receives packets, and answers them |
 | `le_config.c` | 594 | Limits of the board as JSON, and the custom nodes of the simulator |
 | `le_crypto.c` | 630 | Checks and makes signatures |
@@ -91,7 +91,7 @@ The following files are in `src/runtime/src`.
 | `le_eval_dsp.h` | 406 | Runs filters |
 | `le_eval_relay.h` | 1,159 | Runs phasors, relays, and bus transfers |
 | `le_event_rec.c` | 393 | Records signals around a trigger |
-| `le_loader.c` | 1,329 | Checks a program, and loads it |
+| `le_loader.c` | 1,341 | Checks a program, and loads it |
 | `le_nvram.c` | 1,155 | Kept values, in one log for RAM, FRAM and flash |
 | `le_opcodes.c` | 1,399 | Runs the instructions of one scan |
 | `le_process_image.c` | 648 | Cuts the workspace into regions |
@@ -99,7 +99,7 @@ The following files are in `src/runtime/src`.
 | `le_rt.c` | 110 | The shared workspace for states |
 | `le_ser.c` | 185 | Lists the changes of signals |
 | `le_storage.c` | 682 | Slots, uploads, selecting, and swapping |
-| `le_vm.c` | 633 | Scans, rates, aliases, and pulses |
+| `le_vm.c` | 674 | Scans, rates, aliases, and pulses |
 
 <a id="compiler"></a>
 

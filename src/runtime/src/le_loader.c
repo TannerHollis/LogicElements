@@ -305,6 +305,7 @@ le_status_t le_loader_load_signed(le_vm_t* vm, const uint8_t* buffer, size_t siz
     if (status != LE_OK) return status;
 
     const le_header_t* header = view.head;
+    le_vm_end_output_pulses(vm);
     le_nvram_program_loaded(NULL, NULL, 0, 0, 0); /* the old program's values are saved already */
 
 #if LE_ENABLE_EVENT_REC
@@ -1082,6 +1083,7 @@ le_status_t le_loader_swap_online(le_vm_t* vm, const uint8_t* buffer, size_t siz
     /* 2. Snapshot running state, outputs, direct registers, aliases, and state blocks.
      * The copies are static, because together they are larger than the stack of many boards. */
     bool was_running = vm->running;
+    le_vm_end_output_pulses(vm); /* the new program takes over outputs, and not pulses */
     le_swap_init_t old_init = le_swap_init_of(vm);
     le_swap_writes_t old_writes;
     le_swap_find_writes(vm, &old_writes);

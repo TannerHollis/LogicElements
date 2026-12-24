@@ -65,7 +65,7 @@ The following table lists the commands. The board answers with data, with `ACK` 
 | `0x20` | `GET_IMAGE` | | `0xA0`, the process image |
 | `0x30` | `CONTROL` | 1 to start, 2 to stop, 3 to reset | `ACK` |
 | `0x40` | `FORCE_IO`, which [sets a signal once](08-scan-cycle.md#set) | Address (2), value (1) | `ACK` |
-| `0x41` | `PULSE` | Address (2), milliseconds (4) | `ACK` |
+| `0x41` | `PULSE` | Address (2), milliseconds (4) | `ACK`, or `NACK` for an output of a stopped program |
 | `0x42` | `GET_TIMING` | | `0xA0`, the period and the estimated time of a scan |
 | `0x50` | `GET_EVENT_STATUS` | Level (1), from 0 | `0xD0`, the state of a [record](#records) |
 | `0x51` | `READ_EVENT` | Level (1), record (4), offset (4) | `0xD1`, the same 9 bytes, and data |
@@ -221,7 +221,7 @@ status of the next scan: 0
 
 > **Caution:** Reset doesn't stop the program. If it was running, the next scan works with the inputs again, and may turn outputs on. To keep the outputs off, stop the program first.
 
-After a stop, outputs with a [safe value](04-circuits-and-elements.md#safe) take it, and all others keep their last value. Boards that can do this set bit 9 of the feature flags in the answer to `GET_CAPS`. Older firmware ignores safe values.
+After a stop, outputs with a [safe value](04-circuits-and-elements.md#safe) take it, and all others keep the last value that the program gave them. Boards that can do this set bit 9 of the feature flags in the answer to `GET_CAPS`. Older firmware ignores safe values.
 
 <a id="terminal"></a>
 

@@ -112,20 +112,56 @@ le_status_t le_vm_set_safe_outputs(le_vm_t* vm, const uint8_t* entries, uint32_t
     return LE_OK;
 }
 
+/** @brief Is this a pulse that holds a digital output on, over the program? */
+static bool le_vm_pulse_holds(const le_pulse_t* pulse)
+{
+    return pulse->active && LE_ADDR_IS_DOUT(pulse->addr);
+}
+
+static void le_vm_end_pulse(le_vm_t* vm, le_pulse_t* pulse)
+{
+    if (le_vm_pulse_holds(pulse)) le_process_image_set_bool(&vm->image, pulse->addr, pulse->program_value);
+    else le_process_image_set_active(&vm->image, pulse->addr, false);
+    pulse->active = false;
+    pulse->clear_after_ms = 0;
+    if (vm->pulse_count > 0) vm->pulse_count--;
+}
+
+void le_vm_end_output_pulses(le_vm_t* vm)
+{
+    if (!vm || vm->pulse_count == 0) return;
+    for (uint8_t i = 0; i < LE_MAX_PULSES; i++) {
+        if (le_vm_pulse_holds(&vm->pulses[i])) le_vm_end_pulse(vm, &vm->pulses[i]);
+    }
+}
+
+/** @brief Before a scan: the program reads what it wrote, and not the pulse. */
+static void le_vm_release_pulsed_outputs(le_vm_t* vm)
+{
+    if (vm->pulse_count == 0) return;
+    for (uint8_t i = 0; i < LE_MAX_PULSES; i++) {
+        const le_pulse_t* pulse = &vm->pulses[i];
+        if (le_vm_pulse_holds(pulse)) le_process_image_set_bool(&vm->image, pulse->addr, pulse->program_value);
+    }
+}
+
+/** @brief After a scan: keeps what the program wrote, and turns the output on again. */
+static void le_vm_hold_pulsed_outputs(le_vm_t* vm)
+{
+    if (vm->pulse_count == 0) return;
+    for (uint8_t i = 0; i < LE_MAX_PULSES; i++) {
+        le_pulse_t* pulse = &vm->pulses[i];
+        if (!le_vm_pulse_holds(pulse)) continue;
+        pulse->program_value = le_process_image_get_bool(&vm->image, pulse->addr);
+        le_process_image_set_bool(&vm->image, pulse->addr, true);
+    }
+}
+
 void le_vm_apply_safe_outputs(le_vm_t* vm)
 {
     if (!vm || !vm->image.regs) return;
 
-    /* The end of a pulse would switch an output off that has to stay on. */
-    for (uint8_t i = 0; i < LE_MAX_PULSES; i++) {
-        uint16_t idx = vm->pulses[i].addr & LE_ADDR_INDEX_MASK;
-        if (!vm->pulses[i].active || !LE_ADDR_IS_DOUT(vm->pulses[i].addr) || idx >= LE_MAX_DIGITAL_OUT) continue;
-        if (!(vm->safe_dout_set[idx / 8] & (1U << (idx % 8)))) continue;
-        vm->pulses[i].active = false;
-        vm->pulses[i].clear_after_ms = 0;
-        if (vm->pulse_count > 0) vm->pulse_count--;
-    }
-
+    le_vm_end_output_pulses(vm);
     for (uint16_t i = 0; i < vm->image.dout_count && i < LE_MAX_DIGITAL_OUT; i++) {
         uint8_t mask = (uint8_t)(1U << (i % 8));
         if (!(vm->safe_dout_set[i / 8] & mask)) continue;
@@ -222,10 +258,7 @@ le_status_t le_vm_step_us(le_vm_t* vm, uint32_t now_us)
                 continue;
             }
             if ((uint32_t)(now_ms - vm->pulses[i].clear_after_ms) < 0x80000000UL) {
-                le_process_image_set_active(&vm->image, vm->pulses[i].addr, false);
-                vm->pulses[i].active = false;
-                vm->pulses[i].clear_after_ms = 0;
-                if (vm->pulse_count > 0) vm->pulse_count--;
+                le_vm_end_pulse(vm, &vm->pulses[i]);
             }
         }
     }
@@ -233,6 +266,7 @@ le_status_t le_vm_step_us(le_vm_t* vm, uint32_t now_us)
     if (!vm->running || !vm->instructions || vm->instruction_count == 0) {
         return LE_OK;
     }
+    le_vm_release_pulsed_outputs(vm);
     le_vm_release_safe_outputs(vm);
 
     /* Multi-rate domain prescaling (Phase 4.2): each group has its own divisor. */
@@ -255,6 +289,7 @@ le_status_t le_vm_step_us(le_vm_t* vm, uint32_t now_us)
         return status;
     }
 
+    le_vm_hold_pulsed_outputs(vm); /* before the records, which show what the pins do */
     vm->cycle_count++;
 
 #if LE_ENABLE_EVENT_REC
@@ -362,6 +397,7 @@ void le_vm_start(le_vm_t* vm)
 void le_vm_stop(le_vm_t* vm)
 {
     if (!vm) return;
+    le_vm_end_output_pulses(vm);
     le_nvram_save_values(vm); /* while the program is still there to say which values */
     vm->running = false;
     le_vm_apply_safe_outputs(vm);
@@ -370,6 +406,7 @@ void le_vm_stop(le_vm_t* vm)
 void le_vm_reset(le_vm_t* vm)
 {
     if (!vm) return;
+    le_vm_end_output_pulses(vm);
     le_nvram_save_values(vm);
     /* Clear the shared RAM workspace: register arena + state slice. */
     memset(vm->ram_workspace, 0, sizeof(vm->ram_workspace));
@@ -531,6 +568,7 @@ le_status_t le_vm_pulse(le_vm_t* vm, uint16_t addr, uint32_t duration_ms)
     if (addr == LE_ADDR_UNUSED || (addr & LE_ADDR_REGION_MASK) == LE_REGION_CONST) {
         return LE_ERR_OUT_OF_BOUNDS;
     }
+    if (LE_ADDR_IS_DOUT(addr) && !vm->running) return LE_ERR_NOT_RUNNING; /* it would come on at the next start */
     if (duration_ms == 0) duration_ms = 1000;
 
     /* Reuse an existing slot for the same address to refresh its duration. */
@@ -545,7 +583,10 @@ le_status_t le_vm_pulse(le_vm_t* vm, uint16_t addr, uint32_t duration_ms)
     }
     if (slot == LE_MAX_PULSES) return LE_ERR_CAPACITY;
 
-    if (!vm->pulses[slot].active) vm->pulse_count++;
+    if (!vm->pulses[slot].active) {
+        vm->pulse_count++;
+        vm->pulses[slot].program_value = LE_ADDR_IS_DOUT(addr) && le_process_image_get_bool(&vm->image, addr);
+    }
     vm->pulses[slot].addr = addr;
     vm->pulses[slot].active = true;
     vm->pulses[slot].duration_ms = duration_ms;

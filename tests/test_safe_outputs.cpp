@@ -176,6 +176,103 @@ static void test_pulses_and_forced_outputs()
     CHECK(b.step() && !b.out(1));
 }
 
+/** A pulse holds an output against the running program, and never leaves a trace. */
+static void test_pulse_holds_an_output()
+{
+    const uint16_t motor = LE_ADDR_MAKE_DOUT(0), lamp = LE_ADDR_MAKE_DOUT(2);
+    for (int level = 0; level <= 2; level++) {
+        Bench b;
+        CHECK(b.compile(circuit(), level) && b.load());
+        CHECK(le_vm_pulse(&b.vm, motor, 3) == LE_ERR_NOT_RUNNING && !b.out(0)); /* a stopped program keeps its outputs */
+        CHECK(b.vm.pulse_count == 0);
+        le_vm_start(&b.vm);
+        CHECK(b.step() && b.is("010", 0.0f, 0.0f));
+        CHECK(le_vm_pulse(&b.vm, motor, 3) == LE_OK);
+        for (int i = 0; i < 3; i++) CHECK(b.step() && b.is("110", 0.0f, 0.0f)); /* this output only */
+        CHECK(b.step() && b.is("010", 0.0f, 0.0f) && b.vm.pulse_count == 0);
+
+        /* The program wants it on by the end, or all along: then it stays on */
+        CHECK(le_vm_pulse(&b.vm, motor, 3) == LE_OK);
+        CHECK(b.step());
+        b.input(true, 0.0f);
+        for (int i = 0; i < 6; i++) CHECK(b.step() && b.out(0));
+        CHECK(le_vm_pulse(&b.vm, motor, 3) == LE_OK);
+        for (int i = 0; i < 6; i++) CHECK(b.step() && b.out(0));
+        b.input(false, 0.0f);
+
+        /* A second pulse starts the time again, and still knows what the program wants */
+        CHECK(b.step() && le_vm_pulse(&b.vm, motor, 3) == LE_OK && b.step() && b.step());
+        CHECK(le_vm_pulse(&b.vm, motor, 3) == LE_OK && b.vm.pulse_count == 1);
+        for (int i = 0; i < 3; i++) CHECK(b.step() && b.out(0));
+        CHECK(b.step() && !b.out(0));
+
+        /* A stop ends it, also for an output without a safe value */
+        CHECK(le_vm_pulse(&b.vm, motor, 50) == LE_OK && le_vm_pulse(&b.vm, lamp, 50) == LE_OK);
+        CHECK(b.step() && b.is("111", 0.0f, 0.0f));
+        le_vm_stop(&b.vm);
+        CHECK(b.is("010", 2.5f, 0.0f) && b.vm.pulse_count == 0);
+        le_vm_start(&b.vm);
+        CHECK(b.step() && b.is("010", 0.0f, 0.0f));
+
+        /* So does a reset */
+        CHECK(le_vm_pulse(&b.vm, lamp, 50) == LE_OK && b.step() && b.out(2));
+        le_vm_reset(&b.vm);
+        CHECK(!b.out(2) && b.step() && !b.out(2));
+
+        /* So does a scan that fails */
+        CHECK(le_vm_pulse(&b.vm, lamp, 50) == LE_OK && b.step() && b.out(2));
+        std::vector<le_instruction_t> code(b.vm.instructions, b.vm.instructions + b.vm.instruction_count);
+        const le_instruction_t* good = b.vm.instructions;
+        for (le_instruction_t& i : code) i.opcode = 0xFE; /* reserved */
+        b.vm.instructions = code.data();
+        CHECK(!b.step() && !b.out(2) && b.vm.pulse_count == 0);
+        b.vm.instructions = good;
+        CHECK(b.step() && b.is("010", 0.0f, 0.0f));
+
+        /* And another program, which mustn't take the pulse for a value of the old one */
+        CHECK(le_vm_pulse(&b.vm, lamp, 50) == LE_OK && b.step() && b.out(2));
+        const std::vector<uint8_t> next = b.program;
+        CHECK(le_loader_swap_online(&b.vm, next.data(), next.size()) == LE_OK && b.vm.running);
+        CHECK(!b.out(2) && b.vm.pulse_count == 0 && b.step() && !b.out(2));
+        CHECK(le_vm_pulse(&b.vm, lamp, 50) == LE_OK && b.step() && b.out(2));
+        CHECK(le_loader_load(&b.vm, next.data(), next.size()) == LE_OK && b.vm.pulse_count == 0);
+        le_vm_start(&b.vm);
+        CHECK(b.step() && !b.out(2));
+    }
+}
+
+/** A circuit that holds its own output on sees what it wrote, not the pulse. */
+static void test_pulse_does_not_latch()
+{
+    const std::string json = R"({"name":"T","elements":[{"name":"IN0","type":"DIGITALINPUT","address":"%DIN0"},)"
+        R"({"name":"HOLD","type":"OR"},{"name":"MOTOR","type":"DIGITALOUTPUT","address":"%DOUT0"}],"nets":[)" +
+        net("IN0", "HOLD", "in_0") + "," + net("MOTOR", "HOLD", "in_1") + "," + net("HOLD", "MOTOR", "in") + "]}";
+    Bench b;
+    CHECK(b.compile(json) && b.load());
+    le_vm_start(&b.vm);
+    CHECK(b.step() && le_vm_pulse(&b.vm, LE_ADDR_MAKE_DOUT(0), 2) == LE_OK);
+    CHECK(b.step() && b.out(0) && b.step() && b.out(0));
+    CHECK(b.step() && !b.out(0) && b.step() && !b.out(0));
+}
+
+/** The output belongs to a group that runs in every fourth scan. */
+static void test_pulse_and_slow_groups()
+{
+    Bench b;
+    CHECK(b.compile(circuit()) && b.load());
+    b.vm.rate_fast_count = 1;
+    b.vm.rate_med_count = 0;
+    b.vm.rate_slow_div = 4;
+    b.input(true, 0.0f);
+    le_vm_start(&b.vm);
+    for (int i = 0; i < 8; i++) CHECK(b.step());
+    CHECK(b.out(0) && b.out(2));
+    for (int start = 0; start < 4; start++) {
+        CHECK(b.step() && le_vm_pulse(&b.vm, LE_ADDR_MAKE_DOUT(0), 2) == LE_OK && le_vm_pulse(&b.vm, LE_ADDR_MAKE_DOUT(2), 2) == LE_OK);
+        for (int i = 0; i < 4; i++) CHECK(b.step() && b.out(0) && b.out(2)); /* no gap until the group runs again */
+    }
+}
+
 static void test_swap()
 {
     Bench b;
@@ -287,6 +384,9 @@ int main()
     test_output_that_holds_itself();
     test_failed_scan();
     test_pulses_and_forced_outputs();
+    test_pulse_holds_an_output();
+    test_pulse_does_not_latch();
+    test_pulse_and_slow_groups();
     test_swap();
     test_values_survive_the_program_file();
     test_load_starts_clean();

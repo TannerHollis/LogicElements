@@ -82,7 +82,7 @@ All of these need `-p <port>`, such as `-p COM3`, and take `-b <baud>`, with 115
 | `le control start`, `le control stop` | Start or stop the virtual machine |
 | `le control select <slot>` | Load the program in this slot from its start |
 | `le control set <address> <0 or 1>` | [Set a signal once](08-scan-cycle.md#set) |
-| `le control pulse <address> <ms>` | Turn a signal on for a time |
+| `le control pulse <address> <ms>` | [Turn a signal on for a time](08-scan-cycle.md#pulse). An output stays on even against the program. |
 | `le control reset` | [Start the program over](15-communicate.md#reset) |
 | `le monitor -i <ms> -n <count>` | Time between two lines, and how many to show |
 
@@ -106,6 +106,6 @@ Open it with `le term -p COM3`, or with `le sim -i` without a board. To leave it
 | `run`, `stop` | Starts or stops the virtual machine |
 | `io` | Shows inputs and outputs |
 | `set <address> <value>` | [Sets a signal once](08-scan-cycle.md#set), such as `set %DIN0 1` |
-| `pulse <alias> <seconds>` | Turns a signal on for a time, 1 s by default |
+| `pulse <alias> <seconds>` | [Turns a signal on for a time](08-scan-cycle.md#pulse), 1 s by default. An output stays on even against the program. |
 | `upload <slot>` | Receives a program, with XMODEM or as hexadecimal text |
 | `reset` | [Starts the program over](15-communicate.md#reset) |
