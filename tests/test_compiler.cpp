@@ -2180,8 +2180,8 @@ void test_aliases_and_pulse()
 
     // Explicit-duration pulse via le_alias_pulse_for. The first le_vm_step
     // anchors the duration to the VM clock; a later step clears it. We pulse a
-    // coil (SSP -> B0) rather than the output, because an output driven by the
-    // compiled rung is re-written each scan (the scan wins over an override).
+    // coil (SSP -> B0) rather than the output, because a pulse holds an output
+    // over the program (see test_safe_outputs.cpp).
     TEST_ASSERT(le_alias_pulse_for(&vm, "SSP", 0.25f) == LE_OK, "pulse_for arms");
     TEST_ASSERT(le_process_image_get_bool(&vm.image, LE_ADDR_MAKE_BOOL_REG(0)),
                 "coil pulse active immediately");

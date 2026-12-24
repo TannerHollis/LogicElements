@@ -180,7 +180,8 @@ void le_vm_start(le_vm_t* vm);
 /**
  * @brief Pauses instruction execution in the virtual machine.
  *
- * Outputs with a safe value take it, see @ref le_vm_apply_safe_outputs. All others keep their last value.
+ * Outputs with a safe value take it, see @ref le_vm_apply_safe_outputs. All others keep the last value that
+ * the program gave them. Pulses of outputs end.
  *
  * @param vm Pointer to the virtual machine instance.
  */
@@ -199,6 +200,15 @@ void le_vm_stop(le_vm_t* vm);
  * @param vm Pointer to the virtual machine instance.
  */
 void le_vm_apply_safe_outputs(le_vm_t* vm);
+
+/**
+ * @brief Ends all pulses of digital outputs now, and gives these outputs back what the program had written.
+ *
+ * The runtime calls this when the program stops, starts over, is replaced, or fails.
+ *
+ * @param vm Pointer to the virtual machine instance.
+ */
+void le_vm_end_output_pulses(le_vm_t* vm);
 
 /**
  * @brief Sets the safe values of the outputs. The loader calls this with the SAFE chunk.
@@ -347,10 +357,15 @@ le_status_t le_alias_pulse_for(le_vm_t* vm, const char* name, float seconds);
  * Used by the CLI / comms pulse command. Clears the register to zero when the
  * VM's `now_ms` crosses the expiry (checked inside @ref le_vm_step).
  *
+ * A digital output is held on for the whole time, over the running program. The program itself
+ * still reads what it wrote, so a circuit that holds its own output on doesn't stay on afterward.
+ * While the program is stopped, outputs keep their safe values, so such a pulse is refused.
+ *
  * @param vm Pointer to the virtual machine instance.
  * @param addr Process-image virtual address to pulse.
  * @param duration_ms Pulse duration in milliseconds.
- * @return Returns @ref LE_OK on success, or @ref LE_ERR_CAPACITY if all pulse slots are busy.
+ * @return Returns @ref LE_OK on success, @ref LE_ERR_CAPACITY if all pulse slots are busy, or
+ *         @ref LE_ERR_NOT_RUNNING for a digital output while the program is stopped.
  */
 le_status_t le_vm_pulse(le_vm_t* vm, uint16_t addr, uint32_t duration_ms);
 

@@ -406,6 +406,8 @@ static void cmd_pulse(le_cli_t* cli, const char* args)
         cli_print(buf);
     } else if (st == LE_ERR_NOT_FOUND) {
         cli_print("Pulse error: alias not found.\r\n");
+    } else if (st == LE_ERR_NOT_RUNNING) {
+        cli_print("Pulse error: the program is stopped, and an output keeps its value until it runs.\r\n");
     } else {
         cli_print("Pulse error.\r\n");
     }

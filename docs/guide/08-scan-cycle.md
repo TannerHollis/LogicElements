@@ -129,9 +129,9 @@ The loop also writes the outputs while the program is stopped. Keep it that way,
 While a program runs, a connected computer can read the process image, and change it in two ways:
 
 - **Set** gives a signal a value, once.
-- **Pulse** sets a Boolean signal to true for a time, and then back to false.
+- **Pulse** sets a Boolean signal to true for a time, and then back to false. It [holds an output on](#pulse), even against the program.
 
-Both write into the process image between two scans, so the program has the last word. If an instruction writes the same signal, the value is gone after the next scan. The script sets the output of the running pump to off:
+A set writes into the process image between two scans, so the program has the last word. If an instruction writes the same signal, the value is gone after the next scan. The script sets the output of the running pump to off:
 
 ```output
 Set the output to off, then scan once:
@@ -139,13 +139,29 @@ Set the output to off, then scan once:
   after the scan:  pump = 1
 ```
 
-> **Important:** Nothing holds the value. Don't rely on it to keep a machine off. On a real board, an input that you set also lasts only until the port reads the pins again. If you know other controllers, this isn't what they call *force*.
+> **Important:** Nothing holds a value that you set. Don't rely on it to keep a machine off. On a real board, an input that you set also lasts only until the port reads the pins again. If you know other controllers, this isn't what they call *force*.
 
-A pulse is useful for signals that nothing else writes, such as a start command from a computer. The following line shows the input during a pulse of 0.05 s, at 10 ms per scan:
+A pulse of an input or a register works the same way. It's useful for signals that nothing else writes, such as a start command from a computer. The following line shows the input during a pulse of 0.05 s, at 10 ms per scan:
 
 ```output
 A 0.05 s pulse on the alias START, at 10 ms per scan: 1 1 1 1 1 0 0 0
 ```
+
+<a id="pulse"></a>
+
+### Pulse an output
+
+A pulse of a digital output is for tests, for example to see whether a relay picks up. The runtime turns the output on again after each scan, whatever the program wrote:
+
+```output
+The same on the output MOTOR, while the pump is off:   1 1 1 1 1 0 0 0
+```
+
+The program doesn't notice. When it reads the output, it gets what it wrote itself. That's why the pump, which holds itself on through its own output, doesn't keep running. At the end, the output gets the program's value back, which can also be on.
+
+A stop, a failed scan, a reset, or another program ends the pulse at once. While the program is stopped, the runtime refuses to pulse an output.
+
+> **Caution:** The pulse goes past every interlock in the program. Before you pulse an output, make sure that whatever it switches may start to move, or trip.
 
 ## What to remember
 
@@ -153,6 +169,6 @@ A 0.05 s pulse on the alias START, at 10 ms per scan: 1 1 1 1 1 0 0 0
 - A signal has to last longer than one period to be seen.
 - The board knows places and not names. The compiler chooses the places of all signals except pins.
 - The worst reaction time is one period plus the time of one scan.
-- Setting a signal from outside is a single write. The program can overwrite it in the next scan.
+- Setting a signal from outside is a single write. The program can overwrite it in the next scan. Only the pulse of an output lasts against the program.
 
 Next, [The program file](09-program-file.md) opens a `.lebin` file and looks at each part.

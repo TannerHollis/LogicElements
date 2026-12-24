@@ -1219,6 +1219,11 @@ program aliases first, then board aliases.
 A pulse sets the register to its active (non-zero) state and clears it back to
 zero once the VM clock advances past the duration.
 
+A pulse of a digital output holds it on over the running program, and then gives it
+back the value that the program wrote. The program itself reads its own value the whole
+time. A stop, a failed scan, a reset, a load, or a swap ends the pulse. While the program
+is stopped, the call returns `LE_ERR_NOT_RUNNING`.
+
 ### Terminal command
 
 The interactive terminal exposes:
